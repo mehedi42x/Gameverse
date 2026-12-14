@@ -9,7 +9,7 @@
  * Sessions: opaque random tokens; only their SHA-256 hash is stored in D1.
  */
 
-const ITERATIONS = 210_000;
+const ITERATIONS = 100_000; // Cloudflare Workers PBKDF2 cap
 
 function toBase64(bytes: Uint8Array): string {
   let s = "";
