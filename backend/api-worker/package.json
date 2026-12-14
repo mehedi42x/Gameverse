@@ -1,1 +1,20 @@
-{"dependencies":{"@gameverse/shared-types":"*"},"devDependencies":{"@cloudflare/workers-types":"4.20241218.0","wrangler":"3.99.0"},"main":"src/index.ts","name":"@gameverse/api-worker","private":true,"scripts":{"deploy":"wrangler deploy","dev":"wrangler dev","test":"node --test test/*.test.ts","typecheck":"tsc -p tsconfig.json"},"type":"module","version":"0.1.0"}
+{
+  "dependencies": {
+    "@gameverse/shared-types": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "4.20241218.0",
+    "wrangler": "3.99.0"
+  },
+  "main": "src/index.ts",
+  "name": "@gameverse/api-worker",
+  "private": true,
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}
