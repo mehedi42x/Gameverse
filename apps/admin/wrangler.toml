@@ -1,0 +1,20 @@
+# GameVerse admin Worker. Fill in the real D1 id after creating resources in
+# Cloudflare (see docs/deployment.md). Never commit secrets here.
+name = "gameverse-admin"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+
+[vars]
+ALLOWED_ORIGIN = "http://localhost:5173"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gameverse"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "../../database/migrations"
+
+[env.staging]
+name = "gameverse-admin-staging"
+
+[env.production]
+name = "gameverse-admin"
