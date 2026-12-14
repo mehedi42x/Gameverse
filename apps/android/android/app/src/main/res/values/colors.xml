@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="gv_background">#0B0E1A</color>
+    <color name="gv_accent">#6C5CFF</color>
+    <color name="gv_accent2">#00D4FF</color>
+</resources>
