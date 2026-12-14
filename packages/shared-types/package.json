@@ -1,0 +1,1 @@
+{"main":"src/index.ts","name":"@gameverse/shared-types","private":true,"scripts":{"test":"node --test test/*.test.ts","typecheck":"tsc -p tsconfig.json"},"type":"module","types":"src/index.ts","version":"0.1.0"}
