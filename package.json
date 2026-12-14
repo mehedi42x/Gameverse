@@ -4,9 +4,7 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "apps/website",
-    "packages/shared-types",
-    "backend/api-worker"
+    "apps/website"
   ],
   "scripts": {
     "test": "node --test packages/shared-types/test/*.test.ts backend/api-worker/test/*.test.ts engine/*/test/*.test.ts packages/game-sdk/test/*.test.ts apps/developer-studio/test/*.test.ts packages/ui-components/test/*.test.ts packages/game-package/test/*.test.ts packages/asset-manager/test/*.test.ts backend/upload-service/test/*.test.ts backend/queue-consumers/test/*.test.ts packages/game-runtime/test/*.test.ts apps/android/test/*.test.ts engine/networking/test/*.test.ts backend/room-durable-object/test/*.test.ts backend/multiplayer-worker/test/*.test.ts tests/performance/*.test.ts backend/voice-service/test/*.test.ts apps/admin/test/*.test.ts tests/e2e/security.test.ts backend/economy-service/test/*.test.ts packages/game-sdk/test/economy.test.ts",
