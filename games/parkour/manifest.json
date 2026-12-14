@@ -1,1 +1,37 @@
-{"category":"parkour","characterSystem":{"animation":"platform-controlled","characters":["boy","girl"],"customization":"choice-of-boy-or-girl-only","movement":"platform-controlled","protected":true},"controls":{"keyboard":["ArrowLeft/A","ArrowRight/D","ArrowUp/W/Space"],"touch":["left","right","jump"]},"description":"Run and jump across 26 floating platforms over the void. Hit every checkpoint flag and reach the FINISH gate as fast as you can — falling sends you back to your last checkpoint.","entryScene":"scene.json","id":"sky-parkour","maxPlayers":50,"rules":{"checkpoints":3,"fallRespawn":"last-checkpoint","scoring":"fastest-time","winCondition":"reach-finish-gate"},"title":"Sky Parkour","version":"1.0.0"}
+{
+  "category": "parkour",
+  "characterSystem": {
+    "animation": "platform-controlled",
+    "characters": [
+      "boy",
+      "girl"
+    ],
+    "customization": "choice-of-boy-or-girl-only",
+    "movement": "platform-controlled",
+    "protected": true
+  },
+  "controls": {
+    "keyboard": [
+      "ArrowLeft/A",
+      "ArrowRight/D",
+      "ArrowUp/W/Space"
+    ],
+    "touch": [
+      "left",
+      "right",
+      "jump"
+    ]
+  },
+  "description": "The Long Run: a very long parkour course \u2014 1,400 floating platforms across 10 sections over the void, 27 checkpoints, about 30+ minutes to finish for a typical player. Falling sends you back to your last checkpoint.",
+  "entryScene": "scene.json",
+  "id": "sky-parkour",
+  "maxPlayers": 50,
+  "rules": {
+    "checkpoints": 27,
+    "fallRespawn": "last-checkpoint",
+    "scoring": "fastest-time",
+    "winCondition": "reach-finish-gate"
+  },
+  "title": "Sky Parkour",
+  "version": "2.0.0"
+}
