@@ -1,0 +1,31 @@
+# GameVerse upload service. Fill in real resource ids/names after creating
+# them in Cloudflare (see docs/deployment.md). Never commit secrets here;
+# use `wrangler secret put` for secret values.
+name = "gameverse-upload"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+
+[vars]
+ALLOWED_ORIGIN = "http://localhost:5173"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "REPLACE_WITH_D1_DATABASE_NAME"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "../../database/migrations"
+
+[[r2_buckets]]
+binding = "GAME_PACKAGES"
+bucket_name = "REPLACE_WITH_R2_BUCKET_NAME"
+
+[[queues.producers]]
+binding = "VALIDATION_QUEUE"
+queue = "REPLACE_WITH_VALIDATION_QUEUE_NAME"
+
+[env.staging]
+name = "gameverse-upload-staging"
+# Separate staging D1/R2/Queue resources, never shared with production.
+
+[env.production]
+name = "gameverse-upload"
+# Set ALLOWED_ORIGIN to the production website origin in the dashboard/CI.
