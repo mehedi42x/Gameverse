@@ -81,7 +81,7 @@ function sessionCookie(token: string, req: Request): string {
 // deployed from a developer account as a version (manifest + scene JSON),
 // then published; the app only fetches published scenes from the API.
 // ---------------------------------------------------------------------------
-const MAX_SCENE_BYTES = 256 * 1024;
+const MAX_SCENE_BYTES = 2 * 1024 * 1024; // long courses (e.g. 1400-platform parkour)
 const VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -96,8 +96,8 @@ export function validateScene(scene: unknown): string | null {
   if (!spawn || !isNum(spawn.x) || !isNum(spawn.y) || !bounded(spawn.x, 1e6) || !bounded(spawn.y, 1e6)) {
     return "scene.spawn must be {x, y} finite numbers";
   }
-  if (!Array.isArray(o.platforms) || o.platforms.length < 1 || o.platforms.length > 500) {
-    return "scene.platforms must be an array of 1-500 platforms";
+  if (!Array.isArray(o.platforms) || o.platforms.length < 1 || o.platforms.length > 5000) {
+    return "scene.platforms must be an array of 1-5000 platforms";
   }
   for (const [i, raw] of o.platforms.entries()) {
     const p = raw as Record<string, unknown>;
@@ -108,8 +108,8 @@ export function validateScene(scene: unknown): string | null {
     }
   }
   const checkpoints = o.checkpoints ?? [];
-  if (!Array.isArray(checkpoints) || checkpoints.length > 50) {
-    return "scene.checkpoints must be an array of at most 50 checkpoints";
+  if (!Array.isArray(checkpoints) || checkpoints.length > 200) {
+    return "scene.checkpoints must be an array of at most 200 checkpoints";
   }
   for (const [i, raw] of checkpoints.entries()) {
     const c = raw as Record<string, unknown>;
@@ -368,7 +368,7 @@ export default {
         }
         const sceneJson = JSON.stringify(b.scene ?? null);
         if (new TextEncoder().encode(sceneJson).length > MAX_SCENE_BYTES) {
-          return reply(fail(413, "scene JSON is over 256KB"));
+          return reply(fail(413, "scene JSON is over 2MB"));
         }
         const sceneErr = validateScene(b.scene);
         if (sceneErr) return reply(fail(400, sceneErr));
