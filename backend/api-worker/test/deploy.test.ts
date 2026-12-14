@@ -110,10 +110,13 @@ test("scene validation rejects bad shapes, accepts deployable scene", () => {
   assert.match(validateScene({ ...goodScene,
     platforms: [{ x: 0, y: 0, w: 0, h: 10 }] })!, /platforms\[0\]/);
   assert.match(validateScene({ ...goodScene,
-    platforms: Array(501).fill(goodScene.platforms[0]) })!, /500/);
+    platforms: Array(5001).fill(goodScene.platforms[0]) })!, /5000/);
+  assert.equal(validateScene({ ...goodScene,
+    platforms: Array(1400).fill(goodScene.platforms[0]),
+    checkpoints: Array(27).fill({ x: 0, y: 0 }) }), null); // long parkour course
   assert.match(validateScene({ ...goodScene, finish: { x: 1, y: 2 } })!, /finish/);
   assert.match(validateScene({ ...goodScene,
-    checkpoints: Array(51).fill({ x: 0, y: 0 }) })!, /checkpoints/);
+    checkpoints: Array(201).fill({ x: 0, y: 0 }) })!, /checkpoints/);
 });
 
 test("manifest validation protects Boy/Girl system", () => {
