@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type ApiGame, type ApiUser } from "./api";
+import { api, type ApiGame, type ApiUser, type ApiVersion } from "./api";
 
 function useRoute(): [string, (p: string) => void] {
   const [path, setPath] = useState(window.location.pathname);
@@ -158,9 +158,22 @@ function Download() {
   return (
     <section className="page">
       <h1>Download GameVerse</h1>
-      <p>The Android app is where you discover, download and play games.</p>
-      <p className="muted">The first public APK is not released yet (Phase 5/9 in TASKS.md).
-         This page will host the signed APK/AAB download when it is built and verified.</p>
+      <p>The Android app is where you discover, download and play games.
+         Log in with the same account, choose Boy or Girl, and play games deployed by developers. No game is built into the app.</p>
+      <p>
+        <a className="btn" href="https://github.com/mehedi42x/Gameverse/releases/download/apk-latest/GameVerse-debug.apk">
+          ⬇ Download GameVerse APK (Android)
+        </a>
+      </p>
+      <p className="muted">This is the latest debug build, updated automatically from the
+         GameVerse repository. It is not a Play Store release yet.</p>
+      <h2>How to install</h2>
+      <ol className="muted">
+        <li>Tap the download button above on your Android phone.</li>
+        <li>Open the downloaded <strong>GameVerse-debug.apk</strong> file.</li>
+        <li>If Android asks, allow installing apps from your browser, then tap Install.</li>
+        <li>Open GameVerse, log in or play as guest, and start playing.</li>
+      </ol>
     </section>
   );
 }
@@ -267,7 +280,7 @@ function Developer({ user, setUser, go, path }: {
     e.preventDefault(); setError(""); setNotice("");
     try {
       await api.createGame(title, description, category);
-      setNotice(`Draft "${title}" created. The scene editor arrives in Phase 3.`);
+      setNotice(`Draft "${title}" created. Deploy a scene version below, then publish it.`);
       setTitle(""); setDescription("");
       setGames((await api.myGames()).games);
     } catch (err) { setError((err as Error).message); }
@@ -299,14 +312,95 @@ function Developer({ user, setUser, go, path }: {
       <div className="grid">
         {games.map((g) => (
           <article className="card" key={g.id}><h3>{g.title}</h3>
-            <p className="muted">{g.status} · {g.category}</p><p>{g.description}</p></article>
+            <p className="muted">{g.status} · {g.category}</p><p>{g.description}</p>
+            <DeployForm game={g} onPublished={() =>
+              api.myGames().then((r) => setGames(r.games)).catch(() => {})} />
+          </article>
         ))}
       </div>
       {path !== "/developer" && (
-        <p className="muted">Editor, versions and analytics pages are scheduled in
-           Phases 3–4 and are not available yet.</p>
+        <p className="muted">Visual editor and analytics pages are scheduled in
+           later phases and are not available yet. Scene deployment below is live:
+           no game is built into the Android app — every game is deployed from a
+           developer account like this one.</p>
       )}
     </section>
+  );
+}
+
+function DeployForm({ game, onPublished }: { game: ApiGame; onPublished: () => void }) {
+  const [version, setVersion] = useState("1.0.0");
+  const [sceneText, setSceneText] = useState("");
+  const [versions, setVersions] = useState<ApiVersion[]>([]);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const refresh = () => api.myVersions(game.id)
+    .then((r) => setVersions(r.versions)).catch(() => {});
+  useEffect(() => { refresh(); }, [game.id]);
+
+  const onFile = (f: File | undefined) => {
+    if (!f) return;
+    f.text().then(setSceneText).catch(() => setError("Could not read that file."));
+  };
+  const deploy = async () => {
+    setError(""); setNotice(""); setBusy(true);
+    try {
+      const scene = JSON.parse(sceneText) as unknown;
+      const manifest = {
+        title: game.title, version, maxPlayers: game.max_players,
+        characterSystem: { protected: true, characters: ["boy", "girl"],
+          movement: "platform-controlled", animation: "platform-controlled" },
+      };
+      const r = await api.deployVersion(game.id, version, manifest, scene);
+      setNotice(`Version ${r.version.version} deployed (${r.version.status}). Publish it to make it playable in the app.`);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof SyntaxError
+        ? "Scene is not valid JSON." : (err as Error).message);
+    } finally { setBusy(false); }
+  };
+  const publish = async (v: ApiVersion) => {
+    setError(""); setNotice(""); setBusy(true);
+    try {
+      await api.publishVersion(game.id, v.id);
+      setNotice(`Version ${v.version} published — players can now play it in the Android app.`);
+      await refresh(); onPublished();
+    } catch (err) { setError((err as Error).message); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div>
+      <h4>Deploy a version</h4>
+      <label>Version
+        <input value={version} onChange={(e) => setVersion(e.target.value)}
+          placeholder="1.0.0" /></label>
+      <label>Scene JSON file
+        <input type="file" accept=".json,application/json"
+          onChange={(e) => onFile(e.target.files?.[0])} /></label>
+      <label>…or paste scene JSON
+        <textarea value={sceneText} onChange={(e) => setSceneText(e.target.value)}
+          placeholder='{"spawn":{"x":60,"y":360},"platforms":[{"x":0,"y":420,"w":260,"h":24}],"checkpoints":[],"finish":{"x":400,"y":300,"w":80,"h":120}}'
+          rows={6} /></label>
+      {error && <p className="error">{error}</p>}
+      {notice && <p>{notice}</p>}
+      <button className="btn" disabled={busy || !sceneText.trim()} onClick={deploy}>
+        Deploy version</button>
+      {versions.length > 0 && (
+        <>
+          <h4>Versions</h4>
+          {versions.map((v) => (
+            <p key={v.id} className="muted">v{v.version} · {v.status}{" "}
+              {v.status !== "published" && (
+                <button className="btn small" disabled={busy}
+                  onClick={() => publish(v)}>Publish</button>
+              )}
+            </p>
+          ))}
+        </>
+      )}
+    </div>
   );
 }
 

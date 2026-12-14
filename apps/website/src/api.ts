@@ -6,6 +6,11 @@ export interface ApiUser {
   isAdmin: boolean; createdAt: string;
 }
 
+export interface ApiVersion {
+  id: string; game_id: string; version: string; status: string;
+  created_at?: string; published_at?: string | null;
+}
+
 export interface ApiGame {
   id: string; title: string; description: string; category: string;
   developer_username?: string; max_players: number; play_count: number;
@@ -39,4 +44,14 @@ export const api = {
     call<{ game: { id: string; status: string } }>("/api/games", {
       method: "POST", body: JSON.stringify({ title, description, category }),
     }),
+  myVersions: (gameId: string) =>
+    call<{ versions: ApiVersion[] }>(`/api/developer/games/${gameId}/versions`),
+  deployVersion: (gameId: string, version: string, manifest: unknown, scene: unknown) =>
+    call<{ version: ApiVersion }>(`/api/developer/games/${gameId}/versions`, {
+      method: "POST", body: JSON.stringify({ version, manifest, scene }),
+    }),
+  publishVersion: (gameId: string, versionId: string) =>
+    call<{ game: { id: string; status: string }; version: ApiVersion }>(
+      `/api/developer/games/${gameId}/publish`,
+      { method: "POST", body: JSON.stringify({ versionId }) }),
 };
