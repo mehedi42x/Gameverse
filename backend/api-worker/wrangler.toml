@@ -1,0 +1,28 @@
+# GameVerse API Worker. Fill in real resource ids after creating them in
+# Cloudflare (see docs/deployment.md). Never commit secrets here; use
+# `wrangler secret put` for secret values.
+name = "gameverse-api"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+
+[vars]
+ALLOWED_ORIGIN = "http://localhost:5173"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gameverse"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "../../database/migrations"
+
+# Phase 4+: uncomment when the bucket exists.
+# [[r2_buckets]]
+# binding = "GAME_PACKAGES"
+# bucket_name = "gameverse-packages"
+
+[env.staging]
+name = "gameverse-api-staging"
+# [[env.staging.d1_databases]] ... separate staging database, never shared with prod.
+
+[env.production]
+name = "gameverse-api"
+# Set ALLOWED_ORIGIN to the production website origin in the dashboard/CI.
