@@ -5,7 +5,7 @@
  */
 import {
   validateEmail, validatePassword, validateUsername, validateGameTitle,
-  isCharacterType, PLATFORM,
+  isCharacterType, PLATFORM, validateManifest, PROTECTED_PACKAGE_PATHS,
 } from "../../../packages/shared-types/src/index.ts";
 import { hashPassword, verifyPassword, newSessionToken, hashToken, newId } from "./auth.ts";
 
@@ -75,11 +75,132 @@ function sessionCookie(token: string, req: Request): string {
   return `gv_session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${secure}`;
 }
 
+// ---------------------------------------------------------------------------
+// Developer game deployment.
+// Owner rule: NO game is built into the Android app. Every playable game is
+// deployed from a developer account as a version (manifest + scene JSON),
+// then published; the app only fetches published scenes from the API.
+// ---------------------------------------------------------------------------
+const MAX_SCENE_BYTES = 256 * 1024;
+const VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const bounded = (v: number, max: number) => Math.abs(v) <= max;
+
+export function validateScene(scene: unknown): string | null {
+  if (typeof scene !== "object" || scene === null || Array.isArray(scene)) {
+    return "scene must be an object";
+  }
+  const o = scene as Record<string, unknown>;
+  const spawn = o.spawn as Record<string, unknown> | undefined;
+  if (!spawn || !isNum(spawn.x) || !isNum(spawn.y) || !bounded(spawn.x, 1e6) || !bounded(spawn.y, 1e6)) {
+    return "scene.spawn must be {x, y} finite numbers";
+  }
+  if (!Array.isArray(o.platforms) || o.platforms.length < 1 || o.platforms.length > 500) {
+    return "scene.platforms must be an array of 1-500 platforms";
+  }
+  for (const [i, raw] of o.platforms.entries()) {
+    const p = raw as Record<string, unknown>;
+    if (!p || !isNum(p.x) || !isNum(p.y) || !isNum(p.w) || !isNum(p.h)
+      || !bounded(p.x, 1e6) || !bounded(p.y, 1e6)
+      || p.w <= 0 || p.h <= 0 || p.w > 100000 || p.h > 100000) {
+      return `scene.platforms[${i}] must be {x, y, w, h} with 0 < w,h <= 100000`;
+    }
+  }
+  const checkpoints = o.checkpoints ?? [];
+  if (!Array.isArray(checkpoints) || checkpoints.length > 50) {
+    return "scene.checkpoints must be an array of at most 50 checkpoints";
+  }
+  for (const [i, raw] of checkpoints.entries()) {
+    const c = raw as Record<string, unknown>;
+    if (!c || !isNum(c.x) || !isNum(c.y) || !bounded(c.x, 1e6) || !bounded(c.y, 1e6)) {
+      return `scene.checkpoints[${i}] must be {x, y} finite numbers`;
+    }
+  }
+  const f = o.finish as Record<string, unknown> | undefined;
+  if (!f || !isNum(f.x) || !isNum(f.y) || !isNum(f.w) || !isNum(f.h)
+    || !bounded(f.x, 1e6) || !bounded(f.y, 1e6)
+    || f.w <= 0 || f.h <= 0 || f.w > 100000 || f.h > 100000) {
+    return "scene.finish must be {x, y, w, h} with 0 < w,h <= 100000";
+  }
+  if (o.voidY !== undefined && (!isNum(o.voidY) || !bounded(o.voidY, 1e6))) {
+    return "scene.voidY must be a finite number";
+  }
+  return null;
+}
+
+export function validateDeployManifest(manifest: unknown, gameTitle: string): string | null {
+  if (manifest === undefined || manifest === null) return null; // auto-built by client
+  if (typeof manifest !== "object" || Array.isArray(manifest)) return "manifest must be an object";
+  const m = manifest as Record<string, unknown>;
+  if (m.title !== undefined && m.title !== gameTitle) {
+    return "manifest.title must match the game title";
+  }
+  if (m.maxPlayers !== undefined
+    && (typeof m.maxPlayers !== "number" || m.maxPlayers < 1 || m.maxPlayers > PLATFORM.maxPlayersPerRoom)) {
+    return `manifest.maxPlayers must be 1-${PLATFORM.maxPlayersPerRoom}`;
+  }
+  // Protected Boy/Girl system can never be replaced by a developer deploy.
+  const cs = m.characterSystem as Record<string, unknown> | undefined;
+  if (cs !== undefined) {
+    if (typeof cs !== "object" || cs === null) return "manifest.characterSystem must be an object";
+    if (cs.protected !== undefined && cs.protected !== true) {
+      return "The Boy/Girl character system is protected and cannot be unprotected";
+    }
+    if (cs.characters !== undefined
+      && (!Array.isArray(cs.characters)
+        || cs.characters.some((c) => c !== "boy" && c !== "girl"))) {
+      return "manifest.characterSystem.characters may only contain 'boy' and 'girl'";
+    }
+    for (const key of ["movement", "animation", "model", "rig", "controller"]) {
+      const v = cs[key];
+      if (v !== undefined && v !== "platform-controlled") {
+        return `manifest.characterSystem.${key} is platform-controlled and cannot be replaced`;
+      }
+    }
+  }
+  // Any string anywhere in the manifest pointing at protected paths is rejected.
+  const stack: unknown[] = [m];
+  while (stack.length) {
+    const v = stack.pop();
+    if (typeof v === "string") {
+      const lower = v.toLowerCase();
+      if (PROTECTED_PACKAGE_PATHS.some((p) => lower.includes(p))) {
+        return `Protected platform asset may not be replaced: ${v}`;
+      }
+    } else if (Array.isArray(v)) stack.push(...v);
+    else if (typeof v === "object" && v !== null) stack.push(...Object.values(v));
+  }
+  // Full package manifests (formatVersion 1) get the shared validator too.
+  if (m.formatVersion !== undefined) {
+    const problems = validateManifest(m);
+    if (problems.length) return problems.join("; ");
+  }
+  return null;
+}
+
+interface GameRow {
+  id: string; developer_id: string; title: string; status: string;
+  current_version_id: string | null; max_players: number;
+}
+
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
-    const origin = env.ALLOWED_ORIGIN ?? "*";
+    // Website origin plus the Capacitor Android app origins
+    // (androidScheme "https" => https://localhost; iOS/legacy => capacitor://localhost).
+    const allowedOrigins = new Set([
+      env.ALLOWED_ORIGIN ?? "*",
+      "https://localhost",
+      "capacitor://localhost",
+      "http://localhost",
+    ]);
+    const requestOrigin = req.headers.get("origin") ?? "";
+    const origin = allowedOrigins.has(requestOrigin)
+      ? requestOrigin
+      : (env.ALLOWED_ORIGIN ?? "*");
     const cors: Record<string, string> = {
       "access-control-allow-origin": origin,
       "access-control-allow-credentials": "true",
@@ -223,6 +344,108 @@ export default {
           "SELECT * FROM games WHERE developer_id = ? ORDER BY updated_at DESC",
         ).bind(user.id).all();
         return reply(json({ ok: true, games: results }));
+      }
+
+
+      const deployMatch = /^\/api\/developer\/games\/([^/]+)\/versions$/.exec(path);
+      if (deployMatch && (req.method === "POST" || req.method === "GET")) {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        if (user.developer_enabled !== 1) return reply(fail(403, "Enable developer access first"));
+        const game = await env.DB.prepare("SELECT * FROM games WHERE id = ?")
+          .bind(deployMatch[1]).first<GameRow>();
+        if (!game) return reply(fail(404, "Game not found"));
+        if (game.developer_id !== user.id) return reply(fail(403, "You can only deploy versions of your own games"));
+        if (req.method === "GET") {
+          const { results } = await env.DB.prepare(
+            "SELECT id, game_id, version, status, created_at, published_at FROM game_versions WHERE game_id = ? ORDER BY created_at DESC",
+          ).bind(game.id).all();
+          return reply(json({ ok: true, versions: results }));
+        }
+        const b = await body(req);
+        if (typeof b.version !== "string" || !VERSION_RE.test(b.version)) {
+          return reply(fail(400, "version must look like 1.0.0"));
+        }
+        const sceneJson = JSON.stringify(b.scene ?? null);
+        if (new TextEncoder().encode(sceneJson).length > MAX_SCENE_BYTES) {
+          return reply(fail(413, "scene JSON is over 256KB"));
+        }
+        const sceneErr = validateScene(b.scene);
+        if (sceneErr) return reply(fail(400, sceneErr));
+        const manifestErr = validateDeployManifest(b.manifest, game.title);
+        if (manifestErr) return reply(fail(400, manifestErr));
+        const manifest = (b.manifest as Record<string, unknown> | undefined) ?? {
+          title: game.title, version: b.version, maxPlayers: game.max_players,
+          characterSystem: { protected: true, characters: ["boy", "girl"],
+            movement: "platform-controlled", animation: "platform-controlled" },
+        };
+        const versionId = newId();
+        try {
+          await env.DB.prepare(
+            `INSERT INTO game_versions (id, game_id, version, manifest_json, scene_json, status)
+             VALUES (?, ?, ?, ?, ?, 'in_review')`,
+          ).bind(versionId, game.id, b.version, JSON.stringify(manifest), sceneJson).run();
+        } catch (e) {
+          if (String(e).includes("UNIQUE")) {
+            return reply(fail(409, `Version ${b.version} already exists for this game`));
+          }
+          throw e;
+        }
+        return reply(json({ ok: true, version: { id: versionId, version: b.version, status: "in_review" } }, 201));
+      }
+
+      const publishMatch = /^\/api\/developer\/games\/([^/]+)\/publish$/.exec(path);
+      if (publishMatch && req.method === "POST") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        if (user.developer_enabled !== 1) return reply(fail(403, "Enable developer access first"));
+        const game = await env.DB.prepare("SELECT * FROM games WHERE id = ?")
+          .bind(publishMatch[1]).first<GameRow>();
+        if (!game) return reply(fail(404, "Game not found"));
+        if (game.developer_id !== user.id) return reply(fail(403, "You can only publish your own games"));
+        if (game.status === "taken_down") return reply(fail(403, "This game was taken down by moderation"));
+        const b = await body(req);
+        if (typeof b.versionId !== "string" || !b.versionId) {
+          return reply(fail(400, "versionId is required"));
+        }
+        const version = await env.DB.prepare(
+          "SELECT id, game_id, version, status FROM game_versions WHERE id = ?",
+        ).bind(b.versionId).first<{ id: string; game_id: string; version: string; status: string }>();
+        if (!version || version.game_id !== game.id) {
+          return reply(fail(404, "Version not found for this game"));
+        }
+        if (version.status === "rejected") return reply(fail(403, "This version was rejected by moderation"));
+        // Owner self-publish for now; admin review/takedown exists separately
+        // (Phase 8) and can still reject versions or take the game down.
+        await env.DB.batch([
+          env.DB.prepare(
+            "UPDATE game_versions SET status = 'superseded' WHERE game_id = ? AND status = 'published' AND id != ?",
+          ).bind(game.id, version.id),
+          env.DB.prepare(
+            "UPDATE game_versions SET status = 'published', published_at = datetime('now') WHERE id = ?",
+          ).bind(version.id),
+          env.DB.prepare(
+            "UPDATE games SET status = 'published', current_version_id = ?, updated_at = datetime('now') WHERE id = ?",
+          ).bind(version.id, game.id),
+        ]);
+        return reply(json({ ok: true, game: { id: game.id, status: "published" },
+          version: { id: version.id, version: version.version, status: "published" } }));
+      }
+
+      const sceneMatch = /^\/api\/games\/([^/]+)\/scene$/.exec(path);
+      if (sceneMatch && req.method === "GET") {
+        // The app plays only what a developer deployed AND published.
+        const row = await env.DB.prepare(
+          `SELECT g.id, g.title, v.version, v.manifest_json, v.scene_json
+           FROM games g JOIN game_versions v ON v.id = g.current_version_id
+           WHERE g.id = ? AND g.status = 'published' AND v.status = 'published'`,
+        ).bind(sceneMatch[1]).first<{ id: string; title: string; version: string;
+          manifest_json: string | null; scene_json: string | null }>();
+        if (!row || !row.scene_json) return reply(fail(404, "Game not found or not published"));
+        return reply(json({ ok: true,
+          game: { id: row.id, title: row.title, version: row.version },
+          manifest: row.manifest_json ? JSON.parse(row.manifest_json) : null,
+          scene: JSON.parse(row.scene_json) }));
       }
 
       return reply(fail(404, "Not found"));
