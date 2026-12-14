@@ -245,7 +245,7 @@ var scene = null, currentGame = null;
 var cv = $("cv"), ctx = cv.getContext("2d");
 var game = null, raf = 0, lastTs = 0;
 var keys = { left:false, right:false, jump:false };
-function checkpoints(){ return (scene.checkpoints || []).slice().sort(function(a,b){ return a.x - b.x; }); }
+function checkpoints(){ return scene._cps || []; }
 function newGame(){
   return { x:scene.spawn.x, y:scene.spawn.y, vx:0, vy:0, w:30, h:46, grounded:false, coyote:0,
     facing:1, cp:-1, time:0, falls:0, won:false, started:false };
@@ -256,7 +256,11 @@ function respawn(){
   game.x = at.x; game.y = at.y; game.vx = 0; game.vy = 0;
 }
 function startGame(gameInfo, sceneData){
-  if (gameInfo && sceneData) { currentGame = gameInfo; scene = sceneData; }
+  if (gameInfo && sceneData) { currentGame = gameInfo; scene = sceneData;
+    scene.platforms = (scene.platforms || []).slice().sort(function(a,b){ return a.x - b.x; });
+    scene._cps = (scene.checkpoints || []).slice().sort(function(a,b){ return a.x - b.x; });
+    scene._voidY = typeof scene.voidY === "number" ? scene.voidY
+      : Math.max.apply(null, scene.platforms.map(function(p){ return p.y; })) + 300; }
   if (!scene) return;
   game = newGame(); respawn();
   $("winOverlay").style.display = "none";
@@ -291,6 +295,8 @@ function step(dt){
   game.grounded = false;
   for (var i = 0; i < scene.platforms.length; i++) {
     var p = scene.platforms[i];
+    if (p.x > game.x + game.w) break; // platforms sorted by x
+    if (p.x + p.w < game.x) continue;
     var overlapX = game.x + game.w > p.x && game.x < p.x + p.w;
     if (overlapX && game.vy >= 0 && prevBottom <= p.y + 1 && game.y + game.h >= p.y) {
       game.y = p.y - game.h; game.vy = 0; game.grounded = true;
@@ -301,8 +307,7 @@ function step(dt){
     if (c > game.cp && game.x + game.w >= cps[c].x) game.cp = c;
   }
   game.coyote = game.grounded ? 0.1 : Math.max(0, game.coyote - dt);
-  var voidY = typeof scene.voidY === "number" ? scene.voidY
-    : Math.max.apply(null, scene.platforms.map(function(p){ return p.y; })) + 300;
+  var voidY = scene._voidY;
   if (game.y > voidY) { game.falls++; respawn(); }
   var f = scene.finish;
   if (game.x + game.w > f.x && game.x < f.x + f.w
@@ -379,8 +384,11 @@ function draw(){
   ctx.scale(scale, scale);
   ctx.translate(-camX, -camY);
   var cps = checkpoints();
+  var viewL = camX - 60, viewR = camX + W / scale + 60; // viewport culling for long courses
   for (var i = 0; i < scene.platforms.length; i++) {
     var p = scene.platforms[i];
+    if (p.x > viewR) break;
+    if (p.x + p.w < viewL) continue;
     ctx.fillStyle = "#3d4a9e";
     roundRect(p.x, p.y, p.w, p.h || 24, 8); ctx.fill();
     ctx.fillStyle = "#5b6fd6";
@@ -388,6 +396,7 @@ function draw(){
   }
   for (var c = 0; c < cps.length; c++) {
     var cp = cps[c], baseY = cp.y + 60;
+    if (cp.x < viewL - 60 || cp.x > viewR) continue;
     ctx.fillStyle = "#2fbf71";
     roundRect(cp.x - 30, baseY, 90, 8, 4); ctx.fill();
     ctx.fillStyle = "#fff";
