@@ -1,4 +1,4 @@
-const API = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8787";
+const API = (import.meta.env.VITE_API_URL as string | undefined) ?? "https://gameverse-api.vid0.workers.dev";
 
 export interface ApiUser {
   id: string; username: string; email: string; avatarUrl: string | null;
