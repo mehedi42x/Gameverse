@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": { "noEmit": true, "types": ["node"], "lib": ["ES2022", "DOM", "DOM.Iterable"] },
+  "include": ["core/src","core/test","ecs/src","ecs/test","scene/src","scene/test","camera/src","camera/test","input/src","input/test","physics/src","physics/test","character/src","character/test","animation/src","animation/test","renderer/src","audio/src","audio/test"]
+}
