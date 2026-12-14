@@ -1,0 +1,16 @@
+# GV Economy Worker. Fill in real resource ids after creating them.
+# Payment secrets: `wrangler secret put PAYMENT_WEBHOOK_SECRET` — never in code.
+# Real-money payments must not be enabled without explicit owner approval
+# and a verified provider integration.
+name = "gameverse-economy"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+
+[vars]
+ALLOWED_ORIGIN = "http://localhost:5173"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gameverse"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "../../database/migrations"
