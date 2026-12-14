@@ -1,5 +1,0 @@
-# Add a package here when its phase starts and it gains a package.json.
-packages:
-  - 'apps/website'
-  - 'packages/shared-types'
-  - 'backend/api-worker'
