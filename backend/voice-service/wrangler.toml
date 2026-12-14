@@ -1,0 +1,22 @@
+# GameVerse voice service Worker (Phase 7).
+# The Realtime SFU App Secret must be set with `wrangler secret put SFU_APP_SECRET`
+# and must NEVER be committed here or returned to clients.
+name = "gameverse-voice"
+main = "src/voice-session.ts"
+compatibility_date = "2024-12-01"
+
+[vars]
+# Public SFU app identifier (not a secret). Replace when the SFU app exists.
+SFU_APP_ID = "REPLACE_WITH_SFU_APP_ID"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gameverse"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "../../database/migrations"
+
+[env.staging]
+name = "gameverse-voice-staging"
+
+[env.production]
+name = "gameverse-voice"
