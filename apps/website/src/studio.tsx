@@ -443,7 +443,7 @@ function validate(s: Scene): string[] {
     if (!Number.isInteger(farming.startingCoins) || farming.startingCoins < 0 || farming.startingCoins > 100000)
       e.push("Farming: starting coins must be an integer 0-100000.");
     if (farming.plots.length < 1) e.push("Farming: at least 1 plot is required.");
-    if (farming.plots.length > 200) e.push("Farming: maximum 200 plots.");
+    if (farming.plots.length > 1000) e.push("Farming: maximum 1000 plots.");
     const plotIds = new Set<string>();
     farming.plots.forEach((pl, i) => {
       if (!pl.id || plotIds.has(pl.id)) e.push(`Farming plot ${i + 1}: id missing or duplicate.`);
