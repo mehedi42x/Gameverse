@@ -77,6 +77,17 @@ jobs:
                   'android:exported="true"\n            android:configChanges="orientation|screenSize|keyboardHidden"',
                   1,
               )
+          # Deep links: gameverse://game/<id> shared links open that game.
+          if 'android:scheme="gameverse"' not in s:
+              intent = (
+                  "            <intent-filter>\n"
+                  '                <action android:name="android.intent.action.VIEW" />\n'
+                  '                <category android:name="android.intent.category.DEFAULT" />\n'
+                  '                <category android:name="android.intent.category.BROWSABLE" />\n'
+                  '                <data android:scheme="gameverse" />\n'
+                  "            </intent-filter>\n"
+              )
+              s = s.replace("        </activity>", intent + "        </activity>", 1)
           p.write_text(s)
           print(p.read_text())
           PY
