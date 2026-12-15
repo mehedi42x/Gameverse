@@ -64,3 +64,5 @@ carry six 4-5 MB GLBs:
 - Not device-tested: M12 FPS with rigged Girl (Show FPS retest
   needed), float-texture support on the M12 WebView, in-game visual
   scale/facing confirmation by owner.
+
+Fix 2026-12-16: WebGL1 GLSL ES 1.00 does not support mat3(mat4); girl shader failed compile on device and silently fell back to procedural Girl. Normal transform rewritten with matrix columns; rig preloads at app start.
