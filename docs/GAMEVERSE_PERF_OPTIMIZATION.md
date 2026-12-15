@@ -120,3 +120,48 @@ metric — read it with Show FPS.
   GPUs; measure on device before touching quality.
 - Signed release build (R8/minify) still needs owner signing keys;
   debug APK is unminified.
+
+## Galaxy M12 (Mali-G52) 7-10 FPS fix — 2026-12-16
+
+Owner device: Samsung Galaxy M12, FarmVerse 7-10 FPS on High.
+Root causes (GPU-bound, in impact order):
+
+1. **Default WebGL context = 4x MSAA + alpha compositing.** No attrs
+   were passed, so the browser defaulted `antialias:true, alpha:true`.
+   On Mali tile GPUs MSAA resolve + alpha blend of the whole canvas is
+   a large fixed cost at native 720p. Fix: `alpha:false,
+   antialias:false, stencil:false, powerPreference:"high-performance"`.
+2. **Blending enabled for all geometry.** Every world vertex alpha is
+   1, but `gl.enable(BLEND)` blocked hidden-surface removal and made
+   every fragment read-modify-write. Fix: opaque-first, blend only for
+   textured board/asset quads (water tint is now opaque).
+3. **No backface culling.** ~152k tris/frame included all back faces.
+   All primitive builders emit outward winding (verified), so
+   `CULL_FACE/BACK` is safe; board/asset quads disable it locally.
+4. **Fragment shader:** derivative normal (`dFdx/dFdy` + cross +
+   normalize), 3x normalize, `pow` specular and sin-hash ran on every
+   pixel, multiplied by overdraw. Baked per-face shading already lives
+   in vertex colour. Fix: High/Low use the cheap path (procedural
+   patterns + fog + baked shading, sin-free hash, fewer pattern sin);
+   Ultra keeps full derivative lighting via `uDetail` uniform.
+5. **HUD `backdrop-filter: blur()`** on 13 in-game elements forced the
+   compositor to re-blur the WebGL canvas every frame. Removed from
+   in-game HUD (menu bottom-nav keeps it); backgrounds unchanged.
+6. **Locked-plot geometry:** 5 weed cones + sign post at 12 segments
+   = ~168 of 228 tris per locked plot. Now 6 segments (invisible at
+   that size): farm chunk tris 126,048 -> 80,688 (-36%).
+7. **Dynamic buffer sync:** hero geometry buffer was rewritten while
+   the GPU could still read it. Now ping-pong double-buffered.
+8. **Emergency render scale:** quality profile is never auto-dropped,
+   but if FPS stays <18 for ~1s the render scale steps
+   1 -> 0.85 -> 0.72 -> 0.6 (draw distance trims only at the last two
+   steps) and steps back up above 45 FPS. Native resolution is the
+   starting point and returns automatically.
+
+Headless after (same harness, not device FPS): tris drawn/frame
+151,566 -> 133,086; farm tris 126,048 -> 80,688; draw calls unchanged
+21.2; `scripts/gpu-cost-check.mjs` verifies context attrs, blend/cull
+state, HUD blur count 7 -> 0, shader detail gating. Effective High
+fragment path: pow/normalize/derivatives 1/3/3 -> 0/0/0 per pixel.
+Device FPS must be re-read on the M12 with Show FPS; expected large
+gain from MSAA+blend+cull+shader, but not claimed until measured.
