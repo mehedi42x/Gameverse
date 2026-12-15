@@ -1,244 +1,700 @@
 <!doctype html>
-<html lang="en">
-<head>
+<html lang="en"><head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>GameVerse</title>
 <style>
-  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1026;color:#eef1ff;min-height:100vh}
-  .screen{display:none;min-height:100vh;padding:24px 20px 40px;max-width:640px;margin:0 auto}
-  .screen.active{display:block}
-  .logo{font-size:42px;font-weight:900;letter-spacing:1px;text-align:center;margin:48px 0 4px}
-  .logo span{color:#7c5cff}
-  .tag{text-align:center;color:#9aa3c7;margin-bottom:32px}
-  h2{font-size:22px;margin:18px 0 12px}
-  label{display:block;font-size:13px;color:#9aa3c7;margin:14px 0 6px}
-  input{width:100%;padding:14px;border-radius:12px;border:1px solid #2a335e;background:#141b3d;color:#fff;font-size:16px}
-  .btn{display:block;width:100%;padding:16px;border:0;border-radius:14px;background:#7c5cff;color:#fff;font-size:17px;font-weight:700;margin-top:18px;cursor:pointer}
-  .btn:active{transform:scale(.98)}
-  .btn.secondary{background:#1c2450;color:#cdd5ff}
-  .btn.gold{background:linear-gradient(135deg,#ffb020,#ff7a18)}
-  .btn:disabled{opacity:.55}
-  .err{background:#4a1430;color:#ffb3c8;padding:12px;border-radius:10px;margin-top:14px;display:none;font-size:14px}
-  .muted{color:#9aa3c7;font-size:14px;line-height:1.5}
-  .link{color:#a78bfa;background:none;border:0;font-size:15px;cursor:pointer;padding:8px}
-  .center{text-align:center}
-  .chars{display:flex;gap:14px;margin:10px 0}
-  .char{flex:1;background:#141b3d;border:3px solid #2a335e;border-radius:18px;padding:18px 10px;text-align:center;cursor:pointer}
-  .char.selected{border-color:#7c5cff;background:#1d2560}
-  .char .face{font-size:52px;line-height:1}
-  .char .name{font-weight:800;margin-top:8px;font-size:18px}
-  .card{background:#141b3d;border:1px solid #2a335e;border-radius:16px;padding:16px;margin-top:12px}
-  .card .t{font-weight:800;font-size:17px}
-  .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
-  .topbar .who{font-weight:800;font-size:18px}
-  #gameScreen{padding:0;max-width:none}
-  #hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:rgba(11,16,38,.75);z-index:5;font-weight:700}
-  #hud button{background:#1c2450;color:#fff;border:0;border-radius:10px;padding:9px 14px;font-weight:700;cursor:pointer}
-  #cv{display:block;width:100vw;height:100vh;background:#6baee8;touch-action:none}
-  #hint{position:fixed;top:64px;left:0;right:0;text-align:center;z-index:5;color:#fff;font-weight:700;text-shadow:0 1px 6px rgba(0,0,0,.55);pointer-events:none;padding:0 16px}
-  #joyBase{position:fixed;left:22px;bottom:26px;width:132px;height:132px;border-radius:50%;background:rgba(20,27,61,.45);border:2px solid rgba(255,255,255,.4);z-index:6;touch-action:none}
-  #joyKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(124,92,255,.85);border:2px solid rgba(255,255,255,.6);pointer-events:none}
-  .touch{position:fixed;bottom:18px;z-index:5;display:flex;gap:12px}
-  .touch.left{left:16px}.touch.right{right:16px}
-  .touch button{width:72px;height:72px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(28,36,80,.65);color:#fff;font-size:28px;font-weight:900;touch-action:none;user-select:none;-webkit-user-select:none}
-  .touch button:active{background:rgba(124,92,255,.8)}
-  #winOverlay{position:fixed;inset:0;background:rgba(5,8,24,.88);display:none;align-items:center;justify-content:center;z-index:9;padding:24px}
-  #winOverlay .box{background:#141b3d;border-radius:22px;padding:30px 24px;text-align:center;max-width:400px;width:100%}
-  #winOverlay .big{font-size:34px;font-weight:900;margin-bottom:8px}
-</style>
-</head>
-<body>
-<section id="loginScreen" class="screen">
-  <div class="logo">GAME<span>VERSE</span></div>
-  <p class="tag">Your World. Your Games.</p>
-  <label>Email</label>
-  <input id="loginEmail" type="email" autocomplete="email" placeholder="you@example.com" />
-  <label>Password</label>
-  <input id="loginPass" type="password" autocomplete="current-password" placeholder="Your password" />
-  <div id="loginErr" class="err"></div>
-  <button id="loginBtn" class="btn">Log in</button>
-  <button id="goRegister" class="btn secondary">Create account</button>
-  <p class="center"><button id="guestBtn" class="link">Play as guest</button></p>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{--bg:#0b0620;--card:#171038;--card2:#1e1450;--line:#33256e;--pur:#7c3aed;--vio:#a855f7;--txt:#f4f1ff;--mut:#a99fd6;--gold:#fbbf24}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:radial-gradient(900px 500px at 80% -10%,#3b1470 0,transparent 60%),radial-gradient(700px 500px at -10% 30%,#2a0f5e 0,transparent 55%),var(--bg);color:var(--txt);min-height:100vh}
+.screen{display:none;min-height:100vh;max-width:560px;margin:0 auto;padding:18px 18px 104px;position:relative}
+.screen.active{display:block;animation:fade .25s}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+.noNav{padding-bottom:36px}
+h1{font-size:28px;font-weight:900}h2{font-size:19px;font-weight:850;margin:22px 0 12px}
+.muted{color:var(--mut);font-size:14px;line-height:1.55}.small{font-size:12.5px;color:var(--mut)}
+.btn{display:block;width:100%;padding:16px;border:0;border-radius:999px;background:linear-gradient(90deg,var(--pur),var(--vio));color:#fff;font-size:16.5px;font-weight:800;margin-top:16px;cursor:pointer;box-shadow:0 8px 28px rgba(147,51,234,.45)}
+.btn:active{transform:scale(.98)}.btn.outline{background:rgba(23,16,56,.6);border:1.5px solid #5b3ea8;box-shadow:none}
+.btn.smallBtn{width:auto;display:inline-block;padding:10px 22px;margin:0;font-size:14px}
+.btn:disabled{opacity:.55}
+label{display:block;font-size:13px;color:var(--mut);margin:16px 0 7px;font-weight:650}
+input,select{width:100%;padding:15px 16px;border-radius:16px;border:1.5px solid var(--line);background:rgba(23,16,56,.85);color:#fff;font-size:16px;outline:none}
+input:focus{border-color:var(--vio)}
+.err{background:#4a1030;color:#ffb3c8;padding:12px 14px;border-radius:14px;margin-top:14px;display:none;font-size:14px}
+.link{color:#c4b5fd;background:none;border:0;font-size:15px;cursor:pointer;padding:10px;font-weight:700}
+.center{text-align:center}
+.glogo{width:118px;height:118px;margin:0 auto;border-radius:34px;background:linear-gradient(145deg,#2e1065,#7c3aed 60%,#c026d3);display:flex;align-items:center;justify-content:center;font-size:72px;font-weight:900;font-style:italic;box-shadow:0 0 60px rgba(168,85,247,.75),inset 0 2px 18px rgba(255,255,255,.35);position:relative}
+.glogo:after{content:"🎮";position:absolute;right:8px;bottom:6px;font-size:26px;font-style:normal}
+.logoText{font-size:40px;font-weight:900;letter-spacing:2px;text-align:center;margin-top:26px}
+.tag{text-align:center;color:#c4b5fd;letter-spacing:3px;font-size:12px;font-weight:700;margin-top:6px}
+.loadbar{height:6px;border-radius:99px;background:#2a1a5e;margin:70px 30px 12px;overflow:hidden}
+.loadbar i{display:block;height:100%;width:40%;border-radius:99px;background:linear-gradient(90deg,var(--pur),#e879f9);animation:load 1.4s infinite}
+@keyframes load{0%{margin-left:-40%}100%{margin-left:100%}}
+.topbar{display:flex;align-items:center;gap:10px;padding:6px 0 14px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:900;letter-spacing:1.5px;font-size:19px;flex:1}
+.brand .g{width:36px;height:36px;border-radius:11px;background:linear-gradient(145deg,#7c3aed,#c026d3);display:flex;align-items:center;justify-content:center;font-style:italic;box-shadow:0 0 18px rgba(168,85,247,.6)}
+.iconBtn{width:42px;height:42px;border-radius:50%;border:1.5px solid var(--line);background:rgba(30,20,80,.7);color:#fff;font-size:18px;cursor:pointer;position:relative}
+.avatar{width:42px;height:42px;border-radius:50%;background:linear-gradient(145deg,#f59e0b,#ec4899);display:flex;align-items:center;justify-content:center;font-weight:900;border:2px solid var(--vio);cursor:pointer}
+.gvPill{display:flex;align-items:center;gap:9px;background:linear-gradient(90deg,#2a1060,#3b1470);border:1.5px solid #6d28d9;border-radius:999px;padding:8px 8px 8px 16px;font-weight:900;cursor:pointer;box-shadow:0 0 22px rgba(124,58,237,.35)}
+.coin{width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fde68a,#f59e0b 65%,#b45309);display:inline-flex;align-items:center;justify-content:center;color:#78350f;font-size:13px;font-weight:900}
+.gvPill .plus{width:28px;height:28px;border-radius:50%;background:linear-gradient(145deg,var(--pur),var(--vio));display:flex;align-items:center;justify-content:center;font-size:18px}
+.hero{border-radius:24px;overflow:hidden;border:1.5px solid var(--line);background:var(--card);box-shadow:0 16px 40px rgba(0,0,0,.45)}
+.thumb{height:190px;position:relative;display:flex;align-items:flex-end;padding:18px;overflow:hidden}
+.thumb:before{content:"";position:absolute;inset:0;background:radial-gradient(300px 160px at 75% 15%,rgba(255,255,255,.5),transparent 60%),linear-gradient(160deg,#38bdf8,#2563eb 45%,#7c3aed)}
+.thumb .scene{position:absolute;inset:auto 0 0 0;font-size:64px;text-align:center;filter:drop-shadow(0 8px 10px rgba(0,0,0,.4))}
+.thumb .inner{position:relative;z-index:2}
+.thumb h3{font-size:26px;font-weight:900;text-shadow:0 2px 12px rgba(0,0,0,.6)}
+.playPill{margin-top:10px;background:linear-gradient(90deg,var(--pur),var(--vio));border:0;color:#fff;font-weight:850;padding:12px 30px;border-radius:999px;font-size:15px;cursor:pointer;box-shadow:0 8px 24px rgba(147,51,234,.55)}
+.hscroll{display:flex;gap:14px;overflow-x:auto;padding:2px 2px 10px;scrollbar-width:none}
+.hscroll::-webkit-scrollbar{display:none}
+.gcard{min-width:158px;width:158px;background:var(--card);border:1.5px solid var(--line);border-radius:20px;overflow:hidden;cursor:pointer}
+.gcard .t{height:104px;position:relative}
+.gcard .t:before{content:"";position:absolute;inset:0;background:var(--g,linear-gradient(150deg,#38bdf8,#7c3aed))}
+.gcard .t span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:46px}
+.gcard .b{padding:11px 13px}.gcard .name{font-weight:850;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.grid .gcard{min-width:0;width:auto}
+.chips{display:flex;gap:9px;overflow-x:auto;padding:14px 0 4px;scrollbar-width:none}
+.chip{white-space:nowrap;padding:10px 20px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:#d6ccff;font-weight:750;cursor:pointer;font-size:14px}
+.chip.on{background:linear-gradient(90deg,var(--pur),var(--vio));border-color:transparent;color:#fff;box-shadow:0 6px 20px rgba(147,51,234,.45)}
+.search{position:relative}.search input{padding-left:48px;border-radius:999px}
+.search:before{content:"🔍";position:absolute;left:17px;top:14px;font-size:17px;z-index:2}
+.card{background:linear-gradient(160deg,var(--card2),var(--card));border:1.5px solid var(--line);border-radius:22px;padding:18px;margin-top:14px}
+.row{display:flex;align-items:center;gap:14px;padding:15px 4px;border-bottom:1px solid rgba(74,52,150,.45);cursor:pointer}
+.row:last-child{border-bottom:0}
+.row .ic{width:46px;height:46px;border-radius:15px;background:linear-gradient(145deg,#3b1470,#5b21b6);display:flex;align-items:center;justify-content:center;font-size:21px;flex:none}
+.row .tt{flex:1}.row .tt b{display:block;font-size:15.5px}.row .chev{color:var(--mut);font-size:20px}
+.tabs{display:flex;gap:9px;margin:16px 0 6px;flex-wrap:wrap}
+.bottomNav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:560px;background:rgba(13,7,38,.94);backdrop-filter:blur(14px);border-top:1.5px solid var(--line);display:none;z-index:20;padding:9px 8px calc(9px + env(safe-area-inset-bottom))}
+.bottomNav.show{display:flex}
+.navItem{flex:1;background:none;border:0;color:#8f83c4;font-size:11.5px;font-weight:750;cursor:pointer;padding:4px 0}
+.navItem .ni{display:block;font-size:22px;margin-bottom:2px}
+.navItem.on{color:#fff}.navItem.on .ni{color:var(--vio);text-shadow:0 0 16px rgba(168,85,247,.9)}
+.empty{text-align:center;padding:38px 20px;color:var(--mut)}
+.empty .big{font-size:52px;margin-bottom:12px}
+.walletCard{background:linear-gradient(135deg,#6d28d9,#a855f7 60%,#c026d3);border-radius:26px;padding:24px;box-shadow:0 18px 44px rgba(147,51,234,.5);margin-top:16px}
+.walletCard .amt{font-size:38px;font-weight:900;margin:6px 0 2px}
+.walletCard .btn{background:rgba(255,255,255,.22);box-shadow:none;border:1.5px solid rgba(255,255,255,.4)}
+.chars{display:flex;gap:14px;margin:14px 0}
+.char{flex:1;background:var(--card);border:2.5px solid var(--line);border-radius:22px;padding:20px 10px;text-align:center;cursor:pointer}
+.char.selected{border-color:var(--vio);background:#2a1660;box-shadow:0 0 26px rgba(168,85,247,.4)}
+.char .face{font-size:56px}.char .name{font-weight:850;font-size:18px;margin-top:8px}
+.duo{display:flex;justify-content:center;align-items:flex-end;gap:6px;margin:26px 0 8px}
+.figure{width:128px;height:210px;border-radius:64px 64px 26px 26px;position:relative;display:flex;flex-direction:column;align-items:center;padding-top:16px;box-shadow:0 20px 44px rgba(0,0,0,.5)}
+.figure.boy{background:linear-gradient(170deg,#1e3a8a,#111827 70%)}
+.figure.girl{background:linear-gradient(170deg,#7e22ce,#3b0764 70%);height:196px}
+.figure .head{width:74px;height:74px;border-radius:50%;background:radial-gradient(circle at 38% 32%,#ffdfc4,#f2b98a);position:relative}
+.figure .hair{position:absolute;left:-4px;right:-4px;top:-8px;height:36px;border-radius:50% 50% 42% 42%;background:#1f130d}
+.figure.girl .hair{height:92px;background:#2b1608;border-radius:46% 46% 30% 30%}
+.figure .eyes{position:absolute;top:36px;left:0;right:0;text-align:center;font-size:15px;letter-spacing:13px;color:#23150c}
+.figure .body{margin-top:16px;font-size:40px}
+.switch{width:54px;height:30px;border-radius:99px;background:#33256e;border:0;position:relative;cursor:pointer;flex:none}
+.switch:after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#cfc6f5;transition:.2s}
+.switch.on{background:linear-gradient(90deg,var(--pur),var(--vio))}.switch.on:after{left:27px;background:#fff}
+.bar{height:10px;border-radius:99px;background:#2a1a5e;overflow:hidden;margin:10px 0}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--pur),#e879f9);border-radius:99px}
+.stats{display:flex;justify-content:space-around;text-align:center;margin:20px 0 6px}
+.stats b{font-size:21px;display:block}.stats span{color:var(--mut);font-size:12.5px}
+.bigAvatar{width:104px;height:104px;border-radius:50%;margin:8px auto;background:linear-gradient(145deg,#f59e0b,#ec4899 60%,#7c3aed);display:flex;align-items:center;justify-content:center;font-size:46px;font-weight:900;border:3.5px solid var(--vio);box-shadow:0 0 34px rgba(168,85,247,.55)}
+.txRow{display:flex;justify-content:space-between;gap:12px;padding:13px 2px;border-bottom:1px solid rgba(74,52,150,.45);font-size:14px}
+.pos{color:#4ade80;font-weight:850}.neg{color:#fda4af;font-weight:850}
+#gameScreen{padding:0;max-width:none}
+#cv{display:block;width:100vw;height:100vh;background:#6baee8;touch-action:none}
+#hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;z-index:5;font-weight:800}
+.hudChip{background:rgba(13,7,38,.72);backdrop-filter:blur(8px);border:1.5px solid rgba(168,85,247,.55);border-radius:999px;padding:9px 16px;color:#fff;font-size:14px}
+#hud button{cursor:pointer}
+#leaveBtn{background:linear-gradient(90deg,#dc2626,#ef4444);border:0;border-radius:999px;padding:10px 18px;color:#fff;font-weight:850;cursor:pointer;box-shadow:0 6px 20px rgba(220,38,38,.5)}
+#playerChip{position:fixed;top:calc(64px + env(safe-area-inset-top));right:14px;z-index:5;background:rgba(13,7,38,.72);border:1.5px solid rgba(168,85,247,.5);border-radius:16px;padding:10px 14px;font-size:13px;font-weight:750}
+#hint{position:fixed;top:calc(64px + env(safe-area-inset-top));left:14px;z-index:5;color:#fff;font-weight:700;font-size:13px;text-shadow:0 1px 8px rgba(0,0,0,.6);pointer-events:none;max-width:62vw}
+#chatBar{position:fixed;left:14px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:6;display:flex;gap:8px;align-items:center;background:rgba(13,7,38,.78);border:1.5px solid rgba(168,85,247,.5);border-radius:999px;padding:7px 8px 7px 16px;max-width:56vw}
+#chatBar input{border:0;background:none;padding:6px 0;font-size:14px;width:150px}
+#chatBar button{background:linear-gradient(90deg,var(--pur),var(--vio));border:0;color:#fff;border-radius:999px;padding:8px 16px;font-weight:800;cursor:pointer}
+#chatLog{position:fixed;left:16px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:5;color:#fff;font-size:13.5px;font-weight:650;text-shadow:0 1px 6px rgba(0,0,0,.65);pointer-events:none;max-width:60vw}
+#joyBase{position:fixed;left:22px;bottom:calc(86px + env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;background:rgba(23,16,56,.42);border:2px solid rgba(255,255,255,.45);z-index:6;touch-action:none;backdrop-filter:blur(4px)}
+#joyKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:linear-gradient(145deg,var(--pur),var(--vio));border:2px solid rgba(255,255,255,.65);pointer-events:none;box-shadow:0 0 22px rgba(168,85,247,.7)}
+.touch{position:fixed;right:18px;bottom:calc(30px + env(safe-area-inset-bottom));z-index:6;display:flex;flex-direction:column;gap:14px;align-items:center}
+.touch button{width:74px;height:74px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(124,58,237,.55);backdrop-filter:blur(6px);color:#fff;font-size:30px;font-weight:900;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 8px 26px rgba(124,58,237,.5)}
+.touch button:active{background:rgba(168,85,247,.9)}
+#winOverlay{position:fixed;inset:0;background:rgba(5,2,20,.88);display:none;align-items:center;justify-content:center;z-index:9;padding:24px}
+#winOverlay .box{background:linear-gradient(165deg,#2a1660,#171038);border:1.5px solid var(--line);border-radius:28px;padding:32px 26px;text-align:center;max-width:400px;width:100%}
+#winOverlay .big{font-size:34px;font-weight:900;margin-bottom:8px}
+.modal{position:fixed;inset:0;background:rgba(5,2,20,.82);display:none;align-items:flex-end;justify-content:center;z-index:30}
+.modal.open{display:flex}
+.modal .sheet{background:linear-gradient(170deg,#241259,#140b38);border:1.5px solid var(--line);border-bottom:0;border-radius:28px 28px 0 0;padding:26px 24px calc(26px + env(safe-area-inset-bottom));width:100%;max-width:560px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:110px;z-index:40;background:#241259;border:1.5px solid var(--vio);color:#fff;padding:13px 22px;border-radius:999px;font-weight:750;font-size:14px;display:none;box-shadow:0 12px 34px rgba(0,0,0,.5);max-width:92vw;text-align:center}
+</style></head><body>
+
+<section id="splashScreen" class="screen noNav">
+ <div style="height:16vh"></div><div class="glogo">G</div>
+ <div class="logoText">GAMEVERSE</div><p class="tag">YOUR WORLD. YOUR GAMES.</p>
+ <div class="loadbar"><i></i></div><p class="center muted">Loading…</p>
 </section>
-<section id="registerScreen" class="screen">
-  <div class="logo">GAME<span>VERSE</span></div>
-  <p class="tag">One account for player + developer</p>
-  <label>Email</label>
-  <input id="regEmail" type="email" autocomplete="email" placeholder="you@example.com" />
-  <label>Username</label>
-  <input id="regUser" autocomplete="username" placeholder="3-20 letters, numbers, _" />
-  <label>Password</label>
-  <input id="regPass" type="password" autocomplete="new-password" placeholder="At least 8 characters" />
-  <div id="regErr" class="err"></div>
-  <button id="regBtn" class="btn">Sign up</button>
-  <p class="center"><button id="goLogin" class="link">Already have an account? Log in</button></p>
+
+<section id="welcomeScreen" class="screen noNav">
+ <div class="duo">
+  <div class="figure boy"><div class="head"><div class="hair"></div><div class="eyes">●●</div></div><div class="body">🧥</div></div>
+  <div class="figure girl"><div class="head"><div class="hair"></div><div class="eyes">●●</div></div><div class="body">👚</div></div>
+ </div>
+ <h1 class="center">Welcome to<br/>GameVerse</h1>
+ <p class="center muted" style="margin-top:12px">Discover thousands of games<br/>and play together!</p>
+ <p class="center" style="margin:22px 0 4px;color:var(--vio);letter-spacing:8px">●○○</p>
+ <button id="getStartedBtn" class="btn">Get Started</button>
+ <button id="welcomeLoginBtn" class="btn outline">Login</button>
+ <p class="center"><button id="guestBtn" class="link">Play as guest</button></p>
 </section>
+
+<section id="loginScreen" class="screen noNav">
+ <div style="height:6vh"></div><div class="glogo" style="width:84px;height:84px;font-size:52px;border-radius:26px">G</div>
+ <div class="logoText" style="font-size:30px">GAMEVERSE</div><p class="tag">YOUR WORLD. YOUR GAMES.</p>
+ <label>Email</label><input id="loginEmail" type="email" autocomplete="email" placeholder="you@example.com" />
+ <label>Password</label><input id="loginPass" type="password" autocomplete="current-password" placeholder="Your password" />
+ <div id="loginErr" class="err"></div>
+ <button id="loginBtn" class="btn">Log in</button>
+ <button id="goRegister" class="btn outline">Create account</button>
+ <p class="center"><button id="guestBtn2" class="link">Play as guest</button></p>
+</section>
+
+<section id="registerScreen" class="screen noNav">
+ <div style="height:4vh"></div><div class="glogo" style="width:84px;height:84px;font-size:52px;border-radius:26px">G</div>
+ <div class="logoText" style="font-size:30px">GAMEVERSE</div><p class="tag">ONE ACCOUNT · PLAYER + DEVELOPER</p>
+ <label>Email</label><input id="regEmail" type="email" autocomplete="email" placeholder="you@example.com" />
+ <label>Username</label><input id="regUser" autocomplete="username" placeholder="3-20 letters, numbers, _" />
+ <label>Password</label><input id="regPass" type="password" autocomplete="new-password" placeholder="At least 8 characters" />
+ <div id="regErr" class="err"></div>
+ <button id="regBtn" class="btn">Sign up</button>
+ <p class="center"><button id="goLogin" class="link">Already have an account? Log in</button></p>
+</section>
+
 <section id="homeScreen" class="screen">
-  <div class="topbar">
-    <div class="who" id="whoLabel">Player</div>
-    <button id="logoutBtn" class="link">Log out</button>
-  </div>
-  <p class="muted">Choose your character. Boy and Girl are the official GameVerse characters — movement and animation are controlled by the platform in every game.</p>
-  <div class="chars">
-    <div id="charBoy" class="char"><div class="face">🧑</div><div class="name">Boy</div></div>
-    <div id="charGirl" class="char"><div class="face">👩</div><div class="name">Girl</div></div>
-  </div>
-  <h2>Games</h2>
-  <p class="muted">Every game here was deployed by a developer account. The app has no built-in games.</p>
-  <div id="gamesList"><p class="muted">Loading games…</p></div>
+ <div class="topbar"><div class="brand"><span class="g">G</span>GAMEVERSE</div>
+  <button class="iconBtn" data-go="discoverScreen">🔍</button>
+  <button class="iconBtn" data-go="notifScreen">🔔</button>
+  <div class="avatar" id="homeAvatar" data-go="profileScreen">P</div></div>
+ <div class="center" style="margin:4px 0 18px"><span class="gvPill" data-go="economyScreen"><span class="coin">G</span><span id="gvBalanceHome">0 GV</span><span class="plus">+</span></span></div>
+ <div id="featuredGame"></div>
+ <h2>Trending Games 🔥</h2>
+ <div id="trendingGames" class="hscroll"><p class="muted">Loading games…</p></div>
+ <h2>Friends Playing Now</h2>
+ <div class="card"><div class="empty" style="padding:18px"><div class="big">👥</div>No friends playing yet.<br/><span class="small">Friends are coming soon — invite players to GameVerse.</span></div></div>
+ <h2>Choose Your Character</h2>
+ <p class="muted">Boy and Girl are the official GameVerse characters — movement and animation are controlled by the platform in every game.</p>
+ <div class="chars">
+  <div id="charBoy" class="char"><div class="face">🧑</div><div class="name">Boy</div></div>
+  <div id="charGirl" class="char"><div class="face">👩</div><div class="name">Girl</div></div>
+ </div>
 </section>
+
+<section id="discoverScreen" class="screen">
+ <div class="topbar"><div class="brand"><span class="g">G</span>GAMEVERSE</div>
+  <button class="iconBtn" data-go="notifScreen">🔔</button><div class="avatar" data-go="profileScreen">P</div></div>
+ <div class="search"><input id="searchInput" placeholder="Search games…" /></div>
+ <div class="chips" id="discoverChips"></div>
+ <div id="discoverGrid" class="grid" style="margin-top:16px"><p class="muted">Loading games…</p></div>
+</section>
+
+<section id="detailsScreen" class="screen">
+ <button class="iconBtn" data-go="discoverScreen" style="position:relative;z-index:3">←</button>
+ <div id="detailsBody" style="margin-top:14px"></div>
+</section>
+
+<section id="myGamesScreen" class="screen">
+ <div class="topbar"><button class="iconBtn" data-go="homeScreen">←</button><h1 style="flex:1;font-size:24px">My Games</h1><button class="iconBtn" data-go="discoverScreen">＋</button></div>
+ <div class="tabs" id="myGamesTabs"></div>
+ <div id="myGamesList"></div>
+ <div class="card"><div style="display:flex;justify-content:space-between"><b>Storage Used</b><span class="small" id="storageText">—</span></div>
+ <div class="bar"><i id="storageBar" style="width:4%"></i></div>
+ <p class="small">Games stream from GameVerse servers — nothing big is stored on your phone.</p></div>
+</section>
+
+<section id="friendsScreen" class="screen">
+ <h1>Friends</h1>
+ <div class="search" style="margin-top:16px"><input id="friendSearch" placeholder="Search friends…" /></div>
+ <div class="tabs" id="friendTabs"></div>
+ <div class="card"><div class="empty"><div class="big">🤝</div><b style="color:#fff">No friends yet</b><br/>Friend requests and playing together are coming soon.</div></div>
+ <button class="btn outline" id="addFriendBtn">＋ Add Friend (coming soon)</button>
+</section>
+
+<section id="profileScreen" class="screen">
+ <div class="topbar"><h1 style="flex:1">Profile</h1><button class="iconBtn" data-go="settingsScreen">⚙️</button></div>
+ <div class="bigAvatar" id="profileAvatar">P</div>
+ <h2 class="center" id="profileName" style="margin:6px 0 2px">Player</h2>
+ <p class="center small" id="profileId">ID: —</p>
+ <div class="stats">
+  <div><b>0</b><span>Friends</span></div>
+  <div><b id="statPlayed">0</b><span>Games Played</span></div>
+  <div><b>—</b><span>Rating</span></div>
+ </div>
+ <div class="chars">
+  <div id="charBoy2" class="char"><div class="face">🧑</div><div class="name">Boy</div></div>
+  <div id="charGirl2" class="char"><div class="face">👩</div><div class="name">Girl</div></div>
+ </div>
+ <div class="card" style="padding:6px 18px">
+  <div class="row" data-go="inventoryScreen"><span class="ic">🎒</span><span class="tt"><b>Inventory</b></span><span class="chev">›</span></div>
+  <div class="row" data-go="economyScreen"><span class="ic">🪙</span><span class="tt"><b>GV Economy</b></span><span class="chev">›</span></div>
+  <div class="row" data-go="economyScreen"><span class="ic">🧾</span><span class="tt"><b>Transaction History</b></span><span class="chev">›</span></div>
+  <div class="row" data-go="settingsScreen"><span class="ic">⚙️</span><span class="tt"><b>Settings</b></span><span class="chev">›</span></div>
+ </div>
+ <button id="logoutBtn" class="btn outline">Log out</button>
+</section>
+
+<section id="economyScreen" class="screen">
+ <div class="topbar"><button class="iconBtn" data-go="profileScreen">←</button><h1 style="flex:1;font-size:24px">GV Economy</h1><button class="iconBtn" id="buyGvTop">＋</button></div>
+ <div class="walletCard">
+  <div class="small" style="color:#e9d5ff;font-weight:800;letter-spacing:1.5px">👛 GLOBAL WALLET</div>
+  <div class="amt" id="gvBalanceBig">0 GV</div>
+  <div class="small" style="color:#e9d5ff" id="gvWalletState">Available Balance</div>
+  <button class="btn" id="buyGvBtn">Buy GV</button>
+ </div>
+ <div id="gameEconomyList"></div>
+ <h2>Transaction History</h2>
+ <div class="card" id="gvTxList"><p class="muted">Loading…</p></div>
+</section>
+
+<section id="inventoryScreen" class="screen">
+ <div class="topbar"><button class="iconBtn" data-go="profileScreen">←</button><h1 style="flex:1;font-size:24px">Inventory</h1></div>
+ <div class="tabs" id="invTabs"></div>
+ <div class="card"><div class="empty"><div class="big">🎒</div><b style="color:#fff">Inventory is empty</b><br/>Items and rewards you earn in games will appear here.</div></div>
+</section>
+
+<section id="notifScreen" class="screen">
+ <div class="topbar"><button class="iconBtn" data-go="homeScreen">←</button><h1 style="flex:1;font-size:24px">Notifications</h1></div>
+ <div class="card"><div class="empty"><div class="big">🔔</div><b style="color:#fff">No notifications</b><br/>Friend requests, game updates and purchases will appear here.</div></div>
+</section>
+
+<section id="settingsScreen" class="screen">
+ <div class="topbar"><button class="iconBtn" data-go="profileScreen">←</button><h1 style="flex:1;font-size:24px">Settings</h1></div>
+ <div class="card" style="padding:6px 18px" id="settingsRows"></div>
+ <div id="settingsDetail"></div>
+</section>
+
+<section id="studioScreen" class="screen">
+ <div class="center" style="margin-top:26px"><div class="glogo" style="width:92px;height:92px;font-size:56px;border-radius:28px">G</div>
+ <h1 style="margin-top:20px">Developer Studio</h1><p class="muted" style="margin-top:6px">Create. Build. Publish.</p></div>
+ <button class="btn" id="openStudioBtn">Open Developer Studio</button>
+ <p class="center small" style="margin-top:10px">Opens the GameVerse website developer portal.<br/>Main App — Player Experience · Explore · Play · Connect</p>
+ <h2>Developer Dashboard</h2>
+ <div id="studioSummary"><p class="muted">Loading…</p></div>
+</section>
+
 <section id="gameScreen" class="screen">
-  <div id="hud">
-    <button id="backBtn">← Home</button>
-    <div id="hudTime">0.0s</div>
-    <div id="hudCp">Checkpoint 0/0</div>
-    <button id="restartBtn">↻ Restart</button>
-  </div>
-  <canvas id="cv"></canvas>
-  <div id="hint">🕹️ Joystick = move · drag screen = camera · ⬆ = jump<br/>Reach the gold FINISH gate — green pads are checkpoints</div>
-  <div id="joyBase"><div id="joyKnob"></div></div>
-  <div class="touch right">
-    <button id="btnJump">⬆</button>
-  </div>
-  <div id="winOverlay">
-    <div class="box">
-      <div class="big">🏆 Finished!</div>
-      <p class="muted" id="winText"></p>
-      <button id="againBtn" class="btn gold">Play again</button>
-      <button id="winHomeBtn" class="btn secondary">Back to home</button>
-    </div>
-  </div>
+ <div id="hud">
+  <button class="hudChip" id="restartBtn">↻</button>
+  <span class="hudChip" id="hudTime">0.0s</span>
+  <span class="hudChip" id="hudCp">Checkpoint 0/0</span>
+  <button id="leaveBtn">⏏ Leave</button>
+ </div>
+ <div id="playerChip">🟢 <span id="playerChipName">Player</span></div>
+ <canvas id="cv"></canvas>
+ <div id="hint">🕹️ Joystick = move · drag screen = camera · ⬆ = jump<br/>Reach the gold FINISH gate — green pads are checkpoints</div>
+ <div id="chatLog"></div>
+ <div id="chatBar"><span>💬</span><input id="chatInput" placeholder="Chat (local only)" maxlength="120" /><button id="chatSend">Send</button></div>
+ <div id="joyBase"><div id="joyKnob"></div></div>
+ <div class="touch"><button id="btnJump">⬆</button></div>
+ <div id="winOverlay"><div class="box">
+  <div class="big">🏆 Finished!</div><p class="muted" id="winText"></p>
+  <button id="againBtn" class="btn">Play again</button>
+  <button id="winHomeBtn" class="btn outline">Back to home</button>
+ </div></div>
 </section>
+
+<nav class="bottomNav" id="bottomNav">
+ <button class="navItem" data-nav="homeScreen"><span class="ni">⌂</span>Home</button>
+ <button class="navItem" data-nav="discoverScreen"><span class="ni">🧭</span>Discover</button>
+ <button class="navItem" data-nav="myGamesScreen"><span class="ni">🎮</span>Games</button>
+ <button class="navItem" data-nav="friendsScreen"><span class="ni">👥</span>Friends</button>
+ <button class="navItem" data-nav="profileScreen"><span class="ni">👤</span>Profile</button>
+</nav>
+<div class="modal" id="modal"><div class="sheet" id="modalSheet"></div></div>
+<div class="toast" id="toast"></div>
 <script>
 "use strict";
+
 var API = "https://gameverse-api.vid0.workers.dev";
-var state = {
-  token: localStorage.getItem("gv_token") || "",
-  user: null,
-  character: localStorage.getItem("gv_character") || "boy",
-  guest: false
-};
+var ECONOMY = "https://gameverse-economy.vid0.workers.dev";
+var WEBSITE = "https://gameverse-website.pages.dev";
+var state = { token: localStorage.getItem("gv_token") || "", user: null,
+  character: localStorage.getItem("gv_character") || "boy", guest: false,
+  games: [], gvBalance: null, currentScreen: "splashScreen" };
+var NAV_SCREENS = ["homeScreen","discoverScreen","myGamesScreen","friendsScreen","profileScreen",
+  "detailsScreen","economyScreen","inventoryScreen","notifScreen","settingsScreen","studioScreen"];
 function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(ch){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]; }); }
+function toast(msg){ var t=$("toast"); t.textContent=msg; t.style.display="block";
+  clearTimeout(t._h); t._h=setTimeout(function(){t.style.display="none";},3200); }
 function show(id){
-  ["loginScreen","registerScreen","homeScreen","gameScreen"].forEach(function(s){
-    $(s).classList.toggle("active", s === id);
-  });
+  state.currentScreen = id;
+  Array.prototype.forEach.call(document.querySelectorAll(".screen"), function(s){
+    s.classList.toggle("active", s.id === id); });
+  $("bottomNav").classList.toggle("show", NAV_SCREENS.indexOf(id) >= 0);
+  Array.prototype.forEach.call(document.querySelectorAll(".navItem"), function(n){
+    n.classList.toggle("on", n.getAttribute("data-nav") === id); });
   window.scrollTo(0,0);
+  if (id === "economyScreen") loadEconomy();
+  if (id === "profileScreen") renderProfile();
+  if (id === "myGamesScreen") renderMyGames();
+  if (id === "studioScreen") loadStudio();
+  if (id === "discoverScreen") renderDiscover();
 }
-function api(path, opts){
+function req(base, path, opts){
   opts = opts || {};
   var headers = { "content-type": "application/json" };
   if (state.token) headers["authorization"] = "Bearer " + state.token;
-  return fetch(API + path, {
-    method: opts.method || "GET",
-    headers: headers,
-    body: opts.body ? JSON.stringify(opts.body) : undefined
-  }).then(function(res){
-    return res.json().catch(function(){ return {}; }).then(function(data){
-      if (!res.ok || data.ok === false) throw new Error(data.error || ("Request failed (" + res.status + ")"));
-      return data;
-    });
-  }).catch(function(e){
-    if (e instanceof TypeError) throw new Error("No connection to GameVerse servers. Check your internet and try again.");
-    throw e;
-  });
+  return fetch(base + path, { method: opts.method || "GET", headers: headers,
+    body: opts.body ? JSON.stringify(opts.body) : undefined })
+  .then(function(res){ return res.json().catch(function(){ return {}; }).then(function(data){
+    if (!res.ok || data.ok === false) { var e = new Error(data.error || ("Request failed (" + res.status + ")")); e.code = data.code; throw e; }
+    return data; }); })
+  .catch(function(e){ if (e instanceof TypeError) throw new Error("No connection to GameVerse servers. Check your internet and try again."); throw e; });
 }
+function api(path, opts){ return req(API, path, opts); }
+function econ(path, opts){ return req(ECONOMY, path, opts); }
 function setErr(id, msg){ var el = $(id); el.textContent = msg; el.style.display = msg ? "block" : "none"; }
 function saveSession(token, user){
   state.token = token || ""; state.user = user || null; state.guest = false;
   if (token) localStorage.setItem("gv_token", token); else localStorage.removeItem("gv_token");
-  if (user && user.characterType) {
-    state.character = user.characterType;
-    localStorage.setItem("gv_character", state.character);
-  }
+  if (user && user.characterType) { state.character = user.characterType; localStorage.setItem("gv_character", state.character); }
 }
-function enterHome(){
-  $("whoLabel").textContent = state.guest ? "Guest player"
-    : ("👋 " + (state.user ? state.user.username : "Player"));
-  $("logoutBtn").textContent = state.guest ? "Log in" : "Log out";
-  renderCharacter(); loadGames(); show("homeScreen");
-}
+function username(){ return state.guest ? "Guest" : (state.user ? state.user.username : "Player"); }
+function enterHome(){ renderCharacter(); renderProfile(); loadGames(); loadGvBalance(); show("homeScreen"); }
 function renderCharacter(){
-  $("charBoy").classList.toggle("selected", state.character === "boy");
-  $("charGirl").classList.toggle("selected", state.character === "girl");
+  ["charBoy","charBoy2"].forEach(function(id){ if($(id)) $(id).classList.toggle("selected", state.character === "boy"); });
+  ["charGirl","charGirl2"].forEach(function(id){ if($(id)) $(id).classList.toggle("selected", state.character === "girl"); });
 }
-function chooseCharacter(c){
-  state.character = c; localStorage.setItem("gv_character", c); renderCharacter();
-  if (state.token) api("/api/me/character", { method:"POST", body:{ characterType:c } }).catch(function(){});
+function chooseCharacter(c){ state.character = c; localStorage.setItem("gv_character", c); renderCharacter();
+  if (state.token) api("/api/me/character", { method:"POST", body:{ characterType:c } }).catch(function(){}); }
+function favorites(){ try { return JSON.parse(localStorage.getItem("gv_favorites") || "[]"); } catch(e){ return []; } }
+function played(){ try { return JSON.parse(localStorage.getItem("gv_played") || "[]"); } catch(e){ return []; } }
+function toggleFavorite(id){ var f = favorites(); var i = f.indexOf(id);
+  if (i >= 0) f.splice(i,1); else f.push(id);
+  localStorage.setItem("gv_favorites", JSON.stringify(f)); return i < 0; }
+var GRADS = ["linear-gradient(150deg,#38bdf8,#7c3aed)","linear-gradient(150deg,#f59e0b,#ef4444)",
+ "linear-gradient(150deg,#22c55e,#0ea5e9)","linear-gradient(150deg,#ec4899,#7c3aed)",
+ "linear-gradient(150deg,#a3e635,#059669)","linear-gradient(150deg,#f97316,#db2777)"];
+var ICONS = ["🏰","🏃","🚀","🌋","🏝️","⚔️","🐾","🏎️"];
+function gradFor(g){ var h=0; for (var i=0;i<String(g.id).length;i++) h=(h*31+String(g.id).charCodeAt(i))>>>0; return GRADS[h%GRADS.length]; }
+function iconFor(g){ var h=0; for (var i=0;i<String(g.title).length;i++) h=(h*17+String(g.title).charCodeAt(i))>>>0; return ICONS[h%ICONS.length]; }
+function gameCard(g){
+  return '<div class="gcard" data-details="' + esc(g.id) + '"><div class="t" style="--g:' + gradFor(g) + '"><span>' + iconFor(g) + '</span></div>' +
+   '<div class="b"><div class="name">' + esc(g.title) + '</div>' +
+   '<div class="small">▶ ' + esc(g.play_count || 0) + ' plays · ' + esc(g.category || "game") + '</div></div></div>';
 }
-function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(ch){
-  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]; }); }
+function bindCards(root){
+  Array.prototype.forEach.call(root.querySelectorAll("[data-details]"), function(el){
+    el.onclick = function(){ openDetails(el.getAttribute("data-details")); }; });
+  Array.prototype.forEach.call(root.querySelectorAll(".playGameBtn"), function(btn){
+    btn.onclick = function(ev){ ev.stopPropagation(); playGame(btn.getAttribute("data-id"), btn); }; });
+}
 function loadGames(){
-  $("gamesList").innerHTML = '<p class="muted">Loading games…</p>';
   api("/api/games").then(function(data){
-    var games = data.games || [];
-    if (!games.length) {
-      $("gamesList").innerHTML = '<div class="card"><div class="t">No games published yet</div>' +
-        '<p class="muted">No games published yet — developers deploy games from the website.</p></div>';
-      return;
-    }
-    $("gamesList").innerHTML = games.map(function(g){
-      var best = localStorage.getItem("gv_best_" + g.id);
-      return '<div class="card"><div class="t">' + esc(g.title) + '</div>' +
-        '<p class="muted">' + esc(g.description || "") + '</p>' +
-        '<p class="muted">by ' + esc(g.developer_username || "developer") + ' · up to ' +
-        esc(g.max_players) + ' players' +
-        (g.current_version ? ' · v' + esc(g.current_version) : '') +
-        (best ? ' · 🏅 best ' + Number(best).toFixed(1) + 's' : '') + '</p>' +
-        '<button class="btn gold playGameBtn" data-id="' + esc(g.id) + '">▶ Play</button></div>';
-    }).join("");
-    Array.prototype.forEach.call(document.querySelectorAll(".playGameBtn"), function(btn){
-      btn.onclick = function(){ playGame(btn.getAttribute("data-id"), btn); };
-    });
+    state.games = data.games || []; renderHomeGames(); renderDiscover();
   }).catch(function(e){
-    $("gamesList").innerHTML = '<div class="card"><div class="t">Could not load games</div>' +
-      '<p class="muted">' + esc(e.message) + '</p>' +
-      '<button class="btn secondary" id="retryGames">Retry</button></div>';
-    $("retryGames").onclick = loadGames;
+    $("featuredGame").innerHTML = '<div class="card"><b>Could not load games</b><p class="muted">' + esc(e.message) +
+      '</p><button class="btn outline" onclick="loadGames()">Retry</button></div>';
+    $("trendingGames").innerHTML = "";
+  });
+}
+function renderHomeGames(){
+  var games = state.games;
+  if (!games.length) {
+    $("featuredGame").innerHTML = '<div class="hero"><div class="thumb"><div class="scene">🏰🌳🏯</div><div class="inner">' +
+      '<h3>No games published yet</h3><p class="small" style="color:#e0e7ff">Developers deploy games from the website.</p></div></div></div>';
+    $("trendingGames").innerHTML = '<p class="muted">No games published yet — developers deploy games from the website.</p>';
+    return;
+  }
+  var f = games[0];
+  $("featuredGame").innerHTML = '<div class="hero"><div class="thumb"><div class="scene">' + iconFor(f) + '🌳🏰</div><div class="inner">' +
+    '<h3>' + esc(f.title) + '</h3><p class="small" style="color:#e0e7ff">by ' + esc(f.developer_username || "developer") +
+    ' · ▶ ' + esc(f.play_count || 0) + ' plays</p>' +
+    '<button class="playPill playGameBtn" data-id="' + esc(f.id) + '">Play Now</button></div></div></div>';
+  $("trendingGames").innerHTML = games.map(gameCard).join("");
+  bindCards($("featuredGame")); bindCards($("trendingGames"));
+}
+var discoverFilter = "All";
+function renderDiscover(){
+  var chips = ["Trending","Popular","Newest","All","Adventure","Obby","Racing","Simulator"];
+  $("discoverChips").innerHTML = chips.map(function(c){
+    return '<button class="chip' + (discoverFilter===c ? " on" : "") + '" data-chip="' + c + '">' + c + '</button>'; }).join("");
+  Array.prototype.forEach.call($("discoverChips").querySelectorAll("[data-chip]"), function(el){
+    el.onclick = function(){ discoverFilter = el.getAttribute("data-chip"); renderDiscover(); }; });
+  var q = ($("searchInput").value || "").toLowerCase();
+  var games = state.games.filter(function(g){
+    if (q && (g.title + " " + (g.description||"")).toLowerCase().indexOf(q) < 0) return false;
+    if (["All","Trending","Popular","Newest"].indexOf(discoverFilter) >= 0) return true;
+    return String(g.category||"").toLowerCase() === discoverFilter.toLowerCase();
+  });
+  if (discoverFilter === "Popular" || discoverFilter === "Trending")
+    games = games.slice().sort(function(a,b){ return (b.play_count||0)-(a.play_count||0); });
+  $("discoverGrid").innerHTML = games.length ? games.map(gameCard).join("")
+    : '<div class="card" style="grid-column:1/-1"><div class="empty"><div class="big">🎮</div>No games found.<br/><span class="small">Developers deploy games from the website.</span></div></div>';
+  bindCards($("discoverGrid"));
+}
+function openDetails(id){
+  var g = state.games.filter(function(x){ return x.id === id; })[0];
+  if (!g) return;
+  var fav = favorites().indexOf(id) >= 0;
+  var best = localStorage.getItem("gv_best_" + id);
+  $("detailsBody").innerHTML =
+   '<div class="hero"><div class="thumb" style="height:230px"><div class="scene">' + iconFor(g) + '🌳🏰</div>' +
+   '<div class="inner"><button class="playPill playGameBtn" data-id="' + esc(g.id) + '">▶ Play Now</button></div></div></div>' +
+   '<h1 style="margin-top:18px">' + esc(g.title) + ' <span style="color:#38bdf8;font-size:20px">✔</span></h1>' +
+   '<p class="muted">By ' + esc(g.developer_username || "developer") + '</p>' +
+   '<p style="margin:12px 0"><span style="color:var(--gold)">★</span> No ratings yet &nbsp;·&nbsp; ▶ ' + esc(g.play_count || 0) + ' plays' +
+   (best ? ' &nbsp;·&nbsp; 🏅 best ' + Number(best).toFixed(1) + 's' : '') + '</p>' +
+   '<div class="chips" style="padding:0"><span class="chip on">' + esc(g.category || "game") + '</span>' +
+   '<span class="chip">Up to ' + esc(g.max_players) + ' players</span>' +
+   (g.current_version ? '<span class="chip">v' + esc(g.current_version) + '</span>' : '') + '</div>' +
+   '<p class="muted" style="margin-top:16px">' + esc(g.description || "No description yet.") + '</p>' +
+   '<button class="btn playGameBtn" data-id="' + esc(g.id) + '">▶ Play Now</button>' +
+   '<div style="display:flex;gap:12px"><button class="btn outline" id="favBtn" style="flex:1">' + (fav ? "♥ Favorited" : "♡ Favorite") + '</button>' +
+   '<button class="btn outline" id="shareBtn" style="flex:1">↗ Share</button></div>' +
+   '<h2>Screenshots</h2><div class="hscroll">' +
+   [0,1,2].map(function(i){ return '<div class="gcard"><div class="t" style="--g:' + GRADS[i%GRADS.length] + '"><span>' + iconFor(g) + '</span></div></div>'; }).join("") + '</div>';
+  $("favBtn").onclick = function(){ var on = toggleFavorite(id); toast(on ? "Added to favorites" : "Removed from favorites"); openDetails(id); };
+  $("shareBtn").onclick = function(){ toast("Share: " + WEBSITE + "/games"); };
+  bindCards($("detailsBody")); show("detailsScreen");
+}
+var myTab = "Installed";
+function renderMyGames(){
+  $("myGamesTabs").innerHTML = ["Installed","Downloaded","Updates"].map(function(t){
+    return '<button class="chip' + (myTab===t ? " on" : "") + '" data-mytab="' + t + '">' + t + '</button>'; }).join("");
+  Array.prototype.forEach.call($("myGamesTabs").querySelectorAll("[data-mytab]"), function(el){
+    el.onclick = function(){ myTab = el.getAttribute("data-mytab"); renderMyGames(); }; });
+  var ids = myTab === "Updates" ? [] : (myTab === "Downloaded" ? favorites() : played());
+  var games = state.games.filter(function(g){ return ids.indexOf(g.id) >= 0; });
+  $("myGamesList").innerHTML = games.length ? games.map(function(g){
+    return '<div class="card" style="display:flex;gap:14px;align-items:center;padding:14px">' +
+     '<div style="width:64px;height:64px;border-radius:16px;background:' + gradFor(g) + ';display:flex;align-items:center;justify-content:center;font-size:32px;flex:none">' + iconFor(g) + '</div>' +
+     '<div style="flex:1;min-width:0"><b>' + esc(g.title) + '</b><div class="small">Ready · v' + esc(g.current_version || "—") + '</div></div>' +
+     '<button class="btn smallBtn playGameBtn" data-id="' + esc(g.id) + '">Play</button></div>';
+  }).join("") : '<div class="card"><div class="empty"><div class="big">🎮</div>' +
+    (myTab === "Updates" ? "Everything is up to date." : "Nothing here yet — play a game and it will appear here.") + '</div></div>';
+  bindCards($("myGamesList"));
+  var bytes = 0; for (var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); bytes += (k.length + (localStorage.getItem(k)||"").length) * 2; }
+  $("storageText").textContent = (bytes/1024).toFixed(1) + " KB saved data";
+  $("storageBar").style.width = Math.max(2, Math.min(100, bytes/10240)) + "%";
+}
+function renderProfile(){
+  var name = username();
+  $("profileName").textContent = name;
+  $("profileAvatar").textContent = name.charAt(0).toUpperCase();
+  $("homeAvatar").textContent = name.charAt(0).toUpperCase();
+  Array.prototype.forEach.call(document.querySelectorAll(".avatar"), function(a){ a.textContent = name.charAt(0).toUpperCase(); });
+  $("profileId").textContent = "ID: " + (state.user ? state.user.id.slice(0,8).toUpperCase() : "GUEST");
+  $("statPlayed").textContent = played().length;
+  $("logoutBtn").textContent = state.guest ? "Log in" : "Log out";
+  renderCharacter();
+}
+function loadGvBalance(){
+  if (!state.token) { state.gvBalance = null; renderGv(); return; }
+  econ("/api/economy/gv-wallet").then(function(d){
+    state.gvBalance = d.wallet ? d.wallet.balance : 0; renderGv(d.wallet);
+  }).catch(function(){ renderGv(); });
+}
+function renderGv(wallet){
+  var txt = state.token ? ((state.gvBalance == null ? "…" : state.gvBalance) + " GV") : "Log in";
+  $("gvBalanceHome").textContent = txt;
+  $("gvBalanceBig").textContent = state.token ? ((state.gvBalance == null ? "…" : state.gvBalance) + " GV") : "— GV";
+  if (wallet) $("gvWalletState").textContent = Number(wallet.frozen) === 1 ? "Wallet frozen — contact support" : "Available Balance";
+}
+function buyGv(){
+  if (!state.token) { toast("Log in to buy GV Coin"); show("loginScreen"); return; }
+  econ("/api/economy/gv-packages").then(function(d){
+    var pkgs = d.packages || [];
+    if (!pkgs.length) { openModal('<h2 style="margin-top:0">Buy GV Coin</h2><p class="muted">Payments are not enabled yet. GV Coin packages will appear here once the owner enables a payment provider.</p><button class="btn" onclick="closeModal()">OK</button>'); return; }
+    openModal('<h2 style="margin-top:0">Buy GV Coin</h2>' + pkgs.map(function(p){
+      return '<div class="txRow"><span><b>' + esc(p.gv_amount) + ' GV</b></span><button class="btn smallBtn" data-gvpkg="' + esc(p.id) + '">Buy</button></div>'; }).join("") +
+      '<button class="btn outline" onclick="closeModal()">Cancel</button>');
+    Array.prototype.forEach.call(document.querySelectorAll("[data-gvpkg]"), function(b){
+      b.onclick = function(){
+        econ("/api/economy/gv-purchase-order", { method:"POST", body:{ packageId:b.getAttribute("data-gvpkg"),
+          idempotencyKey:"app-" + Date.now() + "-" + Math.random().toString(36).slice(2) } })
+        .then(function(){ closeModal(); toast("Order created — complete payment to receive GV."); loadGvBalance(); })
+        .catch(function(e){ closeModal(); toast(e.code === "payments_not_configured" ? "Payments are not enabled yet." : e.message); });
+      }; });
+  }).catch(function(e){ toast(e.message); });
+}
+function loadEconomy(){
+  renderGv(); loadGvBalance();
+  if (!state.token) {
+    $("gvTxList").innerHTML = '<p class="muted">Log in to see your GV wallet and transactions.</p>';
+    $("gameEconomyList").innerHTML = "";
+    return;
+  }
+  econ("/api/economy/gv-transactions").then(function(d){
+    var txs = d.transactions || [];
+    $("gvTxList").innerHTML = txs.length ? txs.slice(0,30).map(function(t){
+      var amt = Number(t.amount);
+      return '<div class="txRow"><span>' + esc(t.kind) + '<br/><span class="small">' + esc(t.created_at || "") + '</span></span>' +
+       '<span class="' + (amt>=0?"pos":"neg") + '">' + (amt>=0?"+":"") + amt + ' GV</span></div>'; }).join("")
+      : '<p class="muted">No transactions yet.</p>';
+  }).catch(function(e){ $("gvTxList").innerHTML = '<p class="muted">' + esc(e.message) + '</p>'; });
+  var games = state.games;
+  if (!games.length) { $("gameEconomyList").innerHTML = ""; return; }
+  $("gameEconomyList").innerHTML = games.map(function(g){
+    return '<div class="card" id="econ-' + esc(g.id) + '"><b>' + esc(g.title) + '</b><p class="muted">Loading G Coin…</p></div>'; }).join("");
+  games.forEach(function(g){
+    Promise.all([econ("/api/games/" + g.id + "/economy"), econ("/api/games/" + g.id + "/wallet")])
+    .then(function(r){
+      var settings = r[0].settings, pkgs = r[0].packages || [], wallet = r[1].wallet;
+      var el = $("econ-" + g.id); if (!el) return;
+      if (!settings || Number(settings.g_coin_enabled) !== 1) {
+        el.innerHTML = '<b>' + esc(g.title) + '</b><p class="muted">G Coin is not enabled for this game yet. The developer can enable it in Developer Studio.</p>'; return;
+      }
+      var coin = settings.coin_name || "G Coin";
+      el.innerHTML = '<div style="display:flex;gap:12px;align-items:center">' +
+       '<div style="width:52px;height:52px;border-radius:14px;background:' + gradFor(g) + ';display:flex;align-items:center;justify-content:center;font-size:26px">' + iconFor(g) + '</div>' +
+       '<div><b>' + esc(g.title) + '</b><div class="small">1 GV = ' + esc(settings.exchange_rate) + ' ' + esc(coin) + ' (Developer Set Rate)</div></div></div>' +
+       '<p class="muted" style="margin-top:12px">' + esc(coin) + ' Balance<br/><b style="color:#fff;font-size:22px">' + esc(wallet ? wallet.balance : 0) + ' ' + esc(coin) + '</b></p>' +
+       (pkgs.length ? pkgs.map(function(p){
+         var gAmt = p.g_amount != null ? p.g_amount : (p.gv_cost * settings.exchange_rate + (p.bonus_g || 0));
+         return '<div class="txRow"><span><b>' + esc(gAmt) + ' ' + esc(coin) + '</b> <span class="small">for ' + esc(p.gv_cost) + ' GV</span></span>' +
+          '<button class="btn smallBtn" data-buypkg="' + esc(p.id) + '" data-game="' + esc(g.id) + '" data-gv="' + esc(p.gv_cost) + '" data-g="' + esc(gAmt) + '" data-coin="' + esc(coin) + '" data-rate="' + esc(settings.exchange_rate) + '">Buy ' + esc(coin) + '</button></div>'; }).join("")
+        : '<p class="muted">No coin packages yet — the developer can add packages in Developer Studio.</p>');
+      Array.prototype.forEach.call(el.querySelectorAll("[data-buypkg]"), function(b){
+        b.onclick = function(){ confirmBuyG(b); }; });
+    }).catch(function(e){
+      var el = $("econ-" + g.id); if (el) el.innerHTML = '<b>' + esc(g.title) + '</b><p class="muted">' + esc(e.message) + '</p>';
+    });
+  });
+}
+function confirmBuyG(b){
+  var gv = Number(b.getAttribute("data-gv")), g = b.getAttribute("data-g"),
+      coin = b.getAttribute("data-coin"), rate = b.getAttribute("data-rate");
+  var after = state.gvBalance == null ? "—" : (state.gvBalance - gv);
+  openModal('<h2 style="margin-top:0">Confirm purchase</h2>' +
+   '<div class="txRow"><span>You pay</span><b>' + gv + ' GV</b></div>' +
+   '<div class="txRow"><span>You receive</span><b>' + esc(g) + ' ' + esc(coin) + '</b></div>' +
+   '<div class="txRow"><span>Exchange rate</span><b>1 GV = ' + esc(rate) + ' ' + esc(coin) + '</b></div>' +
+   '<div class="txRow"><span>GV balance after</span><b>' + after + ' GV</b></div>' +
+   '<p class="small" style="margin-top:10px">' + esc(coin) + ' can only be used in this game and cannot be converted back to GV.</p>' +
+   '<button class="btn" id="confirmBuyBtn">Confirm</button><button class="btn outline" onclick="closeModal()">Cancel</button>');
+  $("confirmBuyBtn").onclick = function(){
+    var btn = $("confirmBuyBtn"); btn.disabled = true;
+    econ("/api/games/" + b.getAttribute("data-game") + "/coin-purchase", { method:"POST",
+      body:{ packageId:b.getAttribute("data-buypkg"),
+        idempotencyKey:"app-" + Date.now() + "-" + Math.random().toString(36).slice(2) } })
+    .then(function(){ closeModal(); toast("Purchased " + g + " " + coin + "!"); loadEconomy(); })
+    .catch(function(e){ closeModal(); toast(e.message); });
+  };
+}
+function openModal(html){ $("modalSheet").innerHTML = html; $("modal").classList.add("open"); }
+function closeModal(){ $("modal").classList.remove("open"); }
+$("modal").onclick = function(e){ if (e.target === $("modal")) closeModal(); };
+function loadStudio(){
+  if (!state.token) { $("studioSummary").innerHTML = '<div class="card"><p class="muted">Log in with your developer account to see your games and earnings.</p></div>'; return; }
+  Promise.all([api("/api/developer/games").catch(function(){ return { games: [] }; }),
+               econ("/api/developer/earnings").catch(function(){ return null; })])
+  .then(function(r){
+    var games = r[0].games || [], earn = r[1] && r[1].earnings;
+    var pub = games.filter(function(g){ return g.status === "published"; }).length;
+    $("studioSummary").innerHTML =
+     '<div class="card"><b>My Games</b> <span class="small">Total Games: ' + games.length + ' · Published: ' + pub + '</span>' +
+     (games.length ? games.map(function(g){
+       return '<div class="txRow"><span>' + iconFor(g) + ' <b>' + esc(g.title) + '</b></span><span class="small">' + esc(g.status) + '</span></div>'; }).join("")
+      : '<p class="muted" style="margin-top:8px">No games yet — create your first game in Developer Studio.</p>') + '</div>' +
+     '<div class="card"><b>Revenue Overview</b>' +
+     (earn ? '<div class="txRow"><span>Available</span><b>' + (Number(earn.availableMinor||0)/100).toFixed(2) + '</b></div>' +
+             '<div class="txRow"><span>Pending</span><b>' + (Number(earn.pendingMinor||0)/100).toFixed(2) + '</b></div>' +
+             '<div class="txRow"><span>Net earnings</span><b>' + (Number(earn.netMinor||0)/100).toFixed(2) + '</b></div>'
+           : '<p class="muted" style="margin-top:8px">Earnings appear here once players spend GV in your games.</p>') + '</div>';
   });
 }
 function playGame(gameId, btn){
-  if (btn) { btn.disabled = true; btn.textContent = "Loading game…"; }
+  if (btn) { btn.disabled = true; }
   api("/api/games/" + encodeURIComponent(gameId) + "/scene").then(function(data){
-    if (!data.scene || !Array.isArray(data.scene.platforms) || !data.scene.platforms.length) {
+    if (!data.scene || !Array.isArray(data.scene.platforms) || !data.scene.platforms.length)
       throw new Error("This game has no playable scene deployed.");
-    }
+    var p = played(); if (p.indexOf(gameId) < 0) { p.push(gameId); localStorage.setItem("gv_played", JSON.stringify(p)); }
+    $("playerChipName").textContent = username();
     startGame(data.game, data.scene);
-  }).catch(function(e){
-    if (btn) { btn.disabled = false; btn.textContent = "▶ Play"; }
-    alert("Could not start game: " + e.message);
-  });
+  }).catch(function(e){ toast("Could not start game: " + e.message); })
+  .then(function(){ if (btn) btn.disabled = false; });
 }
+/* Settings */
+var SETTINGS = [
+ ["account","👤","Account","Username, Email, Password"],
+ ["privacy","🔒","Privacy","Online Status, Permissions"],
+ ["notifications","🔔","Notifications","Notification Preferences"],
+ ["appearance","🎨","Appearance","Dark Theme, Language"],
+ ["help","❓","Help & Support","Get help and report issue"],
+ ["about","ℹ️","About GameVerse","App Version 1.0.0"]];
+function renderSettings(){
+  $("settingsRows").innerHTML = SETTINGS.map(function(s){
+    return '<div class="row" data-setting="' + s[0] + '"><span class="ic">' + s[1] + '</span>' +
+     '<span class="tt"><b>' + s[2] + '</b><span class="small">' + s[3] + '</span></span><span class="chev">›</span></div>'; }).join("");
+  Array.prototype.forEach.call($("settingsRows").querySelectorAll("[data-setting]"), function(el){
+    el.onclick = function(){ openSetting(el.getAttribute("data-setting")); }; });
+}
+function toggleRow(key, label, sub){
+  var on = localStorage.getItem("gv_set_" + key) !== "off";
+  return '<div class="row"><span class="tt"><b>' + label + '</b><span class="small">' + sub + '</span></span>' +
+   '<button class="switch' + (on ? " on" : "") + '" data-toggle="' + key + '"></button></div>';
+}
+function openSetting(key){
+  var d = $("settingsDetail"), html = "";
+  if (key === "account") html = '<div class="card"><b>Account</b><p class="muted" style="margin-top:8px">Username: ' + esc(username()) +
+    (state.user ? '<br/>Email: ' + esc(state.user.email) : '<br/>Guest account') +
+    '<br/>Change password on the GameVerse website.</p></div>';
+  else if (key === "privacy") html = '<div class="card" style="padding:6px 18px">' + toggleRow("online","Show online status","Friends can see when you play") + toggleRow("mic","Microphone","Ask before using mic in voice chat") + '</div>';
+  else if (key === "notifications") html = '<div class="card" style="padding:6px 18px">' + toggleRow("notif","Push notifications","Game updates and friend requests") + toggleRow("notif_promo","Offers & events","Double rewards and special events") + '</div>';
+  else if (key === "appearance") html = '<div class="card" style="padding:6px 18px">' + toggleRow("dark","Dark theme","GameVerse purple dark theme") + toggleRow("quality","High quality graphics","Smoother 3D rendering") + '</div>';
+  else if (key === "help") html = '<div class="card"><b>Help & Support</b><p class="muted" style="margin-top:8px">Visit the GameVerse website Help page, or report an issue to the platform team.</p><button class="btn outline" onclick="window.open(WEBSITE,\'_blank\')">Open website</button></div>';
+  else html = '<div class="card"><b>About GameVerse</b><p class="muted" style="margin-top:8px">Your World. Your Games.<br/>App Version 1.0.0<br/>Every game is deployed by a developer account — the app has no built-in games.</p></div>';
+  d.innerHTML = html;
+  Array.prototype.forEach.call(d.querySelectorAll("[data-toggle]"), function(el){
+    el.onclick = function(){ var k = "gv_set_" + el.getAttribute("data-toggle");
+      var on = localStorage.getItem(k) !== "off";
+      localStorage.setItem(k, on ? "off" : "on"); el.classList.toggle("on", !on); }; });
+  d.scrollIntoView({ behavior:"smooth" });
+}
+/* Wiring */
+Array.prototype.forEach.call(document.querySelectorAll("[data-go]"), function(el){
+  el.onclick = function(){ show(el.getAttribute("data-go")); }; });
+Array.prototype.forEach.call(document.querySelectorAll(".navItem"), function(el){
+  el.onclick = function(){ show(el.getAttribute("data-nav")); }; });
+$("getStartedBtn").onclick = function(){ show("registerScreen"); };
+$("welcomeLoginBtn").onclick = function(){ show("loginScreen"); };
 $("goRegister").onclick = function(){ setErr("loginErr",""); show("registerScreen"); };
 $("goLogin").onclick = function(){ setErr("regErr",""); show("loginScreen"); };
-$("guestBtn").onclick = function(){ state.guest = true; state.user = null; enterHome(); };
+function guest(){ state.guest = true; state.user = null; enterHome(); }
+$("guestBtn").onclick = guest; $("guestBtn2").onclick = guest;
 $("loginBtn").onclick = function(){
   var btn = $("loginBtn"); btn.disabled = true; setErr("loginErr","");
-  api("/api/auth/login", { method:"POST", body:{
-    email: $("loginEmail").value.trim(), password: $("loginPass").value
-  }}).then(function(d){ saveSession(d.token, d.user); enterHome(); })
-    .catch(function(e){ setErr("loginErr", e.message); })
-    .then(function(){ btn.disabled = false; });
+  api("/api/auth/login", { method:"POST", body:{ email:$("loginEmail").value.trim(), password:$("loginPass").value } })
+  .then(function(d){ saveSession(d.token, d.user); enterHome(); })
+  .catch(function(e){ setErr("loginErr", e.message); })
+  .then(function(){ btn.disabled = false; });
 };
 $("regBtn").onclick = function(){
   var btn = $("regBtn"); btn.disabled = true; setErr("regErr","");
-  api("/api/auth/register", { method:"POST", body:{
-    email: $("regEmail").value.trim(),
-    username: $("regUser").value.trim(),
-    password: $("regPass").value
-  }}).then(function(d){ saveSession(d.token, d.user); enterHome(); })
-    .catch(function(e){ setErr("regErr", e.message); })
-    .then(function(){ btn.disabled = false; });
+  api("/api/auth/register", { method:"POST", body:{ email:$("regEmail").value.trim(),
+    username:$("regUser").value.trim(), password:$("regPass").value } })
+  .then(function(d){ saveSession(d.token, d.user); enterHome(); })
+  .catch(function(e){ setErr("regErr", e.message); })
+  .then(function(){ btn.disabled = false; });
 };
 $("logoutBtn").onclick = function(){
+  if (state.guest) { show("loginScreen"); return; }
   if (state.token) api("/api/auth/logout", { method:"POST", body:{} }).catch(function(){});
-  saveSession("", null); state.guest = false; show("loginScreen");
+  saveSession("", null); state.guest = false; show("welcomeScreen");
 };
-$("charBoy").onclick = function(){ chooseCharacter("boy"); };
-$("charGirl").onclick = function(){ chooseCharacter("girl"); };
-
+["charBoy","charBoy2"].forEach(function(id){ $(id).onclick = function(){ chooseCharacter("boy"); }; });
+["charGirl","charGirl2"].forEach(function(id){ $(id).onclick = function(){ chooseCharacter("girl"); }; });
+$("searchInput").oninput = renderDiscover;
+$("buyGvBtn").onclick = buyGv; $("buyGvTop").onclick = buyGv;
+$("addFriendBtn").onclick = function(){ toast("Friends are coming soon."); };
+$("openStudioBtn").onclick = function(){ window.open(WEBSITE + "/developer", "_blank"); };
+$("friendTabs").innerHTML = '<button class="chip on">Online (0)</button><button class="chip">Offline (0)</button>';
+$("invTabs").innerHTML = ["All","Items","Rewards"].map(function(t,i){
+  return '<button class="chip' + (i===0?" on":"") + '">' + t + '</button>'; }).join("");
+Array.prototype.forEach.call($("invTabs").querySelectorAll(".chip"), function(el){
+  el.onclick = function(){ Array.prototype.forEach.call($("invTabs").querySelectorAll(".chip"), function(c){ c.classList.remove("on"); }); el.classList.add("on"); }; });
+$("chatSend").onclick = function(){
+  var v = $("chatInput").value.trim(); if (!v) return;
+  $("chatLog").innerHTML = "<div><b>" + esc(username()) + ":</b> " + esc(v) + "</div>";
+  $("chatInput").value = "";
+};
+renderSettings();
 /* Generic 3D third-person runtime. NO game/level is built into the app:
    scene data (format "3d": platforms/checkpoints/finish) is fetched from
    the API for a game a developer deployed and published.
@@ -677,16 +1133,18 @@ document.addEventListener("keyup", function(e){
   if (k === " ") keys.jump = false;
 });
 
+
 $("restartBtn").onclick = function(){ startGame(); };
 $("againBtn").onclick = function(){ startGame(); };
 $("backBtn").onclick = function(){ stopGame(); enterHome(); };
 $("winHomeBtn").onclick = function(){ stopGame(); enterHome(); };
-if (state.token) {
-  api("/api/me").then(function(d){ state.user = d.user; enterHome(); })
-    .catch(function(){ saveSession("", null); show("loginScreen"); });
-} else {
-  show("loginScreen");
-}
+show("splashScreen");
+setTimeout(function(){
+  if (state.token) {
+    api("/api/me").then(function(d){ state.user = d.user; enterHome(); })
+      .catch(function(){ saveSession("", null); show("welcomeScreen"); });
+  } else show("welcomeScreen");
+}, 1500);
 </script>
 </body>
 </html>
