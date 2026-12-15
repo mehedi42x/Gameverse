@@ -25,6 +25,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          cache: gradle
+          cache-dependency-path: apps/android/android/**/*.gradle*
 
       - name: Install Capacitor dependencies
         working-directory: apps/android
