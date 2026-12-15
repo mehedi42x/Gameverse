@@ -92,19 +92,36 @@ export function validateScene(scene: unknown): string | null {
     return "scene must be an object";
   }
   const o = scene as Record<string, unknown>;
-  const spawn = o.spawn as Record<string, unknown> | undefined;
-  if (!spawn || !isNum(spawn.x) || !isNum(spawn.y) || !bounded(spawn.x, 1e6) || !bounded(spawn.y, 1e6)) {
-    return "scene.spawn must be {x, y} finite numbers";
+  // format "3d" = third-person 3D scene v3; absent/"2d" = legacy 2D scene.
+  const is3d = o.format === "3d";
+  if (o.format !== undefined && o.format !== "3d" && o.format !== "2d") {
+    return 'scene.format must be "3d" or "2d"';
   }
+  const point = (v: unknown): v is Record<string, unknown> =>
+    typeof v === "object" && v !== null && !Array.isArray(v)
+    && isNum((v as Record<string, unknown>).x)
+    && isNum((v as Record<string, unknown>).y)
+    && bounded((v as Record<string, unknown>).x as number, 1e6)
+    && bounded((v as Record<string, unknown>).y as number, 1e6)
+    && (!is3d || (isNum((v as Record<string, unknown>).z)
+      && bounded((v as Record<string, unknown>).z as number, 1e6)));
+  const pointShape = is3d ? "{x, y, z}" : "{x, y}";
+  if (!point(o.spawn)) return `scene.spawn must be ${pointShape} finite numbers`;
   if (!Array.isArray(o.platforms) || o.platforms.length < 1 || o.platforms.length > 5000) {
     return "scene.platforms must be an array of 1-5000 platforms";
   }
   for (const [i, raw] of o.platforms.entries()) {
     const p = raw as Record<string, unknown>;
-    if (!p || !isNum(p.x) || !isNum(p.y) || !isNum(p.w) || !isNum(p.h)
+    const bad = !p || !isNum(p.x) || !isNum(p.y) || !isNum(p.w) || !isNum(p.h)
       || !bounded(p.x, 1e6) || !bounded(p.y, 1e6)
-      || p.w <= 0 || p.h <= 0 || p.w > 100000 || p.h > 100000) {
-      return `scene.platforms[${i}] must be {x, y, w, h} with 0 < w,h <= 100000`;
+      || p.w <= 0 || p.h <= 0 || p.w > 100000 || p.h > 100000
+      || (is3d && (!isNum(p.z) || !isNum(p.d) || !bounded(p.z, 1e6)
+        || p.d <= 0 || p.d > 100000))
+      || (p.color !== undefined && (typeof p.color !== "string" || p.color.length > 32));
+    if (bad) {
+      return is3d
+        ? `scene.platforms[${i}] must be {x, y, z, w, d, h} with 0 < w,d,h <= 100000`
+        : `scene.platforms[${i}] must be {x, y, w, h} with 0 < w,h <= 100000`;
     }
   }
   const checkpoints = o.checkpoints ?? [];
@@ -112,16 +129,17 @@ export function validateScene(scene: unknown): string | null {
     return "scene.checkpoints must be an array of at most 200 checkpoints";
   }
   for (const [i, raw] of checkpoints.entries()) {
-    const c = raw as Record<string, unknown>;
-    if (!c || !isNum(c.x) || !isNum(c.y) || !bounded(c.x, 1e6) || !bounded(c.y, 1e6)) {
-      return `scene.checkpoints[${i}] must be {x, y} finite numbers`;
-    }
+    if (!point(raw)) return `scene.checkpoints[${i}] must be ${pointShape} finite numbers`;
   }
   const f = o.finish as Record<string, unknown> | undefined;
   if (!f || !isNum(f.x) || !isNum(f.y) || !isNum(f.w) || !isNum(f.h)
     || !bounded(f.x, 1e6) || !bounded(f.y, 1e6)
-    || f.w <= 0 || f.h <= 0 || f.w > 100000 || f.h > 100000) {
-    return "scene.finish must be {x, y, w, h} with 0 < w,h <= 100000";
+    || f.w <= 0 || f.h <= 0 || f.w > 100000 || f.h > 100000
+    || (is3d && (!isNum(f.z) || !isNum(f.d) || !bounded(f.z, 1e6)
+      || f.d <= 0 || f.d > 100000))) {
+    return is3d
+      ? "scene.finish must be {x, y, z, w, d, h} with 0 < w,d,h <= 100000"
+      : "scene.finish must be {x, y, w, h} with 0 < w,h <= 100000";
   }
   if (o.voidY !== undefined && (!isNum(o.voidY) || !bounded(o.voidY, 1e6))) {
     return "scene.voidY must be a finite number";
