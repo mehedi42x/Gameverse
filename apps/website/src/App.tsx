@@ -283,7 +283,7 @@ export default function App() {
         <nav className="footerCol" aria-label="Creators">
           <h3>Creators</h3>
           <a href="/developers" onClick={link("/developers")}>Developers</a>
-          <a href="/developer" onClick={link("/developer")}>Studio</a>
+          <a href="/studio.html">Studio</a>
           <a href="/wallet" onClick={link("/wallet")}>GV Wallet</a>
         </nav>
         <nav className="footerCol" aria-label="Support">
@@ -386,7 +386,7 @@ function Home({ go }: { go: (p: string) => void }) {
         <h2>BUILD YOUR OWN WORLD</h2>
         <p>Design a world, deploy it, publish it — and watch players explore it
            in the app. Developer access is free on your existing account.</p>
-        <button className="btn" onClick={() => go("/developer")}>Open Developer Studio</button>
+        <button className="btn" onClick={() => { window.location.href = "/studio.html"; }}>Open GameVerse Studio</button>
       </section>
 
       <section className="section split">
@@ -576,7 +576,7 @@ function Developers({ go }: { go: (p: string) => void }) {
           <article className="card" key={t}><h2>{t}</h2><p>{b}</p></article>
         ))}
       </div>
-      <button className="btn" onClick={() => go("/developer")}>Open Developer Studio</button>
+      <button className="btn" onClick={() => { window.location.href = "/studio.html"; }}>Open GameVerse Studio</button>
     </section>
   );
 }
