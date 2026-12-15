@@ -109,7 +109,6 @@ input:focus{border-color:var(--vio)}
 .hudIconBtn svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 5px rgba(0,0,0,.55))}
 #chatBtn{left:calc(10px + env(safe-area-inset-left))}
 #micBtn{left:calc(56px + env(safe-area-inset-left))}
-#inviteBtn{left:calc(102px + env(safe-area-inset-left))}
 #micBtn.joining{border-color:#facc15;animation:gvPulse 1s ease-in-out infinite}
 #micBtn .micSlash{display:none}
 #micBtn.muted{opacity:.75}
@@ -130,6 +129,10 @@ input:focus{border-color:var(--vio)}
 .gamePopup .pHead h3{font-size:18px;font-weight:900}
 .popClose{width:36px;height:36px;border-radius:50%;border:1.5px solid rgba(196,181,253,.5);background:rgba(255,255,255,.08);color:#fff;font-size:16px;font-weight:900;cursor:pointer}
 .popClose:active{transform:scale(.9)}
+.setHeadBtns{display:flex;gap:8px;align-items:center}
+.leaveBtn{width:40px;height:40px;border-radius:13px;border:1.5px solid rgba(253,164,175,.65);background:rgba(220,38,38,.18);padding:2px;cursor:pointer;overflow:hidden}
+.leaveBtn img{width:100%;height:100%;display:block;border-radius:10px;object-fit:cover}
+.leaveBtn:active{transform:scale(.9)}
 #chatLog{display:flex;flex-direction:column;gap:8px;min-height:110px;max-height:38vh;overflow-y:auto;padding:4px 2px 10px;font-size:14px}
 .chatMsg{background:rgba(255,255,255,.09);border:1px solid rgba(196,181,253,.25);border-radius:16px 16px 16px 5px;padding:9px 13px;line-height:1.4;word-break:break-word}
 .chatMsg b{color:#d8b4fe}
@@ -175,6 +178,36 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 .hotBox.empty{opacity:.45}
 .hotBox.held{border-color:#fde047;background:rgba(22,101,52,.85);box-shadow:0 0 0 2px rgba(253,224,71,.65),0 6px 18px rgba(0,0,0,.4)}
 .hotBox .hb{position:absolute;top:-6px;right:-6px;font-size:13px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
+/* Bag box-grid: floats just above the hotbar, icon-first, tap outside hides */
+#bagGrid{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(82px + env(safe-area-inset-bottom));z-index:9;display:none;width:min(430px,94vw);padding:10px 10px 8px;background:rgba(13,26,14,.72);backdrop-filter:blur(12px);border:1.5px solid rgba(134,239,172,.5);border-radius:18px;box-shadow:0 14px 36px rgba(0,0,0,.5);animation:gvPop .22s cubic-bezier(.22,1,.36,1)}
+#bagGrid.open{display:block}
+.bagRow{display:flex;gap:6px;overflow-x:auto;padding:3px 1px;scrollbar-width:none}
+.bagRow::-webkit-scrollbar{display:none}
+.bagBox{position:relative;flex:none;width:52px;height:52px;border-radius:12px;border:1.5px solid rgba(255,255,255,.3);background:rgba(255,255,255,.09);color:#fff;font-family:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:2px}
+.bagBox:active{transform:scale(.92)}
+.bagBox.empty{opacity:.32;cursor:default}
+.bagBox.sel{border-color:#fde047;background:rgba(22,101,52,.85);box-shadow:0 0 0 2px rgba(253,224,71,.7)}
+.bagBox .bi{font-size:22px;line-height:1.05}
+.bagBox .bc{font-size:10.5px;font-weight:850;line-height:1.1}
+.bagBox .bdot{position:absolute;top:4px;left:4px;width:9px;height:9px;border-radius:50%;border:1.5px solid rgba(255,255,255,.8)}
+.bagBox .bmut{position:absolute;top:-5px;right:-3px;font-size:11px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
+.bagSec{display:flex;align-items:center;gap:5px;color:#bbf7d0;font-size:11px;font-weight:900;letter-spacing:.04em;margin:4px 2px 0}
+#bagActionBtn{display:none;width:100%;margin-top:8px;padding:11px;border:0;border-radius:13px;background:linear-gradient(90deg,#16a34a,#65a30d);color:#fff;font-size:15px;font-weight:900;font-family:inherit;cursor:pointer}
+#bagActionBtn:active{transform:scale(.98)}
+/* Near-player actions: Add Friend + Gift, small pills above the hotbar */
+#nearActions{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(82px + env(safe-area-inset-bottom));z-index:8;display:none;gap:8px;align-items:center}
+#nearActions.open{display:flex}
+.nearBtn{display:flex;align-items:center;gap:6px;padding:9px 15px;border-radius:999px;border:1.5px solid rgba(196,181,253,.65);background:rgba(23,16,56,.68);backdrop-filter:blur(10px);color:#fff;font-size:13.5px;font-weight:900;font-family:inherit;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.nearBtn:active{transform:scale(.93);background:rgba(124,58,237,.8)}
+.nearBtn .gvIcon{width:19px;height:19px}
+#nameplates{position:fixed;inset:0;z-index:5;pointer-events:none;overflow:hidden}
+.nameplate{position:absolute;transform:translate(-50%,-100%);padding:3px 10px;border-radius:999px;background:rgba(13,7,38,.62);border:1px solid rgba(196,181,253,.65);color:#fff;font-size:12px;font-weight:850;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.7);backdrop-filter:blur(4px)}
+.createRoomCard{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin-top:16px;padding:14px 16px;border-radius:20px;border:1.5px solid rgba(168,85,247,.65);background:linear-gradient(120deg,rgba(124,58,237,.5),rgba(219,39,119,.35));color:#fff;font-family:inherit;cursor:pointer}
+.createRoomCard:active{transform:scale(.98)}
+.createRoomCard b{font-size:17px;display:block}
+.createRoomCard small{color:#e9d5ff;font-size:12.5px}
+.roomGameRow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 4px;border:0;border-bottom:1px solid rgba(139,92,246,.3);background:none;color:#fff;font-family:inherit;cursor:pointer}
+.roomGameRow b{flex:1;font-size:15.5px}
 #farmInteractBtn{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(118px + env(safe-area-inset-bottom));z-index:7;display:none;min-width:132px;max-width:56vw;padding:15px 20px;border-radius:999px;border:2px solid rgba(254,240,138,.85);background:linear-gradient(90deg,#16a34a,#65a30d);color:#fff;font-size:16px;font-weight:900;font-family:inherit;cursor:pointer;box-shadow:0 12px 34px rgba(22,101,52,.65);touch-action:none;user-select:none;-webkit-user-select:none}
 #farmInteractBtn:active{transform:scale(.94)}
 #farmPopup .panel{left:0;right:0;margin:0 auto;width:min(440px,92vw)}
@@ -392,6 +425,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 
 <section id="friendsScreen" class="screen">
  <h1>Friends</h1>
+ <button class="createRoomCard" id="createRoomBtn"><img class="gvIcon xl" src="assets/icons/friends.png" alt="" /><span style="flex:1"><b>Create Room</b><small>Choose a game · invite friends · play together</small></span><span style="font-size:22px;font-weight:900">›</span></button>
  <div class="search" style="margin-top:16px"><input id="friendSearch" placeholder="Search friends…" /></div>
  <div class="tabs" id="friendTabs"></div>
  <div id="friendsBody"><div class="card"><div class="empty">Loading friends…</div></div></div>
@@ -464,7 +498,6 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 <section id="gameScreen" class="screen">
  <button class="hudIconBtn" id="chatBtn" aria-label="Open chat"><img src="assets/icons/chat.png" alt="" /><span id="chatDot"></span></button>
  <button class="hudIconBtn muted" id="micBtn" aria-label="Proximity voice chat"><img src="assets/icons/mic.png" alt="" /></button>
- <button class="hudIconBtn" id="inviteBtn" aria-label="Invite friends"><img src="assets/icons/friends.png" alt="" /></button>
  <div id="voiceStatus"></div>
  <div id="hudCenter"><span id="hudTime">0.0s</span><span class="sep">|</span><span id="hudCp">Checkpoint 0/0</span><span id="hudScoreWrap" style="display:none"><span class="sep">|</span> <span id="hudScore"></span></span><span id="hudLivesWrap" style="display:none"><span class="sep">|</span> <span id="hudLives"></span></span></div>
  <button class="hudIconBtn" id="gameSettingsBtn" aria-label="Open settings"><img src="assets/icons/settings.png" alt="" /></button>
@@ -473,6 +506,9 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
   <span class="farmChip" id="farmXpChip"><span id="farmLevelChip"><img class="gvIcon sm" src="assets/icons/trophy.png" alt="" /> Lv 1</span><span id="farmXpBar"><i id="farmXpFill" style="width:0%"></i></span></span>
  </div>
  <div id="farmHotbar" aria-label="Farm inventory hotbar"></div>
+ <div id="bagGrid" aria-label="Bag"></div>
+ <div id="nearActions"></div>
+ <div id="nameplates" aria-hidden="true"></div>
  <canvas id="cv"></canvas>
  <div id="profilerOverlay" aria-hidden="true"></div>
  <div class="gamePopup" id="chatPopup"><div class="panel">
@@ -482,27 +518,13 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
   <div class="chatRow"><input id="chatInput" placeholder="Type a message…" maxlength="120" /><button id="chatSend">Send</button></div>
  </div></div>
  <div class="gamePopup" id="settingsPopup"><div class="panel">
-  <div class="pHead"><h3><img class="gvIcon " src="assets/icons/settings.png" alt="" /> Settings</h3><button class="popClose" id="settingsClose" aria-label="Close settings">✕</button></div>
-  <button class="setBtn" id="resumeBtn">▶ Resume</button>
+  <div class="pHead"><h3><img class="gvIcon " src="assets/icons/settings.png" alt="" /> Settings</h3><span class="setHeadBtns"><button class="leaveBtn" id="leaveBtn" aria-label="Leave game" title="Leave game"><img src="assets/icons/leave.png" alt="" /></button><button class="popClose" id="settingsClose" aria-label="Close settings">✕</button></span></div>
+  <div class="setRow"><span>Graphics</span><select id="qualitySel"><option value="low">Low</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
+  <div class="setRow"><span>Camera zoom</span><span style="display:flex;align-items:center;gap:8px"><input type="range" id="zoomRange" min="50" max="200" step="5" /><b id="zoomVal" style="min-width:44px;text-align:right">100%</b></span></div>
+  <div class="setRow"><span>Camera follow</span><button class="setSwitch" id="autoCamToggle" aria-label="Toggle camera follow"></button></div>
+  <div class="setRow"><span>Sound</span><button class="setSwitch" id="soundToggle" aria-label="Toggle sound"></button></div>
+  <div class="setRow"><span>Voice mic</span><button class="setSwitch" id="voiceToggle" aria-label="Toggle voice mic"></button></div>
   <button class="setBtn ghost" id="restartBtn">↻ Restart</button>
-  <div class="setRow"><span>Camera sensitivity<small>Drag speed for camera</small></span><input type="range" id="camSens" min="0.4" max="2" step="0.1" /></div>
-  <div class="setRow"><span>Camera zoom<small>100% is the default distance · settings only</small></span><span style="display:flex;align-items:center;gap:8px"><input type="range" id="zoomRange" min="50" max="200" step="5" /><b id="zoomVal" style="min-width:44px;text-align:right">100%</b></span></div>
-  <div class="setRow"><span>Camera follow<small>Smoothly move behind your run direction</small></span><button class="setSwitch" id="autoCamToggle" aria-label="Toggle camera follow"></button></div>
-  <div class="setRow"><span>Invert camera<small>Reverse drag direction</small></span><button class="setSwitch" id="invertToggle" aria-label="Toggle invert camera"></button></div>
-  <div class="setRow"><span>Music<small>Background music</small></span><button class="setSwitch" id="musicToggle" aria-label="Toggle music"></button></div>
-  <div class="setRow"><span>Sound effects<small>Jump and game sounds</small></span><button class="setSwitch" id="soundToggle" aria-label="Toggle sound effects"></button></div>
-  <div class="setRow"><span>Graphics quality<small>High default · Ultra = max sharpness &amp; view (your choice, never auto-changed)</small></span><select id="qualitySel"><option value="low">Low</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
-  <div class="setRow"><span>Performance<small>FPS · draw calls · triangles</small></span><b id="fpsVal">— FPS</b></div>
-  <div class="setRow"><span>Adaptive performance<small>Keeps your High/Ultra profile; trims view distance/resolution slightly if FPS stays low</small></span><button class="setSwitch" id="autoQualityToggle" aria-label="Toggle auto quality"></button></div>
-  <div class="setRow"><span>Runtime profiler<small>FPS, frame/CPU/physics ms, draw calls, culling, memory</small></span><button class="setSwitch" id="profilerToggle" aria-label="Toggle runtime profiler"></button></div>
-  <div class="setRow" style="display:block"><span>Device<small id="deviceInfo">Detecting GPU…</small></span></div>
-  <div class="setRow" style="display:block"><span>Character</span>
-   <div class="charSwitch">
-    <button id="charBoyGame"><img src="assets/boy.webp" alt="Boy" />Boy</button>
-    <button id="charGirlGame"><img src="assets/girl.webp" alt="Girl" />Girl</button>
-   </div></div>
-  <div class="howTo"><b>How to play</b><br/><img class="gvIcon sm" src="assets/icons/controller.png" alt="" /> Left joystick — move (push far to sprint)<br/>⬆ Right button — jump<br/>Drag screen — move camera · zoom in <img class="gvIcon sm" src="assets/icons/settings.png" alt="" /> Settings<br/>Reach the gold FINISH gate. Green pads are checkpoints.</div>
-  <button class="setBtn danger" id="leaveBtn">⏏ Leave game</button>
  </div></div>
  <div class="gamePopup" id="farmPopup"><div class="panel">
   <div class="pHead"><h3 id="farmPanelTitle"><img class="gvIcon " src="assets/icons/sprout.png" alt="" /> Farm</h3><button class="popClose" id="farmClose" aria-label="Close farm panel">✕</button></div>
@@ -1692,44 +1714,115 @@ function searchFriends(){
     });
   }).catch(function(e){ toast(e.message); });
 }
-function openInviteFriends(){
-  if (!state.token) { toast("Log in to invite friends"); return; }
-  if (!currentGame) return;
-  var showList = function(){
-    api("/api/friends").then(function(d){
-      openModal('<h2>Invite friends</h2><p class="muted">Private room code: <b>' +
-        esc(lobby.inviteCode || "—") + '</b></p>' +
-        (d.friends.length ? d.friends.map(function(f){
-          return '<div class="row"><span class="tt"><b>' + esc(f.username) +
-            '</b><span class="small">' + (f.online ? "Online" : "Offline") +
-            '</span></span><button class="btn smallBtn" data-invite="' +
-            esc(f.username) + '">Invite</button></div>';
-        }).join("") : '<p class="muted">No friends yet — add friends from the Friends tab.</p>') +
-        '<button class="btn outline" id="inviteCloseBtn" style="margin-top:14px">Close</button>');
-      $("inviteCloseBtn").onclick = closeModal;
+/* ---- Create Room (Friends page top) ----
+   Choose a multiplayer game -> private room is created on the server
+   -> invite friends from the same sheet -> Start enters that exact
+   room. A heartbeat keeps the owner's seat while inviting (lobby
+   presence expires after 15s); closing the sheet leaves the room. */
+var roomSetup = null; /* {gameId,lobbyId,code,timer,started} */
+function roomSetupCleanup(leave){
+  if (!roomSetup) return;
+  clearInterval(roomSetup.timer);
+  if (leave && !roomSetup.started && state.token)
+    api("/api/games/" + encodeURIComponent(roomSetup.gameId)
+      + "/lobby/leave", { method:"POST", body:{} }).catch(function(){});
+  roomSetup = null;
+}
+function openCreateRoom(){
+  if (!state.token) { toast("Log in to create a room"); show("loginScreen"); return; }
+  var draw = function(){
+    var games = state.games.filter(function(g){
+      return (g.max_players || 1) > 1; });
+    openModal('<h2 style="margin-top:0">Create Room</h2>'
+      + '<p class="muted">Choose a game</p>'
+      + (games.length ? games.map(function(g){
+          return '<button class="roomGameRow" data-room-game="'
+            + esc(g.id) + '">' + iconFor(g) + '<b>' + esc(g.title)
+            + '</b><span class="small">Up to ' + esc(g.max_players)
+            + ' players</span><span style="font-size:20px;font-weight:900">›</span></button>';
+        }).join("")
+        : '<p class="muted">No multiplayer games yet.</p>')
+      + '<button class="btn outline" id="roomChooseCancelBtn" style="margin-top:14px">Cancel</button>');
+    $("roomChooseCancelBtn").onclick = closeModal;
+    Array.prototype.forEach.call(
+      $("modalSheet").querySelectorAll("[data-room-game]"), function(el){
+        el.onclick = function(){
+          createPrivateRoom(el.getAttribute("data-room-game")); };
+      });
+  };
+  if (state.games.length) draw();
+  else {
+    openModal('<h2 style="margin-top:0">Create Room</h2><p class="muted">Loading games…</p>');
+    api("/api/games").then(function(d){
+      state.games = d.games || []; draw();
+    }).catch(function(e){ toast(e.message); closeModal(); });
+  }
+}
+function createPrivateRoom(gameId){
+  var g = state.games.filter(function(x){ return x.id === gameId; })[0];
+  openModal('<h2 style="margin-top:0">Create Room</h2><p class="muted">Creating your private room…</p>');
+  api("/api/games/" + encodeURIComponent(gameId) + "/lobby/private",
+    { method:"POST", body:{ x:0, y:0, z:0, rot:0,
+      character:state.character } })
+  .then(function(d){
+    roomSetupCleanup(false);
+    roomSetup = { gameId:gameId, lobbyId:d.lobbyId,
+      code:d.inviteCode || "", started:false, timer:0 };
+    roomSetup.timer = setInterval(function(){
+      if (!roomSetup || roomSetup.started) return;
+      if (!$("modal").classList.contains("open")) {
+        roomSetupCleanup(true); return; // sheet closed: leave room
+      }
+      api("/api/games/" + encodeURIComponent(roomSetup.gameId)
+        + "/lobby/heartbeat",
+        { method:"POST", body:{ x:0, y:0, z:0, rot:0,
+          character:state.character } }).catch(function(){});
+    }, 5000);
+    return api("/api/friends").then(function(fd){
+      openModal('<h2 style="margin-top:0">'
+        + esc(g ? g.title : "Private room") + '</h2>'
+        + '<p class="muted">Private room · code <b>'
+        + esc(roomSetup.code) + '</b><br/>Invite friends, then start.</p>'
+        + (fd.friends.length ? fd.friends.map(function(f){
+            return '<div class="row"><span class="tt"><b>'
+              + esc(f.username) + '</b><span class="small">'
+              + (f.online ? "Online" : "Offline") + '</span></span>'
+              + '<button class="btn smallBtn" data-room-invite="'
+              + esc(f.username) + '">Invite</button></div>';
+          }).join("")
+          : '<p class="muted">No friends yet — add friends first, or share the room code.</p>')
+        + '<button class="btn" id="roomStartBtn" style="margin-top:16px">▶ Start game</button>'
+        + '<button class="btn outline" id="roomCancelBtn" style="margin-top:10px">Cancel room</button>');
+      $("roomStartBtn").onclick = function(){
+        if (!roomSetup) return;
+        roomSetup.started = true;
+        var gid = roomSetup.gameId, lid = roomSetup.lobbyId;
+        roomSetupCleanup(false);
+        closeModal();
+        pendingRoom = { mode:"invite", gameId:gid, lobbyId:lid };
+        playGame(gid);
+      };
+      $("roomCancelBtn").onclick = function(){
+        roomSetupCleanup(true); closeModal(); };
       Array.prototype.forEach.call(
-        $("modalSheet").querySelectorAll("[data-invite]"), function(el){
+        $("modalSheet").querySelectorAll("[data-room-invite]"),
+        function(el){
           el.onclick = function(){
-            api("/api/games/" + encodeURIComponent(currentGame.id) + "/lobby/invite",
-              { method:"POST", body:{ username: el.getAttribute("data-invite") } })
-              .then(function(){ toast("Invite sent to "
-                + el.getAttribute("data-invite")); })
-              .catch(function(e){ toast(e.message); });
+            var name = el.getAttribute("data-room-invite");
+            el.disabled = true;
+            api("/api/games/" + encodeURIComponent(gameId) + "/lobby/invite",
+              { method:"POST", body:{ username:name } })
+            .then(function(){
+              el.textContent = "Invited";
+              toast("Invite sent to " + name);
+            }).catch(function(e){
+              el.disabled = false; toast(e.message); });
           };
         });
-    }).catch(function(e){ toast(e.message); });
-  };
-  if (lobby.isPrivate) { showList(); return; }
-  /* Convert to a private room first so only invited friends join. */
-  api("/api/games/" + encodeURIComponent(currentGame.id) + "/lobby/private",
-    { method:"POST", body:lobbyPayload() })
-  .then(function(d){
-    lobbyApplyState(d, false);
-    if (d.wsUrl) { netDisconnect(); netConnect(d.wsUrl); }
-    toast("Private room created — code " + (d.inviteCode || ""));
-    showList();
-  }).catch(function(e){ toast(e.message); });
+    });
+  }).catch(function(e){ toast(e.message); closeModal(); });
 }
+if ($("createRoomBtn")) $("createRoomBtn").onclick = openCreateRoom;
 var invitePollTimer = 0, shownInvites = {};
 function pollRoomInvites(){
   if (!state.token || state.currentScreen === "gameScreen") return;
@@ -1769,32 +1862,21 @@ function addChatMsg(html){
   if (!$("chatPopup").classList.contains("open")) $("chatDot").style.display = "block";
 }
 function syncGameSettingsUI(){
-  $("camSens").value = gameSettings.sens;
   gameSettings.zoomPct = gvZoomPct(gameSettings.zoomPct);
   var zr = $("zoomRange"); if (zr) zr.value = gameSettings.zoomPct;
   var zv = $("zoomVal"); if (zv) zv.textContent = gameSettings.zoomPct + "%";
-  $("invertToggle").classList.toggle("on", !!gameSettings.invert);
-  $("autoCamToggle").classList.toggle("on", gameSettings.autoCam !== false);
-  $("musicToggle").classList.toggle("on", !!gameSettings.music);
-  $("soundToggle").classList.toggle("on", !!gameSettings.sound);
-  $("qualitySel").value = gameSettings.quality;
-  var aqt = $("autoQualityToggle");
-  if (aqt) aqt.classList.toggle("on", gameSettings.autoQuality !== false);
-  var pt = $("profilerToggle");
-  if (pt) pt.classList.toggle("on", !!gameSettings.profiler);
-  var di = $("deviceInfo");
-  if (di) di.textContent = deviceCapsText();
-  updateProfilerOverlay();
-  var fv = $("fpsVal");
-  if (fv) fv.textContent = (window.__gvFps ? window.__gvFps + " FPS" : "— FPS")
-    + (window.__gvDrawCalls != null
-       ? " · " + window.__gvDrawCalls + " calls · "
-         + Math.round((window.__gvTris || 0) / 100) / 10 + "k tris" : "");
-  $("charBoyGame").classList.toggle("on", state.character === "boy");
-  $("charGirlGame").classList.toggle("on", state.character === "girl");
+  var ac = $("autoCamToggle");
+  if (ac) ac.classList.toggle("on", gameSettings.autoCam !== false);
+  var st = $("soundToggle");
+  if (st) st.classList.toggle("on", !!gameSettings.sound);
+  var vt = $("voiceToggle");
+  if (vt) vt.classList.toggle("on",
+    typeof voice !== "undefined" && voice.joined && !voice.muted);
+  var qs = $("qualitySel"); if (qs) qs.value = gameSettings.quality;
 }
 function openPopup(id){
   closePopups();
+  if (typeof closeBagGrid === "function") closeBagGrid();
   $(id).classList.add("open"); popupOpen = true;
   joy.x = 0; joy.y = 0; keys.jump = false;
   if (id === "chatPopup") { chatSeen = true; $("chatDot").style.display = "none";
@@ -1808,11 +1890,9 @@ function closePopups(){
   popupOpen = false;
 }
 $("chatBtn").onclick = function(){ openPopup("chatPopup"); };
-if ($("inviteBtn")) $("inviteBtn").onclick = openInviteFriends;
 $("gameSettingsBtn").onclick = function(){ openPopup("settingsPopup"); };
 $("chatClose").onclick = closePopups;
 $("settingsClose").onclick = closePopups;
-$("resumeBtn").onclick = closePopups;
 ["chatPopup","settingsPopup","farmPopup"].forEach(function(id){
   $(id).addEventListener("pointerdown", function(e){ if (e.target === $(id)) closePopups(); });
 });
@@ -1828,27 +1908,25 @@ $("chatInput").addEventListener("keydown", function(e){
   e.stopPropagation();
   if (e.key === "Enter") sendChat();
 });
-addChatMsg("<b>GameVerse:</b> Welcome! Tap the settings icon for settings, restart or leave.");
-$("camSens").oninput = function(){ gameSettings.sens = Number(this.value) || 1; saveGameSettings(); };
+addChatMsg("<b>GameVerse:</b> Welcome!");
 $("zoomRange").oninput = function(){ gameSettings.zoomPct = gvZoomPct(this.value);
   $("zoomVal").textContent = gameSettings.zoomPct + "%"; saveGameSettings(); };
 $("qualitySel").onchange = function(){ gameSettings.quality = this.value; adapt.level = 0; adapt.dpr = 1; adapt.cull = 1; saveGameSettings(); resize(); syncGameSettingsUI(); };
-on("autoQualityToggle", function(){
-  gameSettings.autoQuality = gameSettings.autoQuality === false;
+on("autoCamToggle", function(){
+  gameSettings.autoCam = gameSettings.autoCam === false;
   saveGameSettings(); syncGameSettingsUI();
 });
-on("profilerToggle", function(){
-  gameSettings.profiler = !gameSettings.profiler;
+on("soundToggle", function(){
+  gameSettings.sound = !gameSettings.sound;
+  gameSettings.music = gameSettings.sound; // one Sound switch
   saveGameSettings(); syncGameSettingsUI();
 });
-[["invertToggle","invert"],["musicToggle","music"],["soundToggle","sound"],["autoCamToggle","autoCam"]].forEach(function(pair){
-  $(pair[0]).onclick = function(){
-    gameSettings[pair[1]] = !gameSettings[pair[1]];
-    saveGameSettings(); syncGameSettingsUI();
-  };
+on("voiceToggle", function(){
+  if (typeof voice === "undefined" || voice.joining) return;
+  if (!voice.joined) voiceJoin();
+  else voiceSetMuted(!voice.muted);
+  setTimeout(syncGameSettingsUI, 400);
 });
-$("charBoyGame").onclick = function(){ chooseCharacter("boy"); syncGameSettingsUI(); };
-$("charGirlGame").onclick = function(){ chooseCharacter("girl"); syncGameSettingsUI(); };
 document.addEventListener("keydown", function(e){
   if (e.key === "Escape" && popupOpen) closePopups();
 });
@@ -2253,6 +2331,10 @@ function farmNormState(raw, cfg){
         return { kind:"seed", cropId:String(e.cropId) };
       if (e.kind === "tool" && ["hoe","water","basket"].indexOf(e.tool) >= 0)
         return { kind:"tool", tool:e.tool };
+      if ((e.kind === "crop" || e.kind === "mutation") && e.cropId != null)
+        return { kind:e.kind, cropId:String(e.cropId),
+          mutation:(e.kind === "mutation" && (e.mutation === "golden"
+            || e.mutation === "diamond")) ? e.mutation : null };
       return null;
     });
     st.held = (raw.held === 0 || raw.held === 1) && st.equip[raw.held]
@@ -2452,6 +2534,49 @@ function farmOwnedSeeds(st, cfg){
   return cfg.crops.filter(function(c){ return st.seeds[c.id] > 0; })
     .map(function(c){ return { crop:c, count:st.seeds[c.id] }; });
 }
+/* Giftable inventory items: seeds / harvested crops / mutations.
+   Tools are permanent equipment, never giftable (no duplication). */
+function farmItemCount(st, item){
+  if (!st || !item) return 0;
+  if (item.kind === "seed") return st.seeds[item.cropId] || 0;
+  if (item.kind === "crop") return st.cropsInv[item.cropId] || 0;
+  if (item.kind === "mutation" && st.mutInv[item.mutation])
+    return st.mutInv[item.mutation][item.cropId] || 0;
+  return 0;
+}
+function farmItemAdd(st, item, n){
+  n = farmCount(n == null ? 1 : n); if (!n) return { ok:false };
+  if (item.kind === "seed") st.seeds[item.cropId] = (st.seeds[item.cropId] || 0) + n;
+  else if (item.kind === "crop")
+    st.cropsInv[item.cropId] = (st.cropsInv[item.cropId] || 0) + n;
+  else if (item.kind === "mutation"
+      && (item.mutation === "golden" || item.mutation === "diamond")) {
+    if (!st.mutInv) st.mutInv = { golden:{}, diamond:{} };
+    st.mutInv[item.mutation][item.cropId] =
+      (st.mutInv[item.mutation][item.cropId] || 0) + n;
+  } else return { ok:false, code:"bad_item" };
+  return { ok:true, count:farmItemCount(st, item) };
+}
+function farmItemRemove(st, item, n){
+  n = farmCount(n == null ? 1 : n);
+  if (!n || farmItemCount(st, item) < n) return { ok:false, code:"none_owned" };
+  var bag = item.kind === "seed" ? st.seeds
+    : item.kind === "crop" ? st.cropsInv : st.mutInv[item.mutation];
+  bag[item.cropId] -= n;
+  if (!bag[item.cropId]) {
+    delete bag[item.cropId];
+    // Unequip a hand slot whose item just ran out (e.g. gifted away).
+    [0, 1].forEach(function(slot){
+      var e = st.equip[slot];
+      if (e && e.kind === item.kind && e.cropId === item.cropId
+          && (e.mutation || null) === (item.mutation || null)) {
+        st.equip[slot] = null;
+        if (st.held === slot) st.held = null;
+      }
+    });
+  }
+  return { ok:true, count:farmItemCount(st, item) };
+}
 /* FARM-PURE-END */
 if (typeof window !== "undefined") window.__gvTest = {
   zoomPct:gvZoomPct, camDist:gvCamDist };
@@ -2464,7 +2589,8 @@ if (typeof window !== "undefined") window.__farmTest = {
   mutation:FARM_MUTATION, buyPlot:farmBuyPlot,
   plotUnlocked:farmPlotUnlocked, setEquip:farmSetEquip,
   toggleHeld:farmToggleHeld, heldItem:farmHeldItem,
-  ownedSeeds:farmOwnedSeeds, crop:farmCrop, plotState:farmPlotState };
+  ownedSeeds:farmOwnedSeeds, crop:farmCrop, plotState:farmPlotState,
+  itemCount:farmItemCount, itemAdd:farmItemAdd, itemRemove:farmItemRemove };
 function sceneObjects(){ return scene._objs || []; }
 /* Scene defaults/caps for NEW developer games: missing or malformed
    fields must degrade to safe defaults, never throw/NaN/OOM the app.
@@ -2618,8 +2744,8 @@ function updateHud(){
 var farmCfg = null, farmState = null, farmGameId = null, farmNear = null;
 var farmPanelMode = null, farmSeedPlotId = null, farmSyncTimer = 0;
 /* Multiplayer lobby (6 players, one land each). Voice room = lobbyId.
-   Remote members render as Boy/Girl (no floating names: the owner's
-   name is written on the land board only). */
+   Remote members render as Boy/Girl with a nameplate above their
+   head (never above your own character). */
 var pendingRoom = null; /* {mode:private|code|invite, gameId, code, lobbyId} */
 var lobby = { joined:false, lobbyId:null, slot:0, members:{}, timers:[], isPrivate:false, inviteCode:null,
               gameId:null, guest:false };
@@ -2841,8 +2967,8 @@ function lobbyJoin(){
   .then(function(d){
     lobbyApplyState(d, true);
     if (d.wsUrl) netConnect(d.wsUrl);
-    if (d.isPrivate) toast("Private room ready — code " + (d.inviteCode || "")
-      + ". Invite friends with the friends button.");
+    pollGiftDrops();
+    if (d.isPrivate) toast("Private room ready — code " + (d.inviteCode || ""));
     else toast("Lobby joined — " + (d.members || []).length
       + "/" + (d.capacity || 6) + " players, your land is ready");
   }).catch(function(e){
@@ -2870,6 +2996,7 @@ function lobbyLeave(){
     api("/api/games/" + encodeURIComponent(gid) + "/lobby/leave",
       { method:"POST", body:{} }).catch(function(){});
   lobby.joined = false; lobby.lobbyId = null; lobby.members = {};
+  giftDrops = [];
   lobby.gameId = null; lobby.guest = false;
 }
 function lobbyOwnerName(slot){
@@ -3012,6 +3139,10 @@ function farmEquipLabel(item){
   if (item.kind === "tool")
     return { icon:gvIcon(FARM_TOOL_ICON[item.tool] || "bag"), text:"" };
   var c = farmCrop(farmCfg, item.cropId);
+  if (item.kind === "crop" || item.kind === "mutation")
+    return { icon:(FARM_CROP_ICON[item.cropId] || gvIcon("basket")),
+      text:"×" + farmItemCount(farmState, item),
+      name:c ? c.name : item.cropId };
   return { icon:gvIcon("sprout"),
            text:(FARM_CROP_ICON[item.cropId] || "") + " " + (farmState.seeds[item.cropId] || 0),
            name:c ? c.name : item.cropId };
@@ -3057,15 +3188,264 @@ function farmUpdateHud(){
           el.onclick = function(){
             var slot = Number(el.getAttribute("data-equip-slot"));
             var r = farmToggleHeld(farmState, slot);
-            if (!r.ok) { openFarmPanel("inventory"); return; }
+            if (!r.ok) { toggleBagGrid(); return; }
             farmSave(); farmUpdateHud(); farmUpdatePrompt();
           };
         });
       Array.prototype.forEach.call(bar.querySelectorAll("[data-hot]"),
-        function(el){ el.onclick = function(){ openFarmPanel("inventory"); }; });
+        function(el){ el.onclick = function(){ toggleBagGrid(); }; });
     }
     bar.style.display = "flex";
   }
+}
+/* ---- Bag box-grid + near-player Add Friend / Gift ----
+   Icon-first, minimal text: upper row = inventory (tools + bought
+   seeds), lower row = harvested crops. Tap a box to select, Equip
+   (or Gift) button below, tap anywhere outside to hide. */
+var bagOpen = false, bagSel = null, bagGiftTarget = null;
+var nearPlayer = null, giftDrops = [], giftClaiming = {};
+function bagItems(){
+  var upper = ["hoe", "water", "basket"].map(function(t){
+    return { kind:"tool", tool:t, name:FARM_TOOL_NAME[t], count:null }; });
+  farmCfg.crops.forEach(function(c){
+    if (farmState.seeds[c.id] > 0) upper.push({ kind:"seed", cropId:c.id,
+      name:c.name + " seed", count:farmState.seeds[c.id], crop:c }); });
+  var lower = [];
+  farmCfg.crops.forEach(function(c){
+    if (farmState.cropsInv[c.id] > 0) lower.push({ kind:"crop",
+      cropId:c.id, name:c.name, count:farmState.cropsInv[c.id], crop:c }); });
+  ["golden", "diamond"].forEach(function(m){
+    farmCfg.crops.forEach(function(c){
+      var n = farmState.mutInv[m][c.id] || 0;
+      if (n > 0) lower.push({ kind:"mutation", cropId:c.id, mutation:m,
+        name:(m === "golden" ? "Golden " : "Diamond ") + c.name,
+        count:n, crop:c }); }); });
+  return { upper:upper, lower:lower };
+}
+function bagKey(it){
+  return it.kind + ":" + (it.tool || it.cropId) + ":" + (it.mutation || "");
+}
+function bagBoxHtml(it){
+  var giftMode = !!bagGiftTarget;
+  var giftable = it.kind !== "tool";
+  var icon, dot = "", mut = "";
+  if (it.kind === "tool")
+    icon = '<img class="gvIcon lg" src="assets/icons/'
+      + FARM_TOOL_ICON[it.tool] + '.png" alt="" />';
+  else if (it.kind === "seed") {
+    icon = gvIcon("sprout", "lg");
+    dot = '<span class="bdot" style="background:'
+      + farmSafeColor(it.crop.color) + '"></span>';
+  } else {
+    icon = FARM_CROP_ICON[it.cropId] || gvIcon("basket", "lg");
+    dot = '<span class="bdot" style="background:'
+      + farmSafeColor(it.crop.color) + '"></span>';
+    if (it.kind === "mutation")
+      mut = '<span class="bmut">'
+        + (it.mutation === "golden" ? "★" : "◆") + "</span>";
+  }
+  return '<button class="bagBox'
+    + (bagSel && bagKey(bagSel) === bagKey(it) ? " sel" : "")
+    + (giftMode && !giftable ? " empty" : "")
+    + '" data-bag="' + esc(bagKey(it)) + '" aria-label="' + esc(it.name)
+    + '" title="' + esc(it.name) + '">' + dot + mut
+    + '<span class="bi">' + icon + '</span>'
+    + (it.count != null ? '<span class="bc">×' + it.count + "</span>" : "")
+    + "</button>";
+}
+function bagRowHtml(items){
+  var html = items.map(bagBoxHtml).join("");
+  for (var i = items.length; i < 8; i++)
+    html += '<span class="bagBox empty" aria-hidden="true"></span>';
+  return '<div class="bagRow">' + html + "</div>";
+}
+function renderBagGrid(){
+  var box = $("bagGrid"); if (!box) return;
+  if (!bagOpen || !farmCfg || !farmState) {
+    box.classList.remove("open"); box.innerHTML = ""; return;
+  }
+  var items = bagItems();
+  box.innerHTML =
+    '<div class="bagSec">' + gvIcon("bag", "sm") + "</div>"
+    + bagRowHtml(items.upper)
+    + '<div class="bagSec">' + gvIcon("basket", "sm") + "</div>"
+    + bagRowHtml(items.lower)
+    + (bagSel ? '<button id="bagActionBtn" style="display:block">'
+        + (bagGiftTarget ? gvIcon("bag", "sm") + " Gift" : "Equip")
+        + "</button>" : "");
+  var all = items.upper.concat(items.lower);
+  Array.prototype.forEach.call(box.querySelectorAll("[data-bag]"),
+    function(el){
+      el.onclick = function(){
+        var it = all.filter(function(x){
+          return bagKey(x) === el.getAttribute("data-bag"); })[0];
+        if (!it) return;
+        if (bagGiftTarget && it.kind === "tool") {
+          toast("Tools cannot be gifted"); return; }
+        bagSel = (bagSel && bagKey(bagSel) === bagKey(it)) ? null : it;
+        renderBagGrid();
+      };
+    });
+  var act = $("bagActionBtn");
+  if (act) act.onclick = bagAction;
+  box.classList.add("open");
+}
+function openBagGrid(giftTarget){
+  if (!farmCfg || !farmState) return;
+  bagGiftTarget = giftTarget || null;
+  bagSel = null; bagOpen = true;
+  renderBagGrid(); updateNearActions();
+}
+function closeBagGrid(){
+  bagOpen = false; bagSel = null; bagGiftTarget = null;
+  renderBagGrid();
+  if (typeof updateNearActions === "function") updateNearActions();
+}
+function toggleBagGrid(){
+  if (bagOpen && !bagGiftTarget) closeBagGrid(); else openBagGrid(null);
+}
+function bagAction(){
+  if (!bagSel || !farmState) return;
+  var it = bagSel;
+  if (bagGiftTarget) { sendGift(it, bagGiftTarget); return; }
+  var slot = it.kind === "seed" ? 0 : 1;
+  farmSetEquip(farmState, slot, it.kind === "tool"
+    ? { kind:"tool", tool:it.tool }
+    : { kind:it.kind, cropId:it.cropId, mutation:it.mutation || null });
+  farmState.held = slot; // straight into the hand
+  farmSave(); farmUpdateHud(); closeBagGrid();
+  toast("Equipped " + it.name);
+}
+document.addEventListener("pointerdown", function(e){
+  if (!bagOpen) return;
+  var box = $("bagGrid"), bar = $("farmHotbar");
+  if (box && box.contains(e.target)) return;
+  if (bar && bar.contains(e.target)) return;
+  closeBagGrid(); // tap outside hides
+}, true);
+
+/* Near another player (<4u): Add Friend + Gift pills. */
+function nearestRemotePlayer(){
+  if (!game || !farmCfg || !farmCfg.multiplayer || !lobby.joined)
+    return null;
+  var best = null;
+  Object.keys(lobby.members).forEach(function(id){
+    if (state.user && id === state.user.id) return;
+    var r = lobby.members[id];
+    var d = Math.hypot(r.rx - game.x, r.rz - game.z);
+    if (d < 4 && (!best || d < best.dist))
+      best = { userId:id, username:r.username || "Player", dist:d };
+  });
+  return best;
+}
+function updateNearActions(){
+  var box = $("nearActions"); if (!box) return;
+  nearPlayer = (!popupOpen && !bagOpen
+    && state.currentScreen === "gameScreen")
+    ? nearestRemotePlayer() : null;
+  if (!nearPlayer) {
+    if (box.classList.contains("open")) {
+      box.classList.remove("open"); box.innerHTML = ""; box._for = null; }
+    return;
+  }
+  if (box._for === nearPlayer.userId && box.classList.contains("open"))
+    return;
+  box._for = nearPlayer.userId;
+  box.innerHTML =
+    '<button class="nearBtn" id="nearAddBtn">' + gvIcon("friends")
+    + "Add Friend</button>"
+    + '<button class="nearBtn" id="nearGiftBtn">' + gvIcon("bag")
+    + "Gift</button>";
+  box.classList.add("open");
+  $("nearAddBtn").onclick = function(){
+    var target = nearPlayer; if (!target) return;
+    api("/api/friends/request", { method:"POST",
+      body:{ userId:target.userId } })
+    .then(function(d){
+      toast(d.status === "accepted"
+        ? target.username + " is now your friend"
+        : "Friend request sent to " + target.username);
+    }).catch(function(e){ toast(e.message); });
+  };
+  $("nearGiftBtn").onclick = function(){
+    if (nearPlayer) openBagGrid(nearPlayer);
+  };
+}
+function sendGift(it, target){
+  if (!currentGame || !lobby.joined) { toast("Join a lobby first"); return; }
+  if (farmItemCount(farmState, it) < 1) {
+    toast("You do not have that item"); renderBagGrid(); return; }
+  // Refresh server position first (heartbeat is throttled under WS).
+  api("/api/games/" + encodeURIComponent(currentGame.id) + "/lobby/heartbeat",
+    { method:"POST", body:lobbyPayload() }).catch(function(){})
+  .then(function(){
+    return api("/api/games/" + encodeURIComponent(currentGame.id) + "/gifts",
+    { method:"POST", body:{ toUserId:target.userId,
+      item:{ kind:it.kind, cropId:it.cropId,
+        mutation:it.mutation || null } } });
+  })
+  .then(function(d){
+    farmItemRemove(farmState, it, 1); // deduct only after server accepts
+    if (d.gift) giftDrops.push(d.gift);
+    farmSave(); farmUpdateHud(); closeBagGrid();
+    toast("Gift dropped for " + target.username);
+  }).catch(function(e){ toast(e.message); });
+}
+function pollGiftDrops(){
+  if (!currentGame || !farmCfg || !lobby.joined || !state.token
+      || state.currentScreen !== "gameScreen") return;
+  api("/api/games/" + encodeURIComponent(currentGame.id) + "/gifts")
+  .then(function(d){ giftDrops = d.gifts || []; })
+  .catch(function(){});
+}
+setInterval(pollGiftDrops, 3000);
+function giftItemLabel(item){
+  var c = farmCrop(farmCfg, item.cropId);
+  var name = c ? c.name : item.cropId;
+  if (item.kind === "seed") name += " seed";
+  if (item.kind === "mutation")
+    name = (item.mutation === "golden" ? "Golden " : "Diamond ") + name;
+  return (FARM_CROP_ICON[item.cropId] || "") + " " + name;
+}
+function stepGiftCollect(){
+  if (!game || !farmState || !state.user || popupOpen) return;
+  giftDrops.forEach(function(g){
+    if (g.toUserId !== state.user.id || giftClaiming[g.id]) return;
+    if (Math.hypot(game.x - g.x, game.z - g.z) > 1.7) return;
+    giftClaiming[g.id] = true; // one claim attempt at a time
+    api("/api/games/" + encodeURIComponent(currentGame.id) + "/lobby/heartbeat",
+      { method:"POST", body:lobbyPayload() }).catch(function(){})
+    .then(function(){
+      return api("/api/games/" + encodeURIComponent(currentGame.id)
+        + "/gifts/" + encodeURIComponent(g.id) + "/claim",
+        { method:"POST", body:{} });
+    })
+    .then(function(d){
+      giftDrops = giftDrops.filter(function(x){ return x.id !== g.id; });
+      farmItemAdd(farmState, d.gift.item, 1);
+      farmSave(); farmUpdateHud();
+      if (bagOpen) renderBagGrid();
+      toast("Gift collected: " + giftItemLabel(d.gift.item)
+        + (d.gift.from ? " from " + d.gift.from : ""));
+    }).catch(function(){
+      giftDrops = giftDrops.filter(function(x){ return x.id !== g.id; });
+    }).then(function(){ delete giftClaiming[g.id]; });
+  });
+}
+function drawGiftDrops(){
+  if (!giftDrops.length || !game) return;
+  var bob = Math.sin((game.animClock || 0) * 3) * 0.08;
+  giftDrops.forEach(function(g){
+    if (Math.hypot(g.x - game.x, g.z - game.z) > drawDist()) return;
+    var mine = state.user && g.toUserId === state.user.id;
+    var y = (g.y || 0) + 0.32 + bob;
+    pushBox(g.x, y, g.z, 0.62, 0.5, 0.62,
+      hexCol(mine ? "#db2777" : "#7c3aed", 1), (game.animClock || 0) * 0.8, 0);
+    pushBox(g.x, y + 0.28, g.z, 0.7, 0.12, 0.7,
+      hexCol("#facc15", 1), (game.animClock || 0) * 0.8, 0); // lid
+    pushBox(g.x, y, g.z, 0.14, 0.54, 0.66,
+      hexCol("#facc15", 1), (game.animClock || 0) * 0.8, 0); // ribbon
+  });
 }
 function farmNearTarget(){
   if (!farmCfg || !game) return null;
@@ -3935,6 +4315,11 @@ function stopGame(){
   var fb = $("farmInteractBtn"); if (fb) fb.style.display = "none";
   var fh = $("farmHud"); if (fh) fh.style.display = "none";
   var hb = $("farmHotbar"); if (hb) hb.style.display = "none";
+  if (typeof closeBagGrid === "function") closeBagGrid();
+  giftDrops = []; nearPlayer = null;
+  if (typeof clearNameplates === "function") clearNameplates();
+  var na = $("nearActions");
+  if (na) { na.classList.remove("open"); na.innerHTML = ""; na._for = null; }
   voiceLeave(); lobbyLeave();
   cancelAnimationFrame(raf); closePopups(); setOrientation("portrait");
   var po = $("profilerOverlay"); if (po) po.style.display = "none";
@@ -5767,6 +6152,15 @@ function drawCharacter(remote){
            hexCol("#d6a35c", 1), 0);                       // seed bag
       cSphere([hx, hy2 + 0.08, hz + 0.05], [0.09, 0.09, 0.09],
               hexCol(hc ? hc.color : "#22c55e", 1), 9);   // crop on bag
+    } else if (heldItem.kind === "crop" || heldItem.kind === "mutation") {
+      var cc = farmCrop(farmCfg, heldItem.cropId);
+      var heldCol = heldItem.mutation === "golden" ? "#facc15"
+        : heldItem.mutation === "diamond" ? "#22d3ee"
+        : (cc ? cc.color : "#22c55e");
+      cSphere([hx, hy2 - 0.02, hz + 0.08], [0.15, 0.15, 0.15],
+              hexCol(heldCol, 1), 10);                    // held crop
+      cCapsule([hx, hy2 + 0.1, hz + 0.08], [hx + 0.04, hy2 + 0.24, hz + 0.08],
+               0.025, hexCol("#16a34a", 1));               // stem
     } else if (heldItem.tool === "hoe") {
       cCapsule([hx, hy2 - 0.25, hz], [hx, hy2 + 0.45, hz + 0.12],
                0.035, hexCol("#92400e", 1));               // handle
@@ -5881,6 +6275,54 @@ function lookAt(eye, center, up){
     -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
     -(zx * eye[0] + zy * eye[1] + zz * eye[2]), 1]);
 }
+/* Nameplates: HTML pills projected above OTHER players' heads only
+   (never your own). Hidden behind camera / off-screen / far away. */
+var nameplateEls = {};
+function updateNameplates(mvp){
+  var layer = $("nameplates"); if (!layer) return;
+  var seen = {};
+  if (game && !popupOpen && state.currentScreen === "gameScreen"
+      && typeof lobby !== "undefined" && lobby.joined) {
+    Object.keys(lobby.members).forEach(function(id){
+      if (state.user && id === state.user.id) return; // never own name
+      var r = lobby.members[id];
+      var dist = Math.hypot(r.rx - game.x, r.rz - game.z);
+      if (dist > 45) return;
+      var x = r.rx, y = (r.ry || 0) + 2.25, z = r.rz;
+      var cw = mvp[3] * x + mvp[7] * y + mvp[11] * z + mvp[15];
+      if (cw <= 0.1) return; // behind camera
+      var cx = (mvp[0] * x + mvp[4] * y + mvp[8] * z + mvp[12]) / cw;
+      var cy = (mvp[1] * x + mvp[5] * y + mvp[9] * z + mvp[13]) / cw;
+      if (cx < -1.05 || cx > 1.05 || cy < -1.05 || cy > 1.05) return;
+      seen[id] = true;
+      var el = nameplateEls[id];
+      if (!el) {
+        el = document.createElement("div");
+        el.className = "nameplate";
+        layer.appendChild(el);
+        nameplateEls[id] = el;
+      }
+      var label = String(r.username || "Player").slice(0, 24);
+      if (el.textContent !== label) el.textContent = label;
+      el.style.left = ((cx * 0.5 + 0.5) * window.innerWidth) + "px";
+      el.style.top = ((0.5 - cy * 0.5) * window.innerHeight) + "px";
+      el.style.fontSize = Math.max(10,
+        Math.min(13, 150 / Math.max(dist, 6))) + "px";
+      el.style.opacity = dist > 35 ? "0.55" : "1";
+      el.style.display = "block";
+    });
+  }
+  Object.keys(nameplateEls).forEach(function(id){
+    if (!seen[id]) {
+      nameplateEls[id].remove();
+      delete nameplateEls[id];
+    }
+  });
+}
+function clearNameplates(){
+  Object.keys(nameplateEls).forEach(function(id){
+    nameplateEls[id].remove(); delete nameplateEls[id]; });
+}
 function draw(dt){
   if (ctxLost || !glProg) return;
   var skyInfo = scene._sky || gvParseSky(scene.sky);
@@ -5906,6 +6348,7 @@ function draw(dt){
   var mvp = mat4Mul(
     perspective(1.15, cv.width / Math.max(1, cv.height), 0.2, farPlane),
     lookAt([cam.x, cam.y, cam.z], [game.x, game.y + 1.7, game.z], [0, 1, 0]));
+  updateNameplates(mvp);
   gl.useProgram(glProg);
   gl.uniformMatrix4fv(glLoc.mvp, false, mvp);
   gl.uniform3f(glLoc.fog, fogCol[0], fogCol[1], fogCol[2]);
@@ -5967,10 +6410,11 @@ function draw(dt){
       if (state.user && id === state.user.id) return;
       var r = lobby.members[id];
       if (Math.hypot(r.rx - game.x, r.rz - game.z) > drawDist()) return;
-      drawCharacter(r); // remote Boy/Girl, no floating name
+      drawCharacter(r); // remote Boy/Girl (nameplate overlay above head)
     });
   }
   lodScale = 1;
+  if (typeof drawGiftDrops === "function") drawGiftDrops();
   dynMode = false;
   if (dynN) {
     if (!dynBuf) dynBuf = gl.createBuffer();
@@ -6030,10 +6474,6 @@ function frameInner(ts){
       window.__gvFps = fps; perfStats.fps = fps;
       fpsFrames = 0; fpsTime = 0;
       updateProfilerOverlay();
-      var fv = $("fpsVal");
-      if (fv && popupOpen) fv.textContent = fps + " FPS · "
-        + renderStats.drawCalls + " calls · "
-        + Math.round(renderStats.tris / 100) / 10 + "k tris";
       if (gameSettings.autoQuality !== false
           && gameSettings.quality !== "low") { // High/Ultra profile never auto-changed
         if (fps < 28) {
@@ -6067,6 +6507,8 @@ function frameInner(ts){
   perfStats.physMs = perfStats.physMs * 0.85 + (physT1 - physT0) * 0.15;
   if (farmCfg && farmCfg.multiplayer) lobbyStepRemotes(Math.min(rawDt, 0.05));
   if (farmCfg) farmUpdatePrompt(); // interact prompt + crop-ready toast
+  if (typeof updateNearActions === "function") updateNearActions();
+  if (typeof stepGiftCollect === "function") stepGiftCollect();
   draw(dt);
   var frameT1 = (window.performance && performance.now) ? performance.now() : Date.now();
   perfStats.cpuMs = perfStats.cpuMs * 0.85 + (frameT1 - frameT0) * 0.15;
