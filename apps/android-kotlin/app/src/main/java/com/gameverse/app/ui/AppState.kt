@@ -189,12 +189,25 @@ class AppState(
         }
     }
 
-    fun login(email: String, password: String) {
+    fun login(email: String, password: String, mfaCode: String? = null) {
         scope.launch {
             loading = true
-            when (val result = io { api.login(email.trim(), password) }) {
-                is ApiResult.Ok -> onSignedIn(result.value.token, result.value.user)
-                is ApiResult.Err -> message = result.message
+            when (val result = io { api.login(email.trim(), password, mfaCode) }) {
+                is ApiResult.Ok -> {
+                    if (result.value.mfaRequired && result.value.token.isEmpty()) {
+                        // Future MFA-enforcing backend: stay on the auth
+                        // screen and ask for the authenticator code.
+                        message = "Enter your authenticator code to finish signing in"
+                    } else {
+                        onSignedIn(result.value.token, result.value.user)
+                    }
+                }
+                is ApiResult.Err -> message =
+                    if (result.code == "mfa_required") {
+                        "Enter your authenticator code to finish signing in"
+                    } else {
+                        result.message
+                    }
             }
             loading = false
         }
@@ -351,14 +364,37 @@ class AppState(
                     return@launch
                 }
             }
-            val localFile = downloads.localPackageFile(game.id)
-            if (localFile != null && localVersion == manifest.packageVersion) {
-                launchNative(game, localFile.absolutePath, manifest.entryScene)
-                return@launch
+            // The download-session manifest carries no signature; the
+            // package manifest endpoint adds it (when signing is configured).
+            // Merge it in for the same version so it is format-checked and
+            // persisted with the package. Failure here is not fatal: the
+            // SHA-256 content-hash check still gates installation.
+            val signedManifest = when (val m = io { api.packageManifest(game.id) }) {
+                is ApiResult.Ok ->
+                    if (m.value.packageVersion == manifest.packageVersion) {
+                        manifest.copy(signature = m.value.signature)
+                    } else {
+                        manifest
+                    }
+                is ApiResult.Err -> manifest
             }
-            downloadProgress = DownloadProgress(game.id, 0, manifest.packageSize)
+            val localFile = downloads.localPackageFile(game.id)
+            if (localFile != null && localVersion == signedManifest.packageVersion) {
+                // Re-verify the cached package before every launch; a
+                // tampered/truncated file is discarded and re-downloaded.
+                val verified = io {
+                    downloads.verifyLocalPackage(game.id, signedManifest.contentHash)
+                }
+                if (verified) {
+                    launchNative(game, localFile.absolutePath, signedManifest.entryScene)
+                    return@launch
+                }
+                downloads.deleteLocalPackage(game.id)
+                message = "Cached package failed verification — downloading again"
+            }
+            downloadProgress = DownloadProgress(game.id, 0, signedManifest.packageSize)
             val result = io {
-                downloads.download(manifest, current) { progress ->
+                downloads.download(signedManifest, current) { progress ->
                     scope.launch { downloadProgress = progress }
                 }
             }
@@ -367,7 +403,7 @@ class AppState(
                 is DownloadResult.Success -> {
                     io { api.recordInstall(current, game.id, result.version, result.sizeBytes) }
                     refreshInstalled()
-                    launchNative(game, result.file.absolutePath, manifest.entryScene)
+                    launchNative(game, result.file.absolutePath, signedManifest.entryScene)
                 }
                 is DownloadResult.Failure -> message = result.message
                 DownloadResult.Cancelled -> message = "Download cancelled"
