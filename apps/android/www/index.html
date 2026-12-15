@@ -24,7 +24,7 @@ input:focus{border-color:var(--vio)}
 .link{color:#c4b5fd;background:none;border:0;font-size:15px;cursor:pointer;padding:10px;font-weight:700}
 .center{text-align:center}
 .glogo{width:118px;height:118px;margin:0 auto;border-radius:34px;background:linear-gradient(145deg,#2e1065,#7c3aed 60%,#c026d3);display:flex;align-items:center;justify-content:center;font-size:72px;font-weight:900;font-style:italic;box-shadow:0 0 60px rgba(168,85,247,.75),inset 0 2px 18px rgba(255,255,255,.35);position:relative}
-.glogo:after{content:"🎮";position:absolute;right:8px;bottom:6px;font-size:26px;font-style:normal}
+.glogo:after{content:"";position:absolute;right:4px;bottom:2px;width:38px;height:38px;background:url(assets/icons/controller.png) center/contain no-repeat}
 .logoText{font-size:40px;font-weight:900;letter-spacing:2px;text-align:center;margin-top:26px}
 .tag{text-align:center;color:#c4b5fd;letter-spacing:3px;font-size:12px;font-weight:700;margin-top:6px}
 .loadbar{height:6px;border-radius:99px;background:#2a1a5e;margin:70px 30px 12px;overflow:hidden}
@@ -57,7 +57,7 @@ input:focus{border-color:var(--vio)}
 .chip{white-space:nowrap;padding:10px 20px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:#d6ccff;font-weight:750;cursor:pointer;font-size:14px}
 .chip.on{background:linear-gradient(90deg,var(--pur),var(--vio));border-color:transparent;color:#fff;box-shadow:0 6px 20px rgba(147,51,234,.45)}
 .search{position:relative}.search input{padding-left:48px;border-radius:999px}
-.search:before{content:"🔍";position:absolute;left:17px;top:14px;font-size:17px;z-index:2}
+.search:before{content:"";position:absolute;left:13px;top:9px;width:30px;height:30px;background:url(assets/icons/compass.png) center/contain no-repeat;z-index:2}
 .card{background:linear-gradient(160deg,var(--card2),var(--card));border:1.5px solid var(--line);border-radius:22px;padding:18px;margin-top:14px}
 .row{display:flex;align-items:center;gap:14px;padding:15px 4px;border-bottom:1px solid rgba(74,52,150,.45);cursor:pointer}
 .row:last-child{border-bottom:0}
@@ -256,6 +256,33 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 .dlStatus{font-size:14px;color:var(--mut);margin-top:10px;min-height:20px}
 .rowBtns{display:flex;gap:8px;flex:none;flex-wrap:wrap;justify-content:flex-end}
 .btn.dangerBtn{background:linear-gradient(90deg,#dc2626,#ef4444);box-shadow:none}
+/* Generated 3D icons (assets/icons/*.png, transparent) — no emoji UI icons */
+.gvIcon{width:22px;height:22px;object-fit:contain;vertical-align:-6px;flex:none;filter:drop-shadow(0 3px 5px rgba(0,0,0,.45))}
+.gvIcon.sm{width:18px;height:18px;vertical-align:-4px}
+.gvIcon.lg{width:34px;height:34px}
+.gvIcon.xl{width:72px;height:72px}
+.navItem .ni{display:flex;justify-content:center;margin-bottom:1px}
+.navItem .ni img{width:31px;height:31px;object-fit:contain;opacity:.72;filter:grayscale(.25) drop-shadow(0 3px 5px rgba(0,0,0,.5));transition:transform .18s ease,opacity .18s ease,filter .18s ease}
+.navItem.on .ni img{opacity:1;filter:drop-shadow(0 0 10px rgba(168,85,247,.95));transform:scale(1.14)}
+.iconBtn{display:inline-flex;align-items:center;justify-content:center}
+.iconBtn img{width:27px;height:27px;object-fit:contain;filter:drop-shadow(0 3px 5px rgba(0,0,0,.5))}
+.hudIconBtn img{width:29px;height:29px;object-fit:contain;filter:drop-shadow(0 3px 5px rgba(0,0,0,.55));pointer-events:none}
+#micBtn.muted img{opacity:.55;filter:grayscale(.7) drop-shadow(0 3px 5px rgba(0,0,0,.55))}
+#micBtn.muted:after{content:"";position:absolute;left:6px;right:6px;top:50%;height:3px;border-radius:99px;background:#f43f5e;transform:rotate(-45deg);box-shadow:0 1px 4px rgba(0,0,0,.6)}
+.row .ic img{width:36px;height:36px;object-fit:contain}
+.empty .big img{width:76px;height:76px;object-fit:contain;filter:drop-shadow(0 10px 16px rgba(0,0,0,.5))}
+.farmChip .gvIcon{width:19px;height:19px;vertical-align:-5px}
+.hotBox .hi{display:flex;align-items:center;justify-content:center;line-height:1}
+.hotBox .hi img{width:31px;height:31px;object-fit:contain;filter:drop-shadow(0 3px 5px rgba(0,0,0,.5))}
+.hotBox .hb img{width:17px;height:17px;object-fit:contain}
+#farmInteractBtn .gvIcon{width:24px;height:24px;vertical-align:-7px;margin-right:2px}
+.gamePopup .pHead h3{display:flex;align-items:center;gap:8px}
+.gamePopup .pHead h3 .gvIcon{width:27px;height:27px}
+#winTitle{display:flex;align-items:center;justify-content:center;gap:10px}
+#winTitle .gvIcon{width:42px;height:42px}
+.gcard .t span img,.thumb .scene img{width:74px;height:74px;object-fit:contain;filter:drop-shadow(0 10px 14px rgba(0,0,0,.5))}
+.farmRow .toolIcon{width:34px;height:34px;object-fit:contain;flex:none;filter:drop-shadow(0 4px 7px rgba(0,0,0,.45))}
+h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 </style></head><body>
 
 <section id="splashScreen" class="screen noNav">
@@ -299,15 +326,15 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 
 <section id="homeScreen" class="screen">
  <div class="topbar"><div class="brand"><img class="brandLogo" src="assets/logo.webp" alt="" />GAMEVERSE</div>
-  <button class="iconBtn" data-go="discoverScreen">🔍</button>
-  <button class="iconBtn" data-go="notifScreen">🔔</button>
+  <button class="iconBtn" data-go="discoverScreen" aria-label="Discover"><img class="gvIcon " src="assets/icons/compass.png" alt="" /></button>
+  <button class="iconBtn" data-go="notifScreen" aria-label="Notifications"><img class="gvIcon " src="assets/icons/chat.png" alt="" /></button>
   <div class="avatar" id="homeAvatar" data-go="profileScreen">P</div></div>
  <div class="center" style="margin:4px 0 18px"><span class="gvPill" data-go="economyScreen"><img class="coinImg" src="assets/gv-coin.webp" alt="GV Coin" /><span id="gvBalanceHome">0 GV</span><span class="plus">+</span></span></div>
  <div id="featuredGame"></div>
- <h2>Trending Games 🔥</h2>
+ <h2>Trending Games <img class="gvIcon sm" src="assets/icons/trophy.png" alt="" /></h2>
  <div id="trendingGames" class="hscroll"><p class="muted">Loading games…</p></div>
  <h2>Friends Playing Now</h2>
- <div class="card"><div class="empty" style="padding:18px"><div class="big">👥</div>No friends playing yet.<br/><span class="small">Friends are coming soon — invite players to GameVerse.</span></div></div>
+ <div class="card"><div class="empty" style="padding:18px"><div class="big"><img class="gvIcon xl" src="assets/icons/friends.png" alt="" /></div>No friends playing yet.<br/><span class="small">Friends are coming soon — invite players to GameVerse.</span></div></div>
  <h2>Choose Your Character</h2>
  <p class="muted">Boy and Girl are the official GameVerse characters — movement and animation are controlled by the platform in every game.</p>
  <div class="chars">
@@ -318,7 +345,7 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 
 <section id="discoverScreen" class="screen">
  <div class="topbar"><div class="brand"><img class="brandLogo" src="assets/logo.webp" alt="" />GAMEVERSE</div>
-  <button class="iconBtn" data-go="notifScreen">🔔</button><div class="avatar" data-go="profileScreen">P</div></div>
+  <button class="iconBtn" data-go="notifScreen" aria-label="Notifications"><img class="gvIcon " src="assets/icons/chat.png" alt="" /></button><div class="avatar" data-go="profileScreen">P</div></div>
  <div class="search"><input id="searchInput" placeholder="Search games…" /></div>
  <div class="chips" id="discoverChips"></div>
  <div id="discoverGrid" class="grid" style="margin-top:16px"><p class="muted">Loading games…</p></div>
@@ -342,12 +369,12 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
  <h1>Friends</h1>
  <div class="search" style="margin-top:16px"><input id="friendSearch" placeholder="Search friends…" /></div>
  <div class="tabs" id="friendTabs"></div>
- <div class="card"><div class="empty"><div class="big">🤝</div><b style="color:#fff">No friends yet</b><br/>Friend requests and playing together are coming soon.</div></div>
+ <div class="card"><div class="empty"><div class="big"><img class="gvIcon xl" src="assets/icons/friends.png" alt="" /></div><b style="color:#fff">No friends yet</b><br/>Friend requests and playing together are coming soon.</div></div>
  <button class="btn outline" id="addFriendBtn">＋ Add Friend (coming soon)</button>
 </section>
 
 <section id="profileScreen" class="screen">
- <div class="topbar"><h1 style="flex:1">Profile</h1><button class="iconBtn" data-go="settingsScreen">⚙️</button></div>
+ <div class="topbar"><h1 style="flex:1">Profile</h1><button class="iconBtn" data-go="settingsScreen" aria-label="Settings"><img class="gvIcon " src="assets/icons/settings.png" alt="" /></button></div>
  <div class="bigAvatar" id="profileAvatar">P</div>
  <h2 class="center" id="profileName" style="margin:6px 0 2px">Player</h2>
  <p class="center small" id="profileId">ID: —</p>
@@ -361,10 +388,10 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
   <div id="charGirl2" class="char"><img class="charImg" src="assets/girl.webp" alt="Girl character" /><div class="name">Girl</div></div>
  </div>
  <div class="card" style="padding:6px 18px">
-  <div class="row" data-go="inventoryScreen"><span class="ic">🎒</span><span class="tt"><b>Inventory</b></span><span class="chev">›</span></div>
+  <div class="row" data-go="inventoryScreen"><span class="ic"><img class="gvIcon lg" src="assets/icons/bag.png" alt="" /></span><span class="tt"><b>Inventory</b></span><span class="chev">›</span></div>
   <div class="row" data-go="economyScreen"><img class="coinImg md" src="assets/gv-coin.webp" alt="" /><span class="tt"><b>GV Economy</b></span><span class="chev">›</span></div>
-  <div class="row" data-go="economyScreen"><span class="ic">🧾</span><span class="tt"><b>Transaction History</b></span><span class="chev">›</span></div>
-  <div class="row" data-go="settingsScreen"><span class="ic">⚙️</span><span class="tt"><b>Settings</b></span><span class="chev">›</span></div>
+  <div class="row" data-go="economyScreen"><span class="ic"><img class="gvIcon lg" src="assets/icons/coin.png" alt="" /></span><span class="tt"><b>Transaction History</b></span><span class="chev">›</span></div>
+  <div class="row" data-go="settingsScreen"><span class="ic"><img class="gvIcon lg" src="assets/icons/settings.png" alt="" /></span><span class="tt"><b>Settings</b></span><span class="chev">›</span></div>
  </div>
  <button id="logoutBtn" class="btn outline">Log out</button>
 </section>
@@ -386,12 +413,12 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 <section id="inventoryScreen" class="screen">
  <div class="topbar"><button class="iconBtn" data-go="profileScreen">←</button><h1 style="flex:1;font-size:24px">Inventory</h1></div>
  <div class="tabs" id="invTabs"></div>
- <div class="card"><div class="empty"><div class="big">🎒</div><b style="color:#fff">Inventory is empty</b><br/>Items and rewards you earn in games will appear here.</div></div>
+ <div class="card"><div class="empty"><div class="big"><img class="gvIcon xl" src="assets/icons/bag.png" alt="" /></div><b style="color:#fff">Inventory is empty</b><br/>Items and rewards you earn in games will appear here.</div></div>
 </section>
 
 <section id="notifScreen" class="screen">
  <div class="topbar"><button class="iconBtn" data-go="homeScreen">←</button><h1 style="flex:1;font-size:24px">Notifications</h1></div>
- <div class="card"><div class="empty"><div class="big">🔔</div><b style="color:#fff">No notifications</b><br/>Friend requests, game updates and purchases will appear here.</div></div>
+ <div class="card"><div class="empty"><div class="big"><img class="gvIcon xl" src="assets/icons/chat.png" alt="" /></div><b style="color:#fff">No notifications</b><br/>Friend requests, game updates and purchases will appear here.</div></div>
 </section>
 
 <section id="settingsScreen" class="screen">
@@ -410,26 +437,26 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 </section>
 
 <section id="gameScreen" class="screen">
- <button class="hudIconBtn" id="chatBtn" aria-label="Open chat"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></svg><span id="chatDot"></span></button>
- <button class="hudIconBtn muted" id="micBtn" aria-label="Proximity voice chat"><svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/><path class="micSlash" d="M4 4l16 16"/></svg></button>
+ <button class="hudIconBtn" id="chatBtn" aria-label="Open chat"><img src="assets/icons/chat.png" alt="" /><span id="chatDot"></span></button>
+ <button class="hudIconBtn muted" id="micBtn" aria-label="Proximity voice chat"><img src="assets/icons/mic.png" alt="" /></button>
  <div id="voiceStatus"></div>
  <div id="hudCenter"><span id="hudTime">0.0s</span><span class="sep">|</span><span id="hudCp">Checkpoint 0/0</span><span id="hudScoreWrap" style="display:none"><span class="sep">|</span> <span id="hudScore"></span></span><span id="hudLivesWrap" style="display:none"><span class="sep">|</span> <span id="hudLives"></span></span></div>
- <button class="hudIconBtn" id="gameSettingsBtn" aria-label="Open settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09c.24.72.86 1.24 1.51 1.51.6.22 1.3.1 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06c-.44.57-.56 1.27-.34 1.87.27.65.79 1.27 1.51 1.51H21a2 2 0 1 1 0 4h-.09c-.72.24-1.24.86-1.51 1.51z"/></svg></button>
+ <button class="hudIconBtn" id="gameSettingsBtn" aria-label="Open settings"><img src="assets/icons/settings.png" alt="" /></button>
  <div id="farmHud">
-  <span class="farmChip" id="farmCoinsChip">🪙 0</span>
-  <span class="farmChip" id="farmXpChip"><span id="farmLevelChip">⭐ Lv 1</span><span id="farmXpBar"><i id="farmXpFill" style="width:0%"></i></span></span>
+  <span class="farmChip" id="farmCoinsChip"><img class="gvIcon sm" src="assets/icons/coin.png" alt="" /> 0</span>
+  <span class="farmChip" id="farmXpChip"><span id="farmLevelChip"><img class="gvIcon sm" src="assets/icons/trophy.png" alt="" /> Lv 1</span><span id="farmXpBar"><i id="farmXpFill" style="width:0%"></i></span></span>
  </div>
  <div id="farmHotbar" aria-label="Farm inventory hotbar"></div>
  <canvas id="cv"></canvas>
  <div id="profilerOverlay" aria-hidden="true"></div>
  <div class="gamePopup" id="chatPopup"><div class="panel">
-  <div class="pHead"><h3>💬 Chat</h3><button class="popClose" id="chatClose" aria-label="Close chat">✕</button></div>
+  <div class="pHead"><h3><img class="gvIcon " src="assets/icons/chat.png" alt="" /> Chat</h3><button class="popClose" id="chatClose" aria-label="Close chat">✕</button></div>
   <div id="chatLog"></div>
   <p class="chatNote">Room chat connects with multiplayer. Messages here are local only for now.</p>
   <div class="chatRow"><input id="chatInput" placeholder="Type a message…" maxlength="120" /><button id="chatSend">Send</button></div>
  </div></div>
  <div class="gamePopup" id="settingsPopup"><div class="panel">
-  <div class="pHead"><h3>⚙️ Settings</h3><button class="popClose" id="settingsClose" aria-label="Close settings">✕</button></div>
+  <div class="pHead"><h3><img class="gvIcon " src="assets/icons/settings.png" alt="" /> Settings</h3><button class="popClose" id="settingsClose" aria-label="Close settings">✕</button></div>
   <button class="setBtn" id="resumeBtn">▶ Resume</button>
   <button class="setBtn ghost" id="restartBtn">↻ Restart</button>
   <div class="setRow"><span>Camera sensitivity<small>Drag speed for camera</small></span><input type="range" id="camSens" min="0.4" max="2" step="0.1" /></div>
@@ -447,29 +474,29 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
     <button id="charBoyGame"><img src="assets/boy.webp" alt="Boy" />Boy</button>
     <button id="charGirlGame"><img src="assets/girl.webp" alt="Girl" />Girl</button>
    </div></div>
-  <div class="howTo"><b>How to play</b><br/>🕹️ Left joystick — move (push far to sprint)<br/>⬆ Right button — jump<br/>👆 Drag screen — move camera · zoom in ⚙️ Settings<br/>Reach the gold FINISH gate. Green pads are checkpoints.</div>
+  <div class="howTo"><b>How to play</b><br/><img class="gvIcon sm" src="assets/icons/controller.png" alt="" /> Left joystick — move (push far to sprint)<br/>⬆ Right button — jump<br/>Drag screen — move camera · zoom in <img class="gvIcon sm" src="assets/icons/settings.png" alt="" /> Settings<br/>Reach the gold FINISH gate. Green pads are checkpoints.</div>
   <button class="setBtn danger" id="leaveBtn">⏏ Leave game</button>
  </div></div>
  <div class="gamePopup" id="farmPopup"><div class="panel">
-  <div class="pHead"><h3 id="farmPanelTitle">🌱 Farm</h3><button class="popClose" id="farmClose" aria-label="Close farm panel">✕</button></div>
+  <div class="pHead"><h3 id="farmPanelTitle"><img class="gvIcon " src="assets/icons/sprout.png" alt="" /> Farm</h3><button class="popClose" id="farmClose" aria-label="Close farm panel">✕</button></div>
   <div id="farmPanelBody"></div>
  </div></div>
  <div id="joyBase"><div id="joyKnob"></div></div>
  <button id="farmInteractBtn" aria-label="Interact"></button>
  <div class="touch"><button id="btnJump">⬆</button></div>
  <div id="winOverlay"><div class="box">
-  <div class="big" id="winTitle">🏆 Finished!</div><p class="muted" id="winText"></p>
+  <div class="big" id="winTitle"><img class="gvIcon " src="assets/icons/trophy.png" alt="" /> Finished!</div><p class="muted" id="winText"></p>
   <button id="againBtn" class="btn">Play again</button>
   <button id="winHomeBtn" class="btn outline">Back to home</button>
  </div></div>
 </section>
 
 <nav class="bottomNav" id="bottomNav">
- <button class="navItem" data-nav="homeScreen"><span class="ni">⌂</span>Home</button>
- <button class="navItem" data-nav="discoverScreen"><span class="ni">🧭</span>Discover</button>
- <button class="navItem" data-nav="myGamesScreen"><span class="ni">🎮</span>Games</button>
- <button class="navItem" data-nav="friendsScreen"><span class="ni">👥</span>Friends</button>
- <button class="navItem" data-nav="profileScreen"><span class="ni">👤</span>Profile</button>
+ <button class="navItem" data-nav="homeScreen"><span class="ni"><img src="assets/icons/home.png" alt="" /></span>Home</button>
+ <button class="navItem" data-nav="discoverScreen"><span class="ni"><img src="assets/icons/compass.png" alt="" /></span>Discover</button>
+ <button class="navItem" data-nav="myGamesScreen"><span class="ni"><img src="assets/icons/controller.png" alt="" /></span>Games</button>
+ <button class="navItem" data-nav="friendsScreen"><span class="ni"><img src="assets/icons/friends.png" alt="" /></span>Friends</button>
+ <button class="navItem" data-nav="profileScreen"><span class="ni"><img src="assets/icons/profile.png" alt="" /></span>Profile</button>
 </nav>
 <div class="modal" id="modal"><div class="sheet" id="modalSheet"></div></div>
 <div class="toast" id="toast"></div>
@@ -500,6 +527,7 @@ function $(id){ return document.getElementById(id); }
 function on(id,fn){ var el=$(id); if(el) el.onclick=fn; return el; }
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(ch){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]; }); }
+function gvIcon(name,cls){ return '<img class="gvIcon' + (cls ? " " + cls : "") + '" src="assets/icons/' + name + '.png" alt="" />'; }
 function toast(msg){ var t=$("toast"); if(!t) return; t.textContent=msg; t.style.display="block";
   t.classList.remove("show"); void t.offsetWidth; t.classList.add("show");
   clearTimeout(t._h); t._h=setTimeout(function(){t.style.display="none";t.classList.remove("show");},3200); }
@@ -573,9 +601,9 @@ function toggleFavorite(id){ var f = favorites(); var i = f.indexOf(id);
 var GRADS = ["linear-gradient(150deg,#38bdf8,#7c3aed)","linear-gradient(150deg,#f59e0b,#ef4444)",
  "linear-gradient(150deg,#22c55e,#0ea5e9)","linear-gradient(150deg,#ec4899,#7c3aed)",
  "linear-gradient(150deg,#a3e635,#059669)","linear-gradient(150deg,#f97316,#db2777)"];
-var ICONS = ["🏰","🏃","🚀","🌋","🏝️","⚔️","🐾","🏎️"];
+var ICONS = ["controller","compass","trophy","home","friends","profile","store","sprout"];
 function gradFor(g){ var h=0; for (var i=0;i<String(g.id).length;i++) h=(h*31+String(g.id).charCodeAt(i))>>>0; return GRADS[h%GRADS.length]; }
-function iconFor(g){ var h=0; for (var i=0;i<String(g.title).length;i++) h=(h*17+String(g.title).charCodeAt(i))>>>0; return ICONS[h%ICONS.length]; }
+function iconFor(g){ var h=0; for (var i=0;i<String(g.title).length;i++) h=(h*17+String(g.title).charCodeAt(i))>>>0; return gvIcon(ICONS[h%ICONS.length],"xl"); }
 function thumbFor(g){
   if (g.thumbnail_url) return g.thumbnail_url;
   if (/parkour/i.test(g.title || "")) return "assets/sky-parkour.webp";
@@ -618,7 +646,7 @@ function renderHomeGames(){
     return;
   }
   var f = games[0];
-  $("featuredGame").innerHTML = '<div class="hero"><div class="thumb">' + (thumbFor(f) ? thumbHtml(f) + '<div class="thumbShade"></div>' : '<div class="scene">' + iconFor(f) + '🌳🏰</div>') + '<div class="inner">' +
+  $("featuredGame").innerHTML = '<div class="hero"><div class="thumb">' + (thumbFor(f) ? thumbHtml(f) + '<div class="thumbShade"></div>' : '<div class="scene">' + iconFor(f) + '</div>') + '<div class="inner">' +
     '<h3>' + esc(f.title) + '</h3><p class="small" style="color:#e0e7ff">by ' + esc(f.developer_username || "developer") +
     ' · ▶ ' + esc(f.play_count || 0) + ' plays</p>' +
     '<button class="playPill playGameBtn" data-id="' + esc(f.id) + '">Play Now</button></div></div></div>';
@@ -641,7 +669,7 @@ function renderDiscover(){
   if (discoverFilter === "Popular" || discoverFilter === "Trending")
     games = games.slice().sort(function(a,b){ return (b.play_count||0)-(a.play_count||0); });
   $("discoverGrid").innerHTML = games.length ? games.map(gameCard).join("")
-    : '<div class="card" style="grid-column:1/-1"><div class="empty"><div class="big">🎮</div>No games found.<br/><span class="small">Developers deploy games from the website.</span></div></div>';
+    : '<div class="card" style="grid-column:1/-1"><div class="empty"><div class="big">' + gvIcon("controller","xl") + '</div>No games found.<br/><span class="small">Developers deploy games from the website.</span></div></div>';
   bindCards($("discoverGrid"));
 }
 function openDetails(id){
@@ -650,12 +678,12 @@ function openDetails(id){
   var fav = favorites().indexOf(id) >= 0;
   var best = localStorage.getItem("gv_best_" + id);
   $("detailsBody").innerHTML =
-   '<div class="hero"><div class="thumb" style="height:230px">' + (thumbFor(g) ? thumbHtml(g) + '<div class="thumbShade"></div>' : '<div class="scene">' + iconFor(g) + '🌳🏰</div>') +
+   '<div class="hero"><div class="thumb" style="height:230px">' + (thumbFor(g) ? thumbHtml(g) + '<div class="thumbShade"></div>' : '<div class="scene">' + iconFor(g) + '</div>') +
    '<div class="inner"><button class="playPill playGameBtn" data-id="' + esc(g.id) + '">▶ Play Now</button></div></div></div>' +
    '<h1 style="margin-top:18px">' + esc(g.title) + ' <span style="color:#38bdf8;font-size:20px">✔</span></h1>' +
    '<p class="muted">By ' + esc(g.developer_username || "developer") + '</p>' +
    '<p style="margin:12px 0"><span style="color:var(--gold)">★</span> No ratings yet &nbsp;·&nbsp; ▶ ' + esc(g.play_count || 0) + ' plays' +
-   (best ? ' &nbsp;·&nbsp; 🏅 best ' + Number(best).toFixed(1) + 's' : '') + '</p>' +
+   (best ? ' &nbsp;·&nbsp; Best ' + Number(best).toFixed(1) + 's' : '') + '</p>' +
    '<div class="chips" style="padding:0"><span class="chip on">' + esc(g.category || "game") + '</span>' +
    '<span class="chip">Up to ' + esc(g.max_players) + ' players</span>' +
    (g.current_version ? '<span class="chip">v' + esc(g.current_version) + '</span>' : '') + '</div>' +
@@ -666,8 +694,8 @@ function openDetails(id){
    '<button class="btn outline" id="shareBtn" style="flex:1">↗ Share</button></div>' +
    '<h2>Screenshots</h2><div class="hscroll">' +
    [0,1,2].map(function(i){ return '<div class="gcard"><div class="t" style="--g:' + GRADS[i%GRADS.length] + '">' + (thumbFor(g) ? '<img src="' + esc(thumbFor(g)) + '" alt="" loading="lazy" style="object-position:' + ["center","left center","right center"][i] + '" onerror="this.remove()" />' : '<span>' + iconFor(g) + '</span>') + '</div></div>'; }).join("") + '</div>';
-  $("favBtn").onclick = function(){ var on = toggleFavorite(id); toast(on ? "Added to favorites" : "Removed from favorites"); openDetails(id); };
-  $("shareBtn").onclick = function(){ toast("Share: " + WEBSITE + "/games"); };
+ $("favBtn").onclick = function(){ var on = toggleFavorite(id); toast(on ? "Added to favorites": "Removed from favorites"); openDetails(id); };
+ $("shareBtn").onclick = function(){ toast("Share: "+ WEBSITE + "/games"); };
   bindCards($("detailsBody")); show("detailsScreen"); renderPkgInfo(g);
 }
 var myTab = "Installed";
@@ -699,7 +727,7 @@ function renderMyGames(){
        '<button class="btn smallBtn playGameBtn" data-id="' + esc(e.gameId) + '">Play</button>' +
        '<button class="btn smallBtn outline uninstallBtn" data-id="' + esc(e.gameId) + '">Uninstall</button>' +
        '</div></div>';
-    }).join("") : '<div class="card"><div class="empty"><div class="big">🎮</div>' +
+    }).join("") : '<div class="card"><div class="empty"><div class="big">' + gvIcon("controller","xl") + '</div>' +
       (myTab === "Updates" ? "Everything is up to date." : "No games installed yet — tap Play on a game to download it.") + '</div></div>';
   } else {
     var ids = favorites();
@@ -711,7 +739,7 @@ function renderMyGames(){
        '<div style="flex:1;min-width:0"><b>' + esc(g.title) + '</b><div class="small">' +
        (reg[g.id] ? 'Installed v' + esc(reg[g.id].version) : 'Not installed') + '</div></div>' +
        '<button class="btn smallBtn playGameBtn" data-id="' + esc(g.id) + '">Play</button></div>';
-    }).join("") : '<div class="card"><div class="empty"><div class="big">♥</div>No favorites yet.</div></div>';
+    }).join("") : '<div class="card"><div class="empty"><div class="big">' + gvIcon("trophy","xl") + '</div>No favorites yet.</div></div>';
   }
   $("myGamesList").innerHTML = html;
   bindCards($("myGamesList"));
@@ -761,7 +789,7 @@ function renderGv(wallet){
   if (wallet) $("gvWalletState").textContent = Number(wallet.frozen) === 1 ? "Wallet frozen — contact support" : "Available Balance";
 }
 function buyGv(){
-  if (!state.token) { toast("Log in to buy GV Coin"); show("loginScreen"); return; }
+ if (!state.token) { toast("Log in to buy GV Coin"); show("loginScreen"); return; }
   econ("/api/economy/gv-packages").then(function(d){
     var pkgs = d.packages || [];
     if (!pkgs.length) { openModal('<h2 style="margin-top:0">Buy GV Coin</h2><p class="muted">Payments are not enabled yet. GV Coin packages will appear here once the owner enables a payment provider.</p><button class="btn" onclick="closeModal()">OK</button>'); return; }
@@ -772,10 +800,10 @@ function buyGv(){
       b.onclick = function(){
         econ("/api/economy/gv-purchase-order", { method:"POST", body:{ packageId:b.getAttribute("data-gvpkg"),
           idempotencyKey:"app-" + Date.now() + "-" + Math.random().toString(36).slice(2) } })
-        .then(function(){ closeModal(); toast("Order created — complete payment to receive GV."); loadGvBalance(); })
-        .catch(function(e){ closeModal(); toast(e.code === "payments_not_configured" ? "Payments are not enabled yet." : e.message); });
+    .then(function(){ closeModal(); toast("Order created — complete payment to receive GV."); loadGvBalance(); })
+    .catch(function(e){ closeModal(); toast(e.code === "payments_not_configured"? "Payments are not enabled yet.": e.message); });
       }; });
-  }).catch(function(e){ toast(e.message); });
+ }).catch(function(e){ toast(e.message); });
 }
 function loadEconomy(){
   renderGv(); loadGvBalance();
@@ -837,8 +865,8 @@ function confirmBuyG(b){
     econ("/api/games/" + b.getAttribute("data-game") + "/coin-purchase", { method:"POST",
       body:{ packageId:b.getAttribute("data-buypkg"),
         idempotencyKey:"app-" + Date.now() + "-" + Math.random().toString(36).slice(2) } })
-    .then(function(){ closeModal(); toast("Purchased " + g + " " + coin + "!"); loadEconomy(); })
-    .catch(function(e){ closeModal(); toast(e.message); });
+  .then(function(){ closeModal(); toast("Purchased "+ g + ""+ coin + "!"); loadEconomy(); })
+  .catch(function(e){ closeModal(); toast(e.message); });
   };
 }
 function openModal(html){ $("modalSheet").innerHTML = html; $("modal").classList.add("open"); }
@@ -854,7 +882,7 @@ function loadStudio(){
     $("studioSummary").innerHTML =
      '<div class="card"><b>My Games</b> <span class="small">Total Games: ' + games.length + ' · Published: ' + pub + '</span>' +
      (games.length ? games.map(function(g){
-       return '<div class="txRow"><span>' + iconFor(g) + ' <b>' + esc(g.title) + '</b></span><span class="small">' + esc(g.status) + '</span></div>'; }).join("")
+       return '<div class="txRow"><span>' + iconFor(g).replace('gvIcon xl','gvIcon') + ' <b>' + esc(g.title) + '</b></span><span class="small">' + esc(g.status) + '</span></div>'; }).join("")
       : '<p class="muted" style="margin-top:8px">No games yet — create your first game in Developer Studio.</p>') + '</div>' +
      '<div class="card"><b>Revenue Overview</b>' +
      (earn ? '<div class="txRow"><span>Available</span><b>' + (Number(earn.availableMinor||0)/100).toFixed(2) + '</b></div>' +
@@ -964,7 +992,7 @@ function startUpdate(gameId){
   var g = state.games.filter(function(x){ return x.id === gameId; })[0]
     || { id: gameId, title: (installedRegistry()[gameId] || {}).title || "Game" };
   fetchManifest(gameId).then(function(m){ showDownloadSheet(g, m, { update: true }); })
-    .catch(function(e){ toast("Could not check update: " + e.message); });
+  .catch(function(e){ toast("Could not check update: "+ e.message); });
 }
 function storageFreeText(){
   if (navigator.storage && navigator.storage.estimate) {
@@ -1003,7 +1031,7 @@ function showDownloadSheet(g, manifest, opts){
     }).then(function(){
       var pb = $("dlPauseBtn"); if (pb) pb.style.display = "none";
       closeModal();
-      toast((opts.update ? "Updated to v" : "Installed v") + manifest.packageVersion + " ✓");
+   toast((opts.update ? "Updated to v": "Installed v") + manifest.packageVersion + "");
       if (state.currentScreen === "myGamesScreen") renderMyGames();
       if (state.currentScreen === "detailsScreen") renderPkgInfo(g);
       if (!opts.update) launchInstalled(g.id);
@@ -1246,7 +1274,7 @@ function launchInstalled(gameId){
   var inst = installedRegistry()[gameId];
   if (!inst) return Promise.resolve(false);
   if (!navigator.onLine && !inst.offlineSupported) {
-    toast("This game needs an internet connection (online-only). Connect and try again.");
+  toast("This game needs an internet connection (online-only). Connect and try again.");
     return Promise.resolve(true); // handled — do not fall through to download
   }
   return readPkg(gameId, inst.version).then(function(text){
@@ -1264,7 +1292,7 @@ function launchInstalled(gameId){
     });
   }).catch(function(){
     // Corrupted/missing payload: offer clean re-download, keep registry honest.
-    toast("Installed package could not be loaded — please download it again.");
+  toast("Installed package could not be loaded — please download it again.");
     return false;
   });
 }
@@ -1279,7 +1307,7 @@ function uninstallGame(gameId){
       api("/api/player/installed-games/" + encodeURIComponent(gameId), { method: "DELETE" })
         .catch(function(){});
     }
-    toast(inst.title + " uninstalled.");
+  toast(inst.title + "uninstalled.");
     renderMyGames();
   });
 }
@@ -1291,11 +1319,11 @@ function clearPkgCache(){
       localStorage.removeItem(k); removed++;
     }
   }
-  toast(removed ? "Download cache cleared." : "Cache is already clean — installed games were kept.");
+ toast(removed ? "Download cache cleared.": "Cache is already clean — installed games were kept.");
   renderStorage();
 }
 function playGame(gameId, btn){
-  if (activeDownloads[gameId]) { toast("This game is already downloading…"); return; }
+ if (activeDownloads[gameId]) { toast("This game is already downloading…"); return; }
   var inst = installedRegistry()[gameId];
   if (inst) {
     if (btn) btn.disabled = true;
@@ -1311,23 +1339,23 @@ function playGameDownload(gameId){
   var g = state.games.filter(function(x){ return x.id === gameId; })[0]
     || { id: gameId, title: "Game" };
   if (!navigator.onLine) {
-    toast("You are offline and this game is not installed yet. Connect to download it.");
+  toast("You are offline and this game is not installed yet. Connect to download it.");
     return;
   }
   fetchManifest(gameId).then(function(manifest){ showDownloadSheet(g, manifest, {}); })
-    .catch(function(e){ toast("Could not start game: " + e.message); });
+  .catch(function(e){ toast("Could not start game: "+ e.message); });
 }
 /* Settings */
 var SETTINGS = [
- ["account","👤","Account","Username, Email, Password"],
- ["privacy","🔒","Privacy","Online Status, Permissions"],
- ["notifications","🔔","Notifications","Notification Preferences"],
- ["appearance","🎨","Appearance","Dark Theme, Language"],
- ["help","❓","Help & Support","Get help and report issue"],
- ["about","ℹ️","About GameVerse","App Version 1.0.0"]];
+ ["account","profile","Account","Username, Email, Password"],
+ ["privacy","settings","Privacy","Online Status, Permissions"],
+ ["notifications","chat","Notifications","Notification Preferences"],
+ ["appearance","controller","Appearance","Dark Theme, Language"],
+ ["help","chat","Help & Support","Get help and report issue"],
+ ["about","trophy","About GameVerse","App Version 1.0.0"]];
 function renderSettings(){
   $("settingsRows").innerHTML = SETTINGS.map(function(s){
-    return '<div class="row" data-setting="' + s[0] + '"><span class="ic">' + s[1] + '</span>' +
+    return '<div class="row" data-setting="' + s[0] + '"><span class="ic">' + gvIcon(s[1],"lg") + '</span>' +
      '<span class="tt"><b>' + s[2] + '</b><span class="small">' + s[3] + '</span></span><span class="chev">›</span></div>'; }).join("");
   Array.prototype.forEach.call($("settingsRows").querySelectorAll("[data-setting]"), function(el){
     el.onclick = function(){ openSetting(el.getAttribute("data-setting")); }; });
@@ -1460,7 +1488,7 @@ $("chatInput").addEventListener("keydown", function(e){
   e.stopPropagation();
   if (e.key === "Enter") sendChat();
 });
-addChatMsg("<b>GameVerse:</b> Welcome! Tap ⚙️ for settings, restart or leave.");
+addChatMsg("<b>GameVerse:</b> Welcome! Tap the settings icon for settings, restart or leave.");
 $("camSens").oninput = function(){ gameSettings.sens = Number(this.value) || 1; saveGameSettings(); };
 $("zoomRange").oninput = function(){ gameSettings.zoomPct = gvZoomPct(this.value);
   $("zoomVal").textContent = gameSettings.zoomPct + "%"; saveGameSettings(); };
@@ -2141,7 +2169,7 @@ function updateHud(){
   var r = scene._rules, left = gvTimeLeft(r, game.time);
   var ht = $("hudTime");
   if (left != null) {
-    ht.textContent = "⏱ " + Math.max(0, Math.ceil(left)) + "s";
+    ht.textContent = "" + Math.max(0, Math.ceil(left)) + "s";
     ht.style.color = left <= 10 ? "#fda4af" : "";
   } else { ht.textContent = game.time.toFixed(1) + "s"; ht.style.color = ""; }
   var cps = checkpoints();
@@ -2151,12 +2179,12 @@ function updateHud(){
     (game.falls ? (cps.length ? " · " : "") + "Falls " + game.falls : "");
   var sw = $("hudScoreWrap"), lw = $("hudLivesWrap");
   if (sw) { sw.style.display = game.showScore ? "" : "none";
-    $("hudScore").textContent = "⭐ " + game.score +
+    $("hudScore").innerHTML = gvIcon("trophy","sm") + " " + game.score +
       (r && r.winCondition === "reach_score" && r.scoreTarget ? "/" + r.scoreTarget
-       : scene._collectTotal ? " · 🎁 " + game.collected + "/" + scene._collectTotal : ""); }
+       : scene._collectTotal ? " · " + game.collected + "/" + scene._collectTotal : ""); }
   if (lw) { lw.style.display = game.showLives ? "" : "none";
-    var hearts = ""; for (var i = 0; i < Math.min(5, game.lives); i++) hearts += "❤️";
-    $("hudLives").textContent = (hearts || "💔") + (game.lives > 5 ? "×" + game.lives : ""); }
+    var hearts = ""; for (var i = 0; i < Math.min(5, game.lives); i++) hearts += "♥";
+    $("hudLives").textContent = (hearts || "♡") + (game.lives > 5 ? "×" + game.lives : ""); }
 }
 /* ---- Farming runtime UI: HUD, interact prompt, shop/market/bag ----
    Engine-owned controls only; panels pause like chat/settings popups. */
@@ -2190,7 +2218,7 @@ function farmSafeColor(c){
   return (/^#[0-9a-f]{3,8}$/i.test(c) || /^[a-z]{3,20}$/i.test(c)) ? c : "#22c55e";
 }
 function farmLevelSuffix(leveled){
-  return leveled ? " 🎉 Level " + leveled + "!" : "";
+  return leveled ? " Level " + leveled + "!" : "";
 }
 function farmReadyCount(){
   if (!farmCfg || !farmState) return 0;
@@ -2220,11 +2248,11 @@ function farmInit(saveFarm, fresh){
   if (!hadStarter || step === 0) setTimeout(function(){
     if (!farmCfg || farmGameId !== gid || state.currentScreen !== "gameScreen") return;
     var ready = farmReadyCount();
-    toast((!hadStarter
-      ? "🌱 Welcome! +" + farmCfg.startingCoins + " " + farmCfg.currencyName +
+  toast((!hadStarter
+      ? "Welcome! +" + farmCfg.startingCoins + " " + farmCfg.currencyName +
         ". Walk to a soil plot and tap Prepare Soil."
-      : "🌱 Farm tutorial: walk to a soil plot and tap Prepare Soil.") +
-      (ready ? " 🌾 " + ready + " crop(s) ready to harvest!" : ""));
+      : "Farm tutorial: walk to a soil plot and tap Prepare Soil.") +
+      (ready ? " " + ready + " crop(s) ready to harvest!" : ""));
     if (ready) farmCfg.plots.forEach(function(p){ farmReadySeen[p.id] = true; });
   }, 650);
 }
@@ -2236,17 +2264,16 @@ var FARM_CROP_ICON = { carrot:"🥕", potato:"🥔", tomato:"🍅", wheat:"🌾"
   dragonpepper:"🌶️", rainbowcorn:"🌈", phoenixflower:"🔥",
   emeraldgrape:"🍇", royalsaffron:"👑", diamondrose:"🌹",
   cosmicpumpkin:"🎃", auroraberry:"🌌" };
-var FARM_TIER_LABEL = { rare:"💙 RARE", epic:"💜 EPIC",
-  legendary:"🧡 LEGENDARY", mythic:"🌌 MYTHIC" };
-var FARM_TOOL_ICON = { hoe:"⛏️", water:"💧", basket:"🧺" };
+var FARM_TIER_LABEL = { rare:"RARE", epic:"EPIC", legendary:"LEGENDARY", mythic:"MYTHIC" };
+var FARM_TOOL_ICON = { hoe:"hoe", water:"watering", basket:"basket" };
 var FARM_TOOL_NAME = { hoe:"Hoe", water:"Watering Can", basket:"Basket" };
 function farmEquipLabel(item){
   if (!item) return { icon:"＋", text:"" };
   if (item.kind === "tool")
-    return { icon:FARM_TOOL_ICON[item.tool] || "🧰", text:"" };
+    return { icon:gvIcon(FARM_TOOL_ICON[item.tool] || "bag"), text:"" };
   var c = farmCrop(farmCfg, item.cropId);
-  return { icon:FARM_CROP_ICON[item.cropId] || "🌱",
-           text:"🌱" + (farmState.seeds[item.cropId] || 0),
+  return { icon:gvIcon("sprout"),
+           text:(FARM_CROP_ICON[item.cropId] || "") + " " + (farmState.seeds[item.cropId] || 0),
            name:c ? c.name : item.cropId };
 }
 function farmUpdateHud(){
@@ -2258,8 +2285,8 @@ function farmUpdateHud(){
   }
   if (hc) hc.style.display = "none"; // no timer/health bar while farming
   hud.style.display = "flex";
-  $("farmCoinsChip").textContent = "🪙 " + farmState.coins; // icon + number only
-  $("farmLevelChip").textContent = "⭐ Lv " + farmLevel(farmState.xp);
+  $("farmCoinsChip").innerHTML = gvIcon("coin","sm") + " " + farmState.coins; // icon + number only
+  $("farmLevelChip").innerHTML = gvIcon("trophy","sm") + " Lv " + farmLevel(farmState.xp);
   var fill = $("farmXpFill");
   if (fill) fill.style.width = (farmState.xp % 100) + "%";
   if (!farmState.equip[0] && !farmState.equip[1]) {
@@ -2272,7 +2299,7 @@ function farmUpdateHud(){
       return n + Object.keys(farmState.mutInv[m] || {}).reduce(
         function(a, id){ return a + farmState.mutInv[m][id]; }, 0);
     }, 0);
-    if (mutCount) mutBadge = '<span class="hb">✨</span>';
+    if (mutCount) mutBadge = '<span class="hb">' + gvIcon("coin") + '</span>';
     var html = [0, 1].map(function(slot){
       var item = farmState.equip[slot], lab = farmEquipLabel(item);
       return '<button class="hotBox' + (item ? "" : " empty")
@@ -2282,7 +2309,7 @@ function farmUpdateHud(){
         + '</span><span class="hc">' + lab.text + "</span></button>";
     }).join("")
       + '<button class="hotBox" data-hot="inv" aria-label="Open farm bag">'
-      + mutBadge + '<span class="hi">🎒</span><span class="hc">Bag</span></button>';
+      + mutBadge + '<span class="hi">' + gvIcon("bag") + '</span><span class="hc">Bag</span></button>';
     if (bar.innerHTML !== html) {
       bar.innerHTML = html;
       Array.prototype.forEach.call(
@@ -2316,19 +2343,19 @@ function farmNearTarget(){
   return best;
 }
 function farmPromptLabel(near, now){
-  if (near.kind === "shop") return "🏪 STORE";
-  if (near.kind === "market") return "💰 SELL STORE";
+  if (near.kind === "shop") return gvIcon("store") + " STORE";
+  if (near.kind === "market") return gvIcon("basket") + " SELL STORE";
   if (!farmPlotUnlocked(farmState, farmCfg, near.id)) {
     var pl = farmCfg.plots.filter(function(q){ return q.id === near.id; })[0];
-    return "🔒 Buy Plot · 🪙 " + (pl ? pl.price : 0);
+    return gvIcon("coin") + " Buy Plot · " + (pl ? pl.price : 0);
   }
   var ps = farmPlotState(farmState, near.id);
-  if (ps.state === "empty") return "⛏️ Prepare Soil";
-  if (ps.state === "prepared") return "🌱 Plant Seed";
+  if (ps.state === "empty") return gvIcon("hoe") + " Prepare Soil";
+  if (ps.state === "prepared") return gvIcon("sprout") + " Plant Seed";
   var crop = farmCrop(farmCfg, ps.cropId);
-  if (farmReady(ps, crop, now)) return "🌾 Harvest";
-  if (!ps.watered) return "💧 Water Crop";
-  return "🌱 Growing " + Math.floor(farmProgress(ps, crop, now) * 100) + "%";
+  if (farmReady(ps, crop, now)) return gvIcon("basket") + " Harvest";
+  if (!ps.watered) return gvIcon("watering") + " Water Crop";
+  return gvIcon("sprout") + " Growing " + Math.floor(farmProgress(ps, crop, now) * 100) + "%";
 }
 function farmUpdatePrompt(){
   var btn = $("farmInteractBtn"); if (!btn) return;
@@ -2344,12 +2371,12 @@ function farmUpdatePrompt(){
           farmReady(ps, farmCrop(farmCfg, ps.cropId), now) &&
           !farmReadySeen[p.id]) { farmReadySeen[p.id] = true; newly++; }
     });
-    if (newly) toast("🌾 " + newly + " crop(s) ready to harvest!");
+  if (newly) toast(""+ newly + "crop(s) ready to harvest!");
   }
   farmNear = farmNearTarget();
   if (!farmNear) { btn.style.display = "none"; return; }
   var label = farmPromptLabel(farmNear, Date.now());
-  if (btn.textContent !== label) btn.textContent = label;
+  if (btn.innerHTML !== label) btn.innerHTML = label;
   btn.style.display = "block";
 }
 /* Tutorial: sequential hints driven by the player's actions. Returns a
@@ -2359,30 +2386,30 @@ function farmTutorial(event){
   if (event === "prepare" && step < 1) {
     farmState.tutorialStep = 1;
     return farmOwnedSeeds(farmState, farmCfg).length
-      ? "🌱 Soil ready! Tap Plant Seed."
-      : "🌱 Soil ready! Walk to the STORE 🏪 to buy seeds, then come back and plant.";
+   ? "Soil ready! Tap Plant Seed."
+   : "Soil ready! Walk to the STORE to buy seeds, then come back and plant.";
   }
   if (event === "buy" && step <= 1 && !farmHintShown.buy) {
     farmHintShown.buy = true;
     return step === 1
-      ? "🛒 Seeds bought! Go to your prepared soil and tap Plant Seed."
-      : "🛒 Seeds bought! Walk to a soil plot and tap Prepare Soil.";
+   ? "Seeds bought! Go to your prepared soil and tap Plant Seed."
+   : "Seeds bought! Walk to a soil plot and tap Prepare Soil.";
   }
   if (event === "plant" && step < 2) {
     farmState.tutorialStep = 2;
-    return "🌱 Planted! Tap Water Crop so it grows at full speed.";
+  return "Planted! Tap Water Crop so it grows at full speed.";
   }
   if (event === "water" && step < 3) {
     farmState.tutorialStep = 3;
-    return "💧 Watered! Crops keep growing while you're away — harvest when ready.";
+  return "Watered! Crops keep growing while you're away — harvest when ready.";
   }
   if (event === "harvest" && step < 4) {
     farmState.tutorialStep = 4;
-    return "🌾 Harvested! Sell your crops at the Market 💰.";
+  return "Harvested! Sell your crops at the Market .";
   }
   if (event === "sell" && step < 5) {
     farmState.tutorialStep = 5;
-    return "🎉 Farm tutorial complete! Keep farming to level up and unlock new crops.";
+  return "Farm tutorial complete! Keep farming to level up and unlock new crops.";
   }
   return null;
 }
@@ -2398,8 +2425,8 @@ function farmInteract(){
   var now = Date.now(), ps = farmPlotState(farmState, near.id), r, tmsg;
   if (!farmPlotUnlocked(farmState, farmCfg, near.id)) {
     r = farmBuyPlot(farmState, farmCfg, near.id);
-    if (r.ok) { toast("🔓 Plot unlocked! -" + r.price + " 🪙"); farmAfterAction(); }
-    else toast("🪙 Need " + r.price + " coins for this plot");
+  if (r.ok) { toast("Plot unlocked! -"+ r.price + ""); farmAfterAction(); }
+  else toast("Need "+ r.price + "coins for this plot");
     return;
   }
   var held = farmHeldItem(farmState);
@@ -2407,34 +2434,34 @@ function farmInteract(){
     r = farmPlant(farmState, farmCfg, near.id, held.cropId, now);
     if (r.ok) { delete farmReadySeen[near.id];
       tmsg = farmTutorial("plant");
-      toast((tmsg || ("🌱 Planted " + r.crop.name + "!"))
-        + (r.mutation ? " ✨ " + r.mutation + "!" : "")
+   toast((tmsg || ("Planted "+ r.crop.name + "!"))
+    + (r.mutation ? ""+ r.mutation + "!": "")
         + farmLevelSuffix(r.leveled)); farmAfterAction(); }
-    else toast("🌱 No " + held.cropId + " seeds left — walk to STORE 🏪");
+  else toast("No "+ held.cropId + "seeds left — walk to STORE ");
     return;
   }
   if (ps.state === "empty") {
     r = farmPrepare(farmState, near.id, farmCfg);
     if (r.ok) { tmsg = farmTutorial("prepare");
-      toast(tmsg || "⛏️ Soil prepared!"); farmAfterAction(); }
+   toast(tmsg || "Soil prepared!"); farmAfterAction(); }
   } else if (ps.state === "prepared") {
     if (!farmOwnedSeeds(farmState, farmCfg).length)
-      toast("🌱 No seeds yet — walk to the STORE 🏪");
+   toast("No seeds yet — walk to the STORE ");
     else openFarmPanel("seed", near.id);
   } else if (farmReady(ps, farmCrop(farmCfg, ps.cropId), now)) {
     r = farmHarvest(farmState, farmCfg, near.id, now);
     if (r.ok) { delete farmReadySeen[near.id]; tmsg = farmTutorial("harvest");
-      toast((tmsg || ("🌾 Harvested +" + r.amount + " " + r.crop.name + "!"))
-        + (r.mutation ? " ✨ " + r.mutation.toUpperCase() + " ×"
+   toast((tmsg || ("Harvested +"+ r.amount + ""+ r.crop.name + "!"))
+    + (r.mutation ? ""+ r.mutation.toUpperCase() + "×"
            + FARM_MUTATION[r.mutation].mult + "!" : "")
         + farmLevelSuffix(r.leveled)); farmAfterAction(); }
   } else if (!ps.watered) {
     r = farmWater(farmState, near.id, now);
     if (r.ok) { tmsg = farmTutorial("water");
-      toast(tmsg || "💧 Watered — growing at full speed!"); farmAfterAction(); }
+   toast(tmsg || "Watered — growing at full speed!"); farmAfterAction(); }
   } else {
     var crop = farmCrop(farmCfg, ps.cropId);
-    toast("🌱 " + (crop ? crop.name : "Crop") + " growing " +
+  toast(""+ (crop ? crop.name : "Crop") + "growing "+
       Math.floor(farmProgress(ps, crop, now) * 100) + "% · ready in " +
       farmFmtTime(farmRemainingSec(ps, crop, now)));
   }
@@ -2442,7 +2469,7 @@ function farmInteract(){
 function farmCropRow(crop, rightHtml, sub){
   return '<div class="farmRow"><span class="farmDot" style="background:' +
     farmSafeColor(crop.color) + '"></span><span class="grow"><b>' +
-    esc(crop.name) + (crop.tier && crop.tier !== "common"
+    (FARM_CROP_ICON[crop.id] ? FARM_CROP_ICON[crop.id] + " " : "") + esc(crop.name) + (crop.tier && crop.tier !== "common"
       ? " " + (FARM_TIER_LABEL[crop.tier] || "") : "")
     + '</b><small>' + sub + '</small></span>' + rightHtml + '</div>';
 }
@@ -2451,23 +2478,23 @@ function renderFarmPanel(){
   var title = $("farmPanelTitle"), body = $("farmPanelBody"), cur = farmCfg.currencyName;
   var lvl = farmLevel(farmState.xp), html = "";
   if (farmPanelMode === "shop") {
-    title.textContent = "🏪 STORE";
-    html = '<p class="farmSub">🪙 ' + farmState.coins + " " + esc(cur) +
-      " · ⭐ Lv " + lvl + " — buy seeds, plant them, sell the harvest.</p>";
+    title.innerHTML = gvIcon("store") + " STORE";
+    html = '<p class="farmSub">' + gvIcon("coin","sm") + " " + farmState.coins + " " + esc(cur) +
+      " · Lv " + lvl + " — buy seeds, plant them, sell the harvest.</p>";
     html += farmCfg.crops.length ? farmCfg.crops.map(function(c){
       var locked = lvl < c.unlockLevel, afford = farmState.coins >= c.seedPrice;
       return farmCropRow(c,
         '<button class="farmBtn" data-farm-buy="' + esc(c.id) + '"' +
           (locked || !afford ? " disabled" : "") + ">" +
-          (locked ? "🔒 Lv " + c.unlockLevel : "Buy · " + c.seedPrice) + "</button>",
+          (locked ? "Lv " + c.unlockLevel : "Buy · " + c.seedPrice) + "</button>",
         "Seed " + c.seedPrice + " " + esc(cur) + " · Grows " + farmFmtTime(c.growthSec) +
         " · Sells " + c.sellPrice + " · Yield ×" + c.yield +
         " · Owned seeds: " + (farmState.seeds[c.id] || 0));
     }).join("") : '<div class="farmEmpty">No crops in this game yet.</div>';
   } else if (farmPanelMode === "market") {
-    title.textContent = "💰 SELL STORE";
+    title.innerHTML = gvIcon("basket") + " SELL STORE";
     var owned = farmCfg.crops.filter(function(c){ return farmState.cropsInv[c.id] > 0; });
-    html = '<p class="farmSub">🪙 ' + farmState.coins + " " + esc(cur) +
+    html = '<p class="farmSub">' + gvIcon("coin","sm") + " " + farmState.coins + " " + esc(cur) +
       " — sell harvested crops here.</p>";
     html += owned.length ? owned.map(function(c){
       var n = farmState.cropsInv[c.id];
@@ -2476,7 +2503,7 @@ function renderFarmPanel(){
         '<button class="farmBtn" data-farm-sellall="' + esc(c.id) + '">Sell All</button>',
         "×" + n + " in bag · " + c.sellPrice + " " + esc(cur) + " each · All = " +
         (n * c.sellPrice) + " " + esc(cur));
-    }).join("") : '<div class="farmEmpty">🎒 No crops to sell yet.<br/>Plant seeds, water them, then harvest.</div>';
+    }).join("") : '<div class="farmEmpty">' + gvIcon("bag","lg") + '<br/>No crops to sell yet.<br/>Plant seeds, water them, then harvest.</div>';
     ["golden", "diamond"].forEach(function(m){
       farmCfg.crops.filter(function(c){
         return farmState.mutInv[m][c.id] > 0; }).forEach(function(c){
@@ -2485,13 +2512,13 @@ function renderFarmPanel(){
         html += farmCropRow(c,
           '<button class="farmBtn" data-farm-sellmut="' + m + ":" + esc(c.id)
             + '">Sell All</button>',
-          (m === "golden" ? "✨ GOLDEN" : "💎 DIAMOND") + " ×" + n
+          (m === "golden" ? "GOLDEN" : "DIAMOND") + " ×" + n
             + " · " + each + " " + esc(cur) + " each · All = "
             + (n * each) + " " + esc(cur));
       });
     });
   } else if (farmPanelMode === "seed") {
-    title.textContent = "🌱 Plant a Seed";
+    title.innerHTML = gvIcon("sprout") + " Plant a Seed";
     var seeds = farmOwnedSeeds(farmState, farmCfg);
     html = '<p class="farmSub">Choose a seed for this plot.</p>';
     html += seeds.length ? seeds.map(function(s){
@@ -2500,11 +2527,11 @@ function renderFarmPanel(){
         "×" + s.count + " seeds · Grows " + farmFmtTime(s.crop.growthSec) +
         " · Sells " + s.crop.sellPrice + " " + esc(cur));
     }).join("") : '<div class="farmEmpty">No seeds yet.</div>' +
-      '<p class="farmSub">🏪 Walk to STORE to buy seeds.</p>';
+      '<p class="farmSub">' + gvIcon("store","sm") + ' Walk to STORE to buy seeds.</p>';
   } else { // inventory
-    title.textContent = "🎒 Farm Bag";
-    html = '<p class="farmSub">🪙 ' + farmState.coins + " " + esc(cur) +
-      " · ⭐ Level " + lvl + " · " + farmState.xp + " XP</p>" +
+    title.innerHTML = gvIcon("bag") + " Farm Bag";
+    html = '<p class="farmSub">' + gvIcon("coin","sm") + " " + farmState.coins + " " + esc(cur) +
+      " · Level " + lvl + " · " + farmState.xp + " XP</p>" +
       '<div class="farmXpBar"><i style="width:' + (farmState.xp % 100) + '%"></i></div>' +
       '<p class="farmSub">' + (farmState.xp % 100) + "/100 XP to Level " + (lvl + 1) + "</p>";
     var seedRows = farmCfg.crops.filter(function(c){ return farmState.seeds[c.id] > 0; })
@@ -2514,8 +2541,8 @@ function renderFarmPanel(){
           + esc(c.id) + '">Equip</button>',
         "Seeds · Grows " + farmFmtTime(c.growthSec)); }).join("");
     var toolRows = ["hoe", "water", "basket"].map(function(t){
-      return '<div class="farmRow"><span class="farmDot" style="background:#fef3c7">'
-        + '</span><span class="grow"><b>' + FARM_TOOL_ICON[t] + " "
+      return '<div class="farmRow"><img class="toolIcon" src="assets/icons/'
+        + FARM_TOOL_ICON[t] + '.png" alt="" /><span class="grow"><b>'
         + FARM_TOOL_NAME[t] + '</b><small>Tap its slot to hold it</small></span>'
         + '<button class="farmBtn ghost" data-farm-equip-tool="' + t
         + '">Equip</button></div>';
@@ -2526,7 +2553,7 @@ function renderFarmPanel(){
         return farmState.mutInv[m][c.id] > 0; }).forEach(function(c){
         mutRows += farmCropRow(c,
           "<b>×" + farmState.mutInv[m][c.id] + "</b>",
-          (m === "golden" ? "✨ GOLDEN" : "💎 DIAMOND")
+          (m === "golden" ? "GOLDEN" : "DIAMOND")
             + " · Sells " + (c.sellPrice * FARM_MUTATION[m].mult)
             + " " + esc(cur) + " each at SELL STORE");
       });
@@ -2536,26 +2563,26 @@ function renderFarmPanel(){
     var cropRows = farmCfg.crops.filter(function(c){ return farmState.cropsInv[c.id] > 0; })
       .map(function(c){ return farmCropRow(c, "<b>×" + farmState.cropsInv[c.id] + "</b>",
         "Harvested · Sells " + c.sellPrice + " " + esc(cur) + " each"); }).join("");
-    html += "<h3 style='margin:12px 0 2px'>🧰 Tools</h3>" + toolRows +
-      "<h3 style='margin:12px 0 2px'>🌱 Seeds</h3>" +
-      (seedRows || '<div class="farmEmpty">No seeds — walk to STORE 🏪.</div>') +
-      "<h3 style='margin:12px 0 2px'>🌾 Crops</h3>" +
+    html += "<h3 style='margin:12px 0 2px'>" + gvIcon("hoe","sm") + " Tools</h3>" + toolRows +
+      "<h3 style='margin:12px 0 2px'>" + gvIcon("sprout","sm") + " Seeds</h3>" +
+      (seedRows || '<div class="farmEmpty">No seeds — walk to STORE.</div>') +
+      "<h3 style='margin:12px 0 2px'>" + gvIcon("basket","sm") + " Crops</h3>" +
       (cropRows || '<div class="farmEmpty">No crops yet — harvest a ready plot.</div>') +
-      (mutRows ? "<h3 style='margin:12px 0 2px'>✨ Special</h3>" + mutRows : "") +
-      '<p class="farmSub">🟫 Plots: ' + unlockedCount + "/"
-        + farmCfg.plots.length + " unlocked — walk to a 🔒 plot to buy more land.</p>" +
-      '<p class="farmSub">🏪 STORE = buy · 💰 SELL STORE = sell. Walk there and tap the button.</p>';
+      (mutRows ? "<h3 style='margin:12px 0 2px'>" + gvIcon("coin","sm") + " Special</h3>" + mutRows : "") +
+      '<p class="farmSub">Plots: ' + unlockedCount + "/"
+        + farmCfg.plots.length + " unlocked — walk to a locked plot to buy more land.</p>" +
+      '<p class="farmSub">' + gvIcon("store","sm") + ' STORE = buy · ' + gvIcon("basket","sm") + ' SELL STORE = sell. Walk there and tap the button.</p>';
   }
   body.innerHTML = html;
   Array.prototype.forEach.call(body.querySelectorAll("[data-farm-buy]"), function(el){
     el.onclick = function(){
       var r = farmBuy(farmState, farmCfg, el.getAttribute("data-farm-buy"));
-      if (!r.ok) { toast(r.code === "locked"
-        ? "🔒 " + r.crop.name + " unlocks at Level " + r.crop.unlockLevel
-        : "🪙 Not enough " + cur + " for " + r.crop.name + " seeds"); return; }
+   if (!r.ok) { toast(r.code === "locked"
+    ? ""+ r.crop.name + "unlocks at Level "+ r.crop.unlockLevel
+    : "Not enough "+ cur + "for "+ r.crop.name + "seeds"); return; }
       farmSetEquip(farmState, 0, { kind:"seed", cropId:r.crop.id });
       var tmsg = farmTutorial("buy");
-      toast(tmsg || ("🌱 Bought 1 " + r.crop.name + " seed · " +
+   toast(tmsg || ("Bought 1 "+ r.crop.name + "seed · "+
         farmState.coins + " " + cur + " left"));
       farmSave(); farmUpdateHud(); renderFarmPanel();
     };
@@ -2564,9 +2591,9 @@ function renderFarmPanel(){
     Array.prototype.forEach.call(body.querySelectorAll("[" + attr + "]"), function(el){
       el.onclick = function(){
         var r = farmSell(farmState, farmCfg, el.getAttribute(attr), count);
-        if (!r.ok) { toast("Nothing to sell."); return; }
+    if (!r.ok) { toast("Nothing to sell."); return; }
         var tmsg = farmTutorial("sell");
-        toast((tmsg || ("💰 Sold " + r.amount + " " + r.crop.name + " for +" +
+    toast((tmsg || ("Sold "+ r.amount + ""+ r.crop.name + "for +"+
           r.earned + " " + cur + "!")) + farmLevelSuffix(r.leveled));
         farmSave(); farmUpdateHud(); renderFarmPanel();
       };
@@ -2579,8 +2606,8 @@ function renderFarmPanel(){
       el.onclick = function(){
         var parts = el.getAttribute("data-farm-sellmut").split(":");
         var r = farmSellMutation(farmState, farmCfg, parts[0], parts[1], "all");
-        if (!r.ok) { toast("Nothing to sell."); return; }
-        toast("✨ Sold " + r.amount + " " + r.mutation + " " + r.crop.name
+    if (!r.ok) { toast("Nothing to sell."); return; }
+    toast("Sold "+ r.amount + ""+ r.mutation + ""+ r.crop.name
           + " for +" + r.earned + " " + cur + "!"
           + farmLevelSuffix(r.leveled));
         farmSave(); farmUpdateHud(); renderFarmPanel();
@@ -2592,7 +2619,7 @@ function renderFarmPanel(){
     farmSetEquip(farmState, slot, item);
     farmState.held = slot; // straight into the hand
     farmSave(); farmUpdateHud();
-    toast("✋ Equipped — tap the slot to put it away");
+  toast("Equipped — tap the slot to put it away");
     renderFarmPanel();
   }
   Array.prototype.forEach.call(
@@ -2609,14 +2636,14 @@ function renderFarmPanel(){
     el.onclick = function(){
       var r = farmPlant(farmState, farmCfg, farmSeedPlotId,
         el.getAttribute("data-farm-plant"), Date.now());
-      if (!r.ok) { toast(r.code === "no_seed"
-        ? "🌱 No seeds left — walk to the STORE 🏪" : "This plot is not prepared.");
+   if (!r.ok) { toast(r.code === "no_seed"
+    ? "No seeds left — walk to the STORE ": "This plot is not prepared.");
         renderFarmPanel(); return; }
       delete farmReadySeen[farmSeedPlotId];
       var tmsg = farmTutorial("plant");
       closePopups();
-      toast((tmsg || ("🌱 Planted " + r.crop.name + "!"))
-        + (r.mutation ? " ✨ " + r.mutation + "!" : "")
+   toast((tmsg || ("Planted "+ r.crop.name + "!"))
+    + (r.mutation ? ""+ r.mutation + "!": "")
         + farmLevelSuffix(r.leveled));
       farmAfterAction();
     };
@@ -2635,7 +2662,7 @@ $("farmInteractBtn").onclick = farmInteract;
 function lose(reason){
   if (!game || game.won || game.lost) return;
   game.lost = true;
-  $("winTitle").textContent = "💀 Game Over";
+  $("winTitle").textContent = "Game Over";
   $("winText").textContent = (reason || "You lost.") +
     " · Score: " + game.score + " · Time: " + game.time.toFixed(1) + "s";
   $("againBtn").textContent = "Try again";
@@ -2659,10 +2686,10 @@ function doAction(action, opts, src, obj){
   if (action === "collect") {
     if (obj) obj._collected = true;
     gvApplyAmount(game, "collect", opts.amount, game.maxLives);
-    toast("⭐ +" + (Number(opts.amount) > 0 ? Number(opts.amount) : 1) + " · Score " + game.score);
+  toast("+"+ (Number(opts.amount) > 0 ? Number(opts.amount) : 1) + "· Score "+ game.score);
     if (gvWinMet(scene._rules, game.score, game.collected, scene._collectTotal))
       win(opts.message || (scene._rules.winCondition === "collect_all"
-        ? "You collected everything! 🎉" : "Score target reached! 🎉"));
+        ? "You collected everything! " : "Score target reached! "));
   } else if (action === "damage") {
     if (game.invuln > 0) return;
     var ev = gvApplyAmount(game, "damage", opts.amount, game.maxLives);
@@ -2672,17 +2699,17 @@ function doAction(action, opts, src, obj){
       game.kbX = dx / l * 7; game.kbZ = dz / l * 7; game.vy = Math.max(game.vy, 5);
     }
     if (ev === "dead") lose(opts.message || "Out of lives!");
-    else toast(opts.message || ("💔 Ouch! Lives: " + game.lives));
+  else toast(opts.message || ("Ouch! Lives: "+ game.lives));
   } else if (action === "heal") {
     var hev = gvApplyAmount(game, "heal", opts.amount, game.maxLives);
     if (hev === "healed") {
       if (obj) obj._collected = true;
-      toast(opts.message || ("💚 Healed! Lives: " + game.lives));
+   toast(opts.message || ("Healed! Lives: "+ game.lives));
     } // at full lives the heal object stays for later
   } else if (action === "win") win(opts.message);
   else if (action === "lose") lose(opts.message);
   else if (action === "teleport") { if (game.teleCd <= 0) doTeleport(opts.target); }
-  else if (action === "message") { if (opts.message) toast(String(opts.message)); }
+ else if (action === "message") { if (opts.message) toast(String(opts.message)); }
   updateHud();
 }
 function stepObjectLogic(){
@@ -2774,7 +2801,7 @@ function voicePresence(){
     voice._presenceOk = true;
   }).catch(function(){
     if (voice._presenceOk !== false)
-      toast("🎙 Voice connection problem — mic is on, retrying…");
+   toast("Voice connection problem — mic is on, retrying…");
     voice._presenceOk = false;
   });
 }
@@ -2824,7 +2851,7 @@ function voiceCreatePeer(userId, username){
   };
   pc.onconnectionstatechange = function(){
     if (pc.connectionState === "failed") {
-      toast("🎙 Couldn't connect to " + peer.username + " (network)");
+   toast("Couldn't connect to "+ peer.username + "(network)");
       voiceClosePeer(userId);
     }
   };
@@ -2890,11 +2917,11 @@ function voiceSpeakingLoop(){
 function voiceJoin(){
   if (voice.joining || voice.joined) return;
   if (!state.token || !state.user) {
-    toast("🎙 Log in to use voice chat"); return;
+  toast("Log in to use voice chat"); return;
   }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia
       || typeof RTCPeerConnection === "undefined") {
-    toast("🎙 Voice chat is not supported on this device"); return;
+  toast("Voice chat is not supported on this device"); return;
   }
   voice.joining = true; voiceRenderBtn();
   /* Bug fix: strict echo/noise constraints reject with
@@ -2922,7 +2949,7 @@ function voiceJoin(){
       t.onended = function(){
         if (voice.stream === stream) {
           voiceLeave();
-          toast("🎙 Microphone stopped — tap mic to rejoin");
+     toast("Microphone stopped — tap mic to rejoin");
         }
       };
     });
@@ -2944,11 +2971,11 @@ function voiceJoin(){
     voice.joining = false; voice.joined = false; voice.muted = true;
     voiceRenderBtn();
     var name = err && err.name ? err.name : "";
-    toast(name === "NotAllowedError" || name === "SecurityError"
-      ? "🎙 Microphone permission denied — allow it in app settings"
+  toast(name === "NotAllowedError"|| name === "SecurityError"
+   ? "Microphone permission denied — allow it in app settings"
       : name === "NotFoundError" || name === "NoAudioTrack"
-      ? "🎙 No microphone found on this device"
-      : "🎙 Microphone failed (" + (name || "unknown") + ") — tap to retry");
+   ? "No microphone found on this device"
+   : "Microphone failed ("+ (name || "unknown") + ") — tap to retry");
   });
 }
 function voiceSetMuted(m){
@@ -2999,7 +3026,7 @@ function startGame(gameInfo, sceneData){
       game.falls = Number(sv.falls) || 0;
       game.started = game.time > 0;
       respawn();
-      toast("Progress restored — checkpoint " + (game.cp + 1) + " ☁️");
+   toast("Progress restored — checkpoint "+ (game.cp + 1) + "");
     }
   } else if (currentGame) {
     // Restart / Play again: fresh run, clear saved progress.
@@ -3015,7 +3042,7 @@ function startGame(gameInfo, sceneData){
   }
   farmInit(launchFarm, !!(gameInfo && sceneData));
   $("winOverlay").style.display = "none";
-  $("winTitle").textContent = "🏆 Finished!"; $("againBtn").textContent = "Play again";
+  $("winTitle").innerHTML = gvIcon("trophy") + " Finished!"; $("againBtn").textContent = "Play again";
   closePopups();
   setOrientation("landscape");
   show("gameScreen"); resize(); initGL(); voiceOnEnterGame();
@@ -3215,11 +3242,11 @@ function win(reason){
     writeLocalSave(currentGame.id, winSave);
     syncSave(currentGame.id);
   }
-  $("winTitle").textContent = "🏆 Finished!";
+  $("winTitle").innerHTML = gvIcon("trophy") + " Finished!";
   $("winText").textContent = (reason ? reason + " " : "") +
     "Time: " + t.toFixed(1) + "s · Falls: " + game.falls +
     (game.showScore ? " · Score: " + game.score : "") +
-    (isBest ? " · New best time! 🎉" : " · Best: " + best.toFixed(1) + "s");
+    (isBest ? " · New best time! " : " · Best: " + best.toFixed(1) + "s");
   $("winOverlay").style.display = "flex";
 }
 
@@ -3292,7 +3319,7 @@ function updateProfilerOverlay(){
     + "gpu buf ~" + gpuMemEstimateMB() + "MB"
     + (window.performance && performance.memory
        ? " · heap " + Math.round(performance.memory.usedJSHeapSize / 1048576) + "MB" : "")
-    + (warn.length ? "\n⚠ " + warn.join(" · ") : "");
+    + (warn.length ? "\nWarning: " + warn.join(" · ") : "");
 }
 function initGL(){
   if (glProg || ctxLost || !gl) return;
@@ -4980,7 +5007,7 @@ function frame(ts){
           fpsGoodSamples = 0;
           if (++fpsLowSamples >= 3 && adapt.level < 2) {
             fpsLowSamples = 0; applyAdapt(adapt.level + 1);
-            toast("Adaptive performance: " + qualityProfile(gameSettings.quality).name
+      toast("Adaptive performance: "+ qualityProfile(gameSettings.quality).name
               + " kept, view trimmed for FPS (" + fps + ")");
           }
         } else if (fps > 50) {
@@ -5028,15 +5055,15 @@ cv.addEventListener("webglcontextlost", function(e){
   e.preventDefault(); // required, or the context can never restore
   ctxLost = true; physAcc = 0; lastTs = 0;
   saveProgressNow();
-  toast("⚠️ Graphics context lost — recovering…");
+ toast("Graphics context lost — recovering…");
 });
 cv.addEventListener("webglcontextrestored", function(){
   ctxLost = false;
   glProg = null; glBuf = null; glLoc = {};   // force shader rebuild
   staticCache = null; farmCache = null;      // GPU buffers are gone
   dynBuf = null; dynCap = 0;
-  try { initGL(); resize(); toast("✅ Graphics recovered"); }
-  catch(e) { toast("Graphics recovery failed — please restart the game."); }
+ try { initGL(); resize(); toast("Graphics recovered"); }
+ catch(e) { toast("Graphics recovery failed — please restart the game."); }
   lastTs = 0; physAcc = 0;
 });
 document.addEventListener("visibilitychange", function(){
