@@ -69,3 +69,34 @@ test("security headers + rate limiter", () => {
   assert.equal(rateLimited("t1", 2, 60000, 1001), false);
   assert.equal(rateLimited("t1", 2, 60000, 1002), true);
 });
+
+import { compileCpp, compileVisual } from "../src/clogic.ts";
+test("C++20 SDK mode compiles to sandboxed bytecode, malware blocked", () => {
+  const src = `#include "gv/sdk.hpp"\nusing namespace gv::sdk;\nint coins = 0;\nextern "C" void gv_on_start() { message("Hi"); }\nextern "C" void gv_on_collect(int id) { coins += 1; add_score(10); if (coins >= 3) { win(); } }\n`;
+  const r = compileCpp(src);
+  assert.equal(r.ok, true, JSON.stringify(r.errors) + JSON.stringify(r.flags));
+  let score = 0;
+  runC(r.program!, "gv_on_collect", [1], (n, a) => { if (n === "gv_add_score") score += Number(a[0]); return 0; });
+  assert.equal(score, 10);
+  assert.equal(compileCpp(`#include <fstream>\nvoid gv_on_start() {}`).ok, false);
+  assert.equal(compileCpp(`#include "gv/sdk.hpp"\nvoid gv_on_start() { system("x"); }`).ok, false);
+  assert.equal(compileCpp(`#include "gv/sdk.hpp"\nclass Evil {};`).ok, false);
+});
+test("visual graph compiles to IR bytecode and runs, invalid graphs rejected", () => {
+  const graph = { nodes: [
+      { id: "e", type: "on_collect" }, { id: "a", type: "add_score", value: 10 },
+      { id: "b", type: "branch_score_ge", value: 50 }, { id: "w", type: "win" },
+      { id: "m", type: "message", text: "Keep going" }],
+    edges: [{ from: "e", to: "a" }, { from: "a", to: "b" },
+      { from: "b", to: "w", port: "true" }, { from: "b", to: "m", port: "false" }] };
+  const r = compileVisual(graph);
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+  let score = 40; const seen: string[] = [];
+  runC(r.program!, "gv_on_collect", [1], (n, a) => {
+    seen.push(n); if (n === "gv_add_score") score += Number(a[0]);
+    return n === "gv_score" ? score : 0; });
+  assert.equal(score, 50); assert.ok(seen.includes("gv_win"));
+  assert.equal(compileVisual({ nodes: [{ id: "a", type: "add_score", value: 1 }], edges: [] }).ok, false);
+  assert.equal(compileVisual({ nodes: [{ id: "e", type: "on_start" }],
+    edges: [{ from: "e", to: "nope" }] }).ok, false);
+});
