@@ -78,6 +78,9 @@ input:focus{border-color:var(--vio)}
 .char{flex:1;background:var(--card);border:2.5px solid var(--line);border-radius:22px;padding:20px 10px;text-align:center;cursor:pointer}
 .char.selected{border-color:var(--vio);background:#2a1660;box-shadow:0 0 26px rgba(168,85,247,.4)}
 .char .face{font-size:56px}.char .name{font-weight:850;font-size:18px;margin-top:8px}
+.char{padding:12px 12px 16px;overflow:hidden;transition:transform .18s ease,box-shadow .2s ease,border-color .2s ease}
+.char:active{transform:scale(.97)}.char.selected{box-shadow:0 0 34px rgba(168,85,247,.65)}
+.charImg{display:block;width:100%;height:196px;object-fit:cover;object-position:center 12%;border-radius:16px;border:1.5px solid rgba(196,181,253,.45);box-shadow:0 14px 34px rgba(0,0,0,.5)}
 .duo{display:flex;justify-content:center;align-items:flex-end;gap:6px;margin:26px 0 8px}
 .figure{width:128px;height:210px;border-radius:64px 64px 26px 26px;position:relative;display:flex;flex-direction:column;align-items:center;padding-top:16px;box-shadow:0 20px 44px rgba(0,0,0,.5)}
 .figure.boy{background:linear-gradient(170deg,#1e3a8a,#111827 70%)}
@@ -99,19 +102,49 @@ input:focus{border-color:var(--vio)}
 .pos{color:#4ade80;font-weight:850}.neg{color:#fda4af;font-weight:850}
 #gameScreen{padding:0;max-width:none}
 #cv{display:block;width:100vw;height:100vh;background:#6baee8;touch-action:none}
-#hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;z-index:5;font-weight:800}
-.hudChip{background:rgba(13,7,38,.72);backdrop-filter:blur(8px);border:1.5px solid rgba(168,85,247,.55);border-radius:999px;padding:9px 16px;color:#fff;font-size:14px}
-#hud button{cursor:pointer}
-#leaveBtn{background:linear-gradient(90deg,#dc2626,#ef4444);border:0;border-radius:999px;padding:10px 18px;color:#fff;font-weight:850;cursor:pointer;box-shadow:0 6px 20px rgba(220,38,38,.5)}
-#playerChip{position:fixed;top:calc(64px + env(safe-area-inset-top));right:14px;z-index:5;background:rgba(13,7,38,.72);border:1.5px solid rgba(168,85,247,.5);border-radius:16px;padding:10px 14px;font-size:13px;font-weight:750}
-#hint{position:fixed;top:calc(64px + env(safe-area-inset-top));left:14px;z-index:5;color:#fff;font-weight:700;font-size:13px;text-shadow:0 1px 8px rgba(0,0,0,.6);pointer-events:none;max-width:62vw}
-#chatBar{position:fixed;left:14px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:6;display:flex;gap:8px;align-items:center;background:rgba(13,7,38,.78);border:1.5px solid rgba(168,85,247,.5);border-radius:999px;padding:7px 8px 7px 16px;max-width:56vw}
-#chatBar input{border:0;background:none;padding:6px 0;font-size:14px;width:150px}
-#chatBar button{background:linear-gradient(90deg,var(--pur),var(--vio));border:0;color:#fff;border-radius:999px;padding:8px 16px;font-weight:800;cursor:pointer}
-#chatLog{position:fixed;left:16px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:5;color:#fff;font-size:13.5px;font-weight:650;text-shadow:0 1px 6px rgba(0,0,0,.65);pointer-events:none;max-width:60vw}
-#joyBase{position:fixed;left:22px;bottom:calc(86px + env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;background:rgba(23,16,56,.42);border:2px solid rgba(255,255,255,.45);z-index:6;touch-action:none;backdrop-filter:blur(4px)}
+#hudCenter{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:6;display:flex;gap:8px;align-items:center;background:rgba(13,7,38,.55);backdrop-filter:blur(10px);border:1.5px solid rgba(168,85,247,.45);border-radius:999px;padding:7px 16px;color:#fff;font-size:13.5px;font-weight:800;pointer-events:none;white-space:nowrap}
+#hudCenter .sep{opacity:.45}
+.hudIconBtn{position:fixed;top:calc(12px + env(safe-area-inset-top));z-index:8;width:54px;height:54px;border-radius:50%;border:1.5px solid rgba(196,181,253,.55);background:rgba(23,16,56,.55);backdrop-filter:blur(10px);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 26px rgba(0,0,0,.4);transition:transform .15s ease,background .2s ease}
+.hudIconBtn:active{transform:scale(.9);background:rgba(124,58,237,.75)}
+.hudIconBtn svg{width:27px;height:27px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 5px rgba(0,0,0,.55))}
+#chatBtn{left:calc(14px + env(safe-area-inset-left))}
+#gameSettingsBtn{right:calc(14px + env(safe-area-inset-right))}
+#chatDot{position:absolute;top:5px;right:6px;width:13px;height:13px;border-radius:50%;background:#f43f5e;border:2.5px solid #fff;display:none;box-shadow:0 0 12px rgba(244,63,94,.9)}
+.gamePopup{position:fixed;inset:0;z-index:20;display:none;background:rgba(5,2,20,.38)}
+.gamePopup.open{display:block}
+.gamePopup .panel{position:absolute;top:calc(76px + env(safe-area-inset-top));width:min(348px,88vw);max-height:calc(100vh - 96px);overflow-y:auto;background:linear-gradient(170deg,rgba(36,18,89,.96),rgba(20,11,56,.97));border:1.5px solid rgba(168,85,247,.6);border-radius:24px;padding:18px;box-shadow:0 24px 60px rgba(0,0,0,.6);animation:gvPop .28s cubic-bezier(.22,1,.36,1);color:#fff}
+#chatPopup .panel{left:calc(14px + env(safe-area-inset-left))}
+#settingsPopup .panel{right:calc(14px + env(safe-area-inset-right))}
+.gamePopup .pHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.gamePopup .pHead h3{font-size:18px;font-weight:900}
+.popClose{width:36px;height:36px;border-radius:50%;border:1.5px solid rgba(196,181,253,.5);background:rgba(255,255,255,.08);color:#fff;font-size:16px;font-weight:900;cursor:pointer}
+.popClose:active{transform:scale(.9)}
+#chatLog{display:flex;flex-direction:column;gap:8px;min-height:110px;max-height:38vh;overflow-y:auto;padding:4px 2px 10px;font-size:14px}
+.chatMsg{background:rgba(255,255,255,.09);border:1px solid rgba(196,181,253,.25);border-radius:16px 16px 16px 5px;padding:9px 13px;line-height:1.4;word-break:break-word}
+.chatMsg b{color:#d8b4fe}
+.chatNote{font-size:12px;color:#b7a8e8;margin-bottom:10px}
+.chatRow{display:flex;gap:8px}
+.chatRow input{flex:1;min-width:0;margin:0}
+.chatRow button{background:linear-gradient(90deg,var(--pur),var(--vio));border:0;color:#fff;border-radius:14px;padding:0 20px;font-weight:850;cursor:pointer}
+.setBtn{display:block;width:100%;padding:14px;border:0;border-radius:16px;background:linear-gradient(90deg,var(--pur),var(--vio));color:#fff;font-size:15.5px;font-weight:850;margin-top:10px;cursor:pointer}
+.setBtn:active{transform:scale(.98)}
+.setBtn.ghost{background:rgba(255,255,255,.09);border:1.5px solid rgba(196,181,253,.45)}
+.setBtn.danger{background:linear-gradient(90deg,#dc2626,#ef4444)}
+.setRow{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 2px;border-bottom:1px solid rgba(139,92,246,.28);font-size:14.5px;font-weight:700}
+.setRow small{display:block;color:#b7a8e8;font-weight:600;font-size:12px;margin-top:2px}
+.setRow input[type=range]{width:132px;accent-color:#a855f7}
+.setRow select{width:auto;margin:0;padding:9px 12px;border-radius:12px}
+.setSwitch{width:54px;height:30px;border-radius:99px;background:#33256e;border:0;position:relative;cursor:pointer;flex:none}
+.setSwitch:after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#cfc6f5;transition:.2s}
+.setSwitch.on{background:linear-gradient(90deg,var(--pur),var(--vio))}.setSwitch.on:after{left:27px;background:#fff}
+.charSwitch{display:flex;gap:10px;margin-top:4px}
+.charSwitch button{flex:1;border:2px solid rgba(196,181,253,.4);background:rgba(255,255,255,.06);border-radius:16px;padding:8px;color:#fff;font-weight:850;cursor:pointer}
+.charSwitch button img{display:block;width:100%;height:74px;object-fit:cover;object-position:center 12%;border-radius:11px;margin-bottom:6px}
+.charSwitch button.on{border-color:var(--vio);background:#2a1660;box-shadow:0 0 20px rgba(168,85,247,.55)}
+.howTo{font-size:13.5px;line-height:1.65;color:#ddd2ff;background:rgba(255,255,255,.07);border:1px solid rgba(196,181,253,.25);border-radius:16px;padding:13px 15px;margin-top:14px}
+#joyBase{position:fixed;left:22px;bottom:calc(26px + env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;background:rgba(23,16,56,.36);border:2px solid rgba(255,255,255,.45);z-index:6;touch-action:none;backdrop-filter:blur(4px)}
 #joyKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:linear-gradient(145deg,var(--pur),var(--vio));border:2px solid rgba(255,255,255,.65);pointer-events:none;box-shadow:0 0 22px rgba(168,85,247,.7)}
-.touch{position:fixed;right:18px;bottom:calc(30px + env(safe-area-inset-bottom));z-index:6;display:flex;flex-direction:column;gap:14px;align-items:center}
+.touch{position:fixed;right:18px;bottom:calc(26px + env(safe-area-inset-bottom));z-index:6;display:flex;flex-direction:column;gap:14px;align-items:center}
 .touch button{width:74px;height:74px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(124,58,237,.55);backdrop-filter:blur(6px);color:#fff;font-size:30px;font-weight:900;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 8px 26px rgba(124,58,237,.5)}
 .touch button:active{background:rgba(168,85,247,.9)}
 #winOverlay{position:fixed;inset:0;background:rgba(5,2,20,.88);display:none;align-items:center;justify-content:center;z-index:9;padding:24px}
@@ -230,8 +263,8 @@ input:focus{border-color:var(--vio)}
  <h2>Choose Your Character</h2>
  <p class="muted">Boy and Girl are the official GameVerse characters — movement and animation are controlled by the platform in every game.</p>
  <div class="chars">
-  <div id="charBoy" class="char"><div class="face">🧑</div><div class="name">Boy</div></div>
-  <div id="charGirl" class="char"><div class="face">👩</div><div class="name">Girl</div></div>
+  <div id="charBoy" class="char"><img class="charImg" src="assets/boy.webp" alt="Boy character" /><div class="name">Boy</div></div>
+  <div id="charGirl" class="char"><img class="charImg" src="assets/girl.webp" alt="Girl character" /><div class="name">Girl</div></div>
  </div>
 </section>
 
@@ -276,8 +309,8 @@ input:focus{border-color:var(--vio)}
   <div><b>—</b><span>Rating</span></div>
  </div>
  <div class="chars">
-  <div id="charBoy2" class="char"><div class="face">🧑</div><div class="name">Boy</div></div>
-  <div id="charGirl2" class="char"><div class="face">👩</div><div class="name">Girl</div></div>
+  <div id="charBoy2" class="char"><img class="charImg" src="assets/boy.webp" alt="Boy character" /><div class="name">Boy</div></div>
+  <div id="charGirl2" class="char"><img class="charImg" src="assets/girl.webp" alt="Girl character" /><div class="name">Girl</div></div>
  </div>
  <div class="card" style="padding:6px 18px">
   <div class="row" data-go="inventoryScreen"><span class="ic">🎒</span><span class="tt"><b>Inventory</b></span><span class="chev">›</span></div>
@@ -329,17 +362,33 @@ input:focus{border-color:var(--vio)}
 </section>
 
 <section id="gameScreen" class="screen">
- <div id="hud">
-  <button class="hudChip" id="restartBtn">↻</button>
-  <span class="hudChip" id="hudTime">0.0s</span>
-  <span class="hudChip" id="hudCp">Checkpoint 0/0</span>
-  <button id="leaveBtn">⏏ Leave</button>
- </div>
- <div id="playerChip">🟢 <span id="playerChipName">Player</span></div>
+ <button class="hudIconBtn" id="chatBtn" aria-label="Open chat"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></svg><span id="chatDot"></span></button>
+ <div id="hudCenter"><span id="hudTime">0.0s</span><span class="sep">|</span><span id="hudCp">Checkpoint 0/0</span></div>
+ <button class="hudIconBtn" id="gameSettingsBtn" aria-label="Open settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09c.24.72.86 1.24 1.51 1.51.6.22 1.3.1 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06c-.44.57-.56 1.27-.34 1.87.27.65.79 1.27 1.51 1.51H21a2 2 0 1 1 0 4h-.09c-.72.24-1.24.86-1.51 1.51z"/></svg></button>
  <canvas id="cv"></canvas>
- <div id="hint">🕹️ Joystick = move · drag screen = camera · ⬆ = jump<br/>Reach the gold FINISH gate — green pads are checkpoints</div>
- <div id="chatLog"></div>
- <div id="chatBar"><span>💬</span><input id="chatInput" placeholder="Chat (local only)" maxlength="120" /><button id="chatSend">Send</button></div>
+ <div class="gamePopup" id="chatPopup"><div class="panel">
+  <div class="pHead"><h3>💬 Chat</h3><button class="popClose" id="chatClose" aria-label="Close chat">✕</button></div>
+  <div id="chatLog"></div>
+  <p class="chatNote">Room chat connects with multiplayer. Messages here are local only for now.</p>
+  <div class="chatRow"><input id="chatInput" placeholder="Type a message…" maxlength="120" /><button id="chatSend">Send</button></div>
+ </div></div>
+ <div class="gamePopup" id="settingsPopup"><div class="panel">
+  <div class="pHead"><h3>⚙️ Settings</h3><button class="popClose" id="settingsClose" aria-label="Close settings">✕</button></div>
+  <button class="setBtn" id="resumeBtn">▶ Resume</button>
+  <button class="setBtn ghost" id="restartBtn">↻ Restart</button>
+  <div class="setRow"><span>Camera sensitivity<small>Drag speed for camera</small></span><input type="range" id="camSens" min="0.4" max="2" step="0.1" /></div>
+  <div class="setRow"><span>Invert camera<small>Reverse drag direction</small></span><button class="setSwitch" id="invertToggle" aria-label="Toggle invert camera"></button></div>
+  <div class="setRow"><span>Music<small>Background music</small></span><button class="setSwitch" id="musicToggle" aria-label="Toggle music"></button></div>
+  <div class="setRow"><span>Sound effects<small>Jump and game sounds</small></span><button class="setSwitch" id="soundToggle" aria-label="Toggle sound effects"></button></div>
+  <div class="setRow"><span>Graphics quality<small>High = sharper, longer view</small></span><select id="qualitySel"><option value="low">Low</option><option value="high">High</option></select></div>
+  <div class="setRow" style="display:block"><span>Character</span>
+   <div class="charSwitch">
+    <button id="charBoyGame"><img src="assets/boy.webp" alt="Boy" />Boy</button>
+    <button id="charGirlGame"><img src="assets/girl.webp" alt="Girl" />Girl</button>
+   </div></div>
+  <div class="howTo"><b>How to play</b><br/>🕹️ Left joystick — move (push far to sprint)<br/>⬆ Right button — jump<br/>👆 Drag screen — move camera<br/>Reach the gold FINISH gate. Green pads are checkpoints.</div>
+  <button class="setBtn danger" id="leaveBtn">⏏ Leave game</button>
+ </div></div>
  <div id="joyBase"><div id="joyKnob"></div></div>
  <div class="touch"><button id="btnJump">⬆</button></div>
  <div id="winOverlay"><div class="box">
@@ -705,7 +754,6 @@ function playGame(gameId, btn){
     if (!data.scene || !Array.isArray(data.scene.platforms) || !data.scene.platforms.length)
       throw new Error("This game has no playable scene deployed.");
     var p = played(); if (p.indexOf(gameId) < 0) { p.push(gameId); localStorage.setItem("gv_played", JSON.stringify(p)); }
-    $("playerChipName").textContent = username();
     startGame(data.game, data.scene);
   }).catch(function(e){ toast("Could not start game: " + e.message); })
   .then(function(){ if (btn) btn.disabled = false; });
@@ -789,11 +837,68 @@ $("invTabs").innerHTML = ["All","Items","Rewards"].map(function(t,i){
   return '<button class="chip' + (i===0?" on":"") + '">' + t + '</button>'; }).join("");
 Array.prototype.forEach.call($("invTabs").querySelectorAll(".chip"), function(el){
   el.onclick = function(){ Array.prototype.forEach.call($("invTabs").querySelectorAll(".chip"), function(c){ c.classList.remove("on"); }); el.classList.add("on"); }; });
-$("chatSend").onclick = function(){
+/* ---- Clean HUD: chat popup (top-left) + settings popup (top-right) ---- */
+var chatSeen = false;
+function addChatMsg(html){
+  var log = $("chatLog"); if (!log) return;
+  var d = document.createElement("div"); d.className = "chatMsg"; d.innerHTML = html;
+  log.appendChild(d); log.scrollTop = log.scrollHeight;
+  if (!$("chatPopup").classList.contains("open")) $("chatDot").style.display = "block";
+}
+function syncGameSettingsUI(){
+  $("camSens").value = gameSettings.sens;
+  $("invertToggle").classList.toggle("on", !!gameSettings.invert);
+  $("musicToggle").classList.toggle("on", !!gameSettings.music);
+  $("soundToggle").classList.toggle("on", !!gameSettings.sound);
+  $("qualitySel").value = gameSettings.quality;
+  $("charBoyGame").classList.toggle("on", state.character === "boy");
+  $("charGirlGame").classList.toggle("on", state.character === "girl");
+}
+function openPopup(id){
+  closePopups();
+  $(id).classList.add("open"); popupOpen = true;
+  joy.x = 0; joy.y = 0; keys.jump = false;
+  if (id === "chatPopup") { chatSeen = true; $("chatDot").style.display = "none";
+    setTimeout(function(){ try { $("chatInput").focus(); } catch(e) {} }, 60); }
+  if (id === "settingsPopup") syncGameSettingsUI();
+}
+function closePopups(){
+  $("chatPopup").classList.remove("open");
+  $("settingsPopup").classList.remove("open");
+  popupOpen = false;
+}
+$("chatBtn").onclick = function(){ openPopup("chatPopup"); };
+$("gameSettingsBtn").onclick = function(){ openPopup("settingsPopup"); };
+$("chatClose").onclick = closePopups;
+$("settingsClose").onclick = closePopups;
+$("resumeBtn").onclick = closePopups;
+["chatPopup","settingsPopup"].forEach(function(id){
+  $(id).addEventListener("pointerdown", function(e){ if (e.target === $(id)) closePopups(); });
+});
+function sendChat(){
   var v = $("chatInput").value.trim(); if (!v) return;
-  $("chatLog").innerHTML = "<div><b>" + esc(username()) + ":</b> " + esc(v) + "</div>";
+  addChatMsg("<b>" + esc(username()) + ":</b> " + esc(v));
   $("chatInput").value = "";
-};
+}
+$("chatSend").onclick = sendChat;
+$("chatInput").addEventListener("keydown", function(e){
+  e.stopPropagation();
+  if (e.key === "Enter") sendChat();
+});
+addChatMsg("<b>GameVerse:</b> Welcome! Tap ⚙️ for settings, restart or leave.");
+$("camSens").oninput = function(){ gameSettings.sens = Number(this.value) || 1; saveGameSettings(); };
+$("qualitySel").onchange = function(){ gameSettings.quality = this.value; saveGameSettings(); resize(); };
+[["invertToggle","invert"],["musicToggle","music"],["soundToggle","sound"]].forEach(function(pair){
+  $(pair[0]).onclick = function(){
+    gameSettings[pair[1]] = !gameSettings[pair[1]];
+    saveGameSettings(); syncGameSettingsUI();
+  };
+});
+$("charBoyGame").onclick = function(){ chooseCharacter("boy"); syncGameSettingsUI(); };
+$("charGirlGame").onclick = function(){ chooseCharacter("girl"); syncGameSettingsUI(); };
+document.addEventListener("keydown", function(e){
+  if (e.key === "Escape" && popupOpen) closePopups();
+});
 renderSettings();
 /* Generic 3D third-person runtime. NO game/level is built into the app:
    scene data (format "3d": platforms/checkpoints/finish) is fetched from
@@ -807,6 +912,12 @@ var keys = { f:false, b:false, l:false, r:false, jump:false, sprint:false };
 var joy = { x:0, y:0, active:false };
 var cam = { yaw:0, pitch:0.32, dist:9.5, x:0, y:0, z:0, init:false };
 var P = { walk:6.2, sprint:9, grav:22, jump:8.6, half:0.35, height:1.8 };
+var frameDt = 0.016, popupOpen = false;
+var gameSettings = { sens:1, music:true, sound:true, quality:"high", invert:false };
+try { var _gs = JSON.parse(localStorage.getItem("gv_game_settings") || "{}");
+  for (var _k in gameSettings) if (_gs[_k] !== undefined) gameSettings[_k] = _gs[_k]; } catch(e) {}
+function saveGameSettings(){ try { localStorage.setItem("gv_game_settings", JSON.stringify(gameSettings)); } catch(e) {} }
+function drawDist(){ return gameSettings.quality === "low" ? 130 : 230; }
 
 function checkpoints(){ return scene._cps || []; }
 function newGame(){
@@ -838,16 +949,16 @@ function startGame(gameInfo, sceneData){
   if (!gl) { alert("WebGL is not available on this device."); return; }
   game = newGame(); respawn();
   $("winOverlay").style.display = "none";
-  $("hint").style.display = "block";
+  closePopups();
   setOrientation("landscape");
   show("gameScreen"); resize(); initGL();
   setTimeout(resize, 350); setTimeout(resize, 800);
   cancelAnimationFrame(raf); lastTs = 0;
   raf = requestAnimationFrame(frame);
 }
-function stopGame(){ cancelAnimationFrame(raf); setOrientation("portrait"); }
+function stopGame(){ cancelAnimationFrame(raf); closePopups(); setOrientation("portrait"); }
 function resize(){
-  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var dpr = Math.min(window.devicePixelRatio || 1, gameSettings.quality === "low" ? 1 : 2);
   cv.width = Math.floor(window.innerWidth * dpr);
   cv.height = Math.floor(window.innerHeight * dpr);
   cv.style.width = window.innerWidth + "px";
@@ -874,7 +985,7 @@ function step(dt){
   var ix = joy.x + (keys.r ? 1 : 0) - (keys.l ? 1 : 0);
   var iy = joy.y + (keys.f ? 1 : 0) - (keys.b ? 1 : 0);
   var mag = Math.min(1, Math.hypot(ix, iy));
-  if (mag > 0.05 || keys.jump) { game.started = true; $("hint").style.display = "none"; }
+  if (mag > 0.05 || keys.jump) game.started = true;
   if (game.started) game.time += dt;
   var sprint = keys.sprint || mag > 0.92;
   var speed = (sprint ? P.sprint : P.walk) * mag;
@@ -983,7 +1094,8 @@ function initGL(){
     + "void main(){ vec4 p = uMVP * vec4(aPos,1.0); gl_Position = p;"
     + " vCol = aCol; vDepth = p.w; }";
   var fs = "precision mediump float; varying vec4 vCol; varying float vDepth;"
-    + "uniform vec3 uFog; void main(){ float f = clamp((vDepth - 60.0) / 170.0, 0.0, 1.0);"
+    + "uniform vec3 uFog; uniform vec2 uFogRange;"
+    + "void main(){ float f = clamp((vDepth - uFogRange.x) / uFogRange.y, 0.0, 1.0);"
     + " gl_FragColor = vec4(mix(vCol.rgb, uFog, f), vCol.a); }";
   function shader(type, src){
     var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
@@ -999,6 +1111,7 @@ function initGL(){
   glLoc.col = gl.getAttribLocation(glProg, "aCol");
   glLoc.mvp = gl.getUniformLocation(glProg, "uMVP");
   glLoc.fog = gl.getUniformLocation(glProg, "uFog");
+  glLoc.fogRange = gl.getUniformLocation(glProg, "uFogRange");
   glBuf = gl.createBuffer();
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.BLEND);
@@ -1042,45 +1155,262 @@ function pushBox(cx, cy, cz, sx, sy, sz, color, yaw, pitch, pivotY){
     }
   }
 }
+/* ---- Procedural 3D cartoon character (protected Boy/Girl only) ----
+   Built in code from lit spheres/capsules/cylinders/cones/frustums —
+   no external model files. Platform-controlled movement/animation.
+   Local space: +Z = facing, +X = character right, Y up from feet. */
+var CT = null; // current character transform
+function cPt(q){
+  var lx = q[0] * CT.sx, lz = q[2] * CT.sx;
+  return [CT.x + (-lx * CT.cos + lz * CT.sin),
+          CT.y + q[1] * CT.sy,
+          CT.z + (lx * CT.sin + lz * CT.cos)];
+}
+var LIGHT = [-0.45, 0.82, 0.5];
+(function(){ var l = Math.hypot(LIGHT[0], LIGHT[1], LIGHT[2]);
+  LIGHT = [LIGHT[0]/l, LIGHT[1]/l, LIGHT[2]/l]; })();
+function pushTriW(a, b, c, color){
+  var ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2];
+  var vx = c[0]-a[0], vy = c[1]-a[1], vz = c[2]-a[2];
+  var nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx;
+  var nl = Math.hypot(nx, ny, nz) || 1;
+  var d = Math.max(0, (nx*LIGHT[0] + ny*LIGHT[1] + nz*LIGHT[2]) / nl);
+  var sh = 0.52 + 0.55 * d;
+  var col = [Math.min(1,color[0]*sh), Math.min(1,color[1]*sh),
+             Math.min(1,color[2]*sh), color[3]];
+  [a,b,c].forEach(function(pt){
+    verts.push(pt[0], pt[1], pt[2], col[0], col[1], col[2], col[3]); });
+}
+function cQuad(a, b, c, d, color){ // local-space quad a-b-c-d
+  var A=cPt(a), B=cPt(b), C=cPt(c), D=cPt(d);
+  pushTriW(A,B,C,color); pushTriW(A,C,D,color);
+}
+function cSphere(c, r, color, seg){
+  seg = seg || 12;
+  var rows = Math.max(5, Math.round(seg * 0.65)), i, j;
+  function pt(i, j){
+    var phi = Math.PI * i / rows, th = Math.PI * 2 * j / seg;
+    return [c[0] + r[0]*Math.sin(phi)*Math.sin(th),
+            c[1] + r[1]*Math.cos(phi),
+            c[2] + r[2]*Math.sin(phi)*Math.cos(th)];
+  }
+  for (i = 0; i < rows; i++) for (j = 0; j < seg; j++)
+    cQuad(pt(i,j), pt(i,j+1), pt(i+1,j+1), pt(i+1,j), color);
+}
+function cSeg(a, b, r, color, seg){ // cylinder between local points
+  seg = seg || 10;
+  var ax = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+  var al = Math.hypot(ax[0],ax[1],ax[2]) || 1;
+  ax = [ax[0]/al, ax[1]/al, ax[2]/al];
+  var ref = Math.abs(ax[1]) > 0.9 ? [1,0,0] : [0,1,0];
+  var u = [ax[1]*ref[2]-ax[2]*ref[1], ax[2]*ref[0]-ax[0]*ref[2], ax[0]*ref[1]-ax[1]*ref[0]];
+  var ul = Math.hypot(u[0],u[1],u[2]) || 1; u = [u[0]/ul,u[1]/ul,u[2]/ul];
+  var v = [ax[1]*u[2]-ax[2]*u[1], ax[2]*u[0]-ax[0]*u[2], ax[0]*u[1]-ax[1]*u[0]];
+  function ring(p, j){
+    var t = Math.PI*2*j/seg, co = Math.cos(t)*r, si = Math.sin(t)*r;
+    return [p[0]+u[0]*co+v[0]*si, p[1]+u[1]*co+v[1]*si, p[2]+u[2]*co+v[2]*si];
+  }
+  for (var j = 0; j < seg; j++)
+    cQuad(ring(a,j), ring(a,j+1), ring(b,j+1), ring(b,j), color);
+}
+function cCapsule(a, b, r, color){
+  cSeg(a, b, r, color, 8);
+  cSphere(a, [r,r,r], color, 8);
+  cSphere(b, [r,r,r], color, 8);
+}
+function cCone(base, apex, r, color){ // cone from base center to apex point
+  var seg = 10, ax = [apex[0]-base[0], apex[1]-base[1], apex[2]-base[2]];
+  var al = Math.hypot(ax[0],ax[1],ax[2]) || 1;
+  ax = [ax[0]/al, ax[1]/al, ax[2]/al];
+  var ref = Math.abs(ax[1]) > 0.9 ? [1,0,0] : [0,1,0];
+  var u = [ax[1]*ref[2]-ax[2]*ref[1], ax[2]*ref[0]-ax[0]*ref[2], ax[0]*ref[1]-ax[1]*ref[0]];
+  var ul = Math.hypot(u[0],u[1],u[2]) || 1; u = [u[0]/ul,u[1]/ul,u[2]/ul];
+  var v = [ax[1]*u[2]-ax[2]*u[1], ax[2]*u[0]-ax[0]*u[2], ax[0]*u[1]-ax[1]*u[0]];
+  function ring(j){
+    var t = Math.PI*2*j/seg, co = Math.cos(t)*r, si = Math.sin(t)*r;
+    return [base[0]+u[0]*co+v[0]*si, base[1]+u[1]*co+v[1]*si, base[2]+u[2]*co+v[2]*si];
+  }
+  for (var j = 0; j < seg; j++) {
+    var A=cPt(ring(j)), B=cPt(ring(j+1)), C=cPt(apex), O=cPt(base);
+    pushTriW(A,B,C,color); pushTriW(B,A,O,color);
+  }
+}
+function cFrustum(cx, cz, yBot, yTop, rBot, rTop, color){ // elliptical skirt/torso
+  var seg = 14;
+  function ring(y, r, j){
+    var t = Math.PI*2*j/seg;
+    return [cx + r[0]*Math.sin(t), y, cz + r[1]*Math.cos(t)];
+  }
+  for (var j = 0; j < seg; j++)
+    cQuad(ring(yBot,rBot,j), ring(yBot,rBot,j+1),
+          ring(yTop,rTop,j+1), ring(yTop,rTop,j), color);
+  cSphere([cx,yTop,cz], [rTop[0],0.05,rTop[1]], color, 12);
+}
+function cRing(c, R, tube, color, tilt){ // hairband / collar (beaded torus)
+  var n = 16;
+  for (var i = 0; i < n; i++) {
+    var t = Math.PI*2*i/n;
+    var lx = c[0] + R*Math.sin(t), lz = c[2] + R*0.94*Math.cos(t);
+    cSphere([lx, c[1] + (tilt||0)*Math.cos(t), lz], [tube,tube,tube], color, 6);
+  }
+}
+function cBox(c, size, color, pitch){
+  var w = cPt(c);
+  pushBox(w[0], w[1], w[2], size[0]*CT.sx, size[1]*CT.sy, size[2]*CT.sx,
+          color, CT.yaw, pitch || 0, w[1]);
+}
+function joint(pivot, len, angle){ // limb endpoint, angle from hanging down
+  return [pivot[0], pivot[1] - len*Math.cos(angle), pivot[2] + len*Math.sin(angle)];
+}
+
 function drawCharacter(){
   var girl = state.character === "girl";
-  var skin = hexCol("#f2c49b", 1), hair = hexCol(girl ? "#6b3a1a" : "#26221f", 1);
-  var shirt = hexCol(girl ? "#ff5c8a" : "#2f7bff", 1);
-  var pants = hexCol(girl ? "#7c5cff" : "#22335e", 1);
-  var shoes = hexCol("#ffffff", 1);
+  var skin   = hexCol("#f6c79b",1), skinD = hexCol("#e8a878",1);
+  var hair   = hexCol("#17120f",1);                       // black hair, both
+  var top    = hexCol(girl ? "#7c3aed" : "#2563eb",1);   // girl purple / boy blue hoodie
+  var topD   = hexCol(girl ? "#5b21b6" : "#1d4ed8",1);
+  var bottom = hexCol(girl ? "#9333ea" : "#1e293b",1);   // girl skirt / boy pants
+  var legCol = hexCol(girl ? "#312e81" : "#1e293b",1);
+  var shoe   = hexCol(girl ? "#a855f7" : "#f8fafc",1);
+  var white  = hexCol("#ffffff",1), dark = hexCol("#1f2937",1);
   var x = game.x, y = game.y, z = game.z, yaw = game.yaw;
+
+  // --- animation state ---
   var moving = game.speed2d > 0.4 && game.grounded;
-  var swing = moving ? Math.sin(game.animT * 2.4) * 0.75 : 0;
-  var bob = moving ? Math.abs(Math.sin(game.animT * 2.4)) * 0.07
-    : Math.sin(game.animT * 0.9) * 0.02;
-  var airPose = !game.grounded;
-  var legL = airPose ? 0.55 : swing, legR = airPose ? -0.35 : -swing;
-  var armL = airPose ? -2.4 : -swing * 0.85, armR = airPose ? -2.4 : swing * 0.85;
-  var hipY = y + 0.82 + bob, shoulderY = y + 1.42 + bob;
-  // Legs (pivot at hip) + shoes ride the leg pitch approximately.
-  pushBox(x - 0.13 * Math.cos(yaw), hipY - 0.4, z + 0.13 * Math.sin(yaw),
-    0.2, 0.8, 0.24, pants, yaw, legL, hipY);
-  pushBox(x + 0.13 * Math.cos(yaw), hipY - 0.4, z - 0.13 * Math.sin(yaw),
-    0.2, 0.8, 0.24, pants, yaw, legR, hipY);
-  // Torso / skirt
-  if (girl) pushBox(x, y + 0.92 + bob, z, 0.58, 0.34, 0.42, pants, yaw, 0);
-  pushBox(x, y + 1.18 + bob, z, 0.52, 0.62, 0.3, shirt, yaw, 0);
-  // Arms (pivot at shoulder)
-  pushBox(x - 0.36 * Math.cos(yaw), shoulderY - 0.3, z + 0.36 * Math.sin(yaw),
-    0.16, 0.62, 0.18, skin, yaw, armL, shoulderY);
-  pushBox(x + 0.36 * Math.cos(yaw), shoulderY - 0.3, z - 0.36 * Math.sin(yaw),
-    0.16, 0.62, 0.18, skin, yaw, armR, shoulderY);
-  // Head + hair (girl: long back hair; boy: cap of hair)
-  pushBox(x, y + 1.68 + bob, z, 0.42, 0.44, 0.4, skin, yaw, 0);
-  pushBox(x, y + 1.92 + bob, z, 0.46, 0.14, 0.44, hair, yaw, 0);
-  var backX = x - Math.sin(yaw) * 0.22, backZ = z - Math.cos(yaw) * 0.22;
-  if (girl) pushBox(backX, y + 1.55 + bob, backZ, 0.44, 0.75, 0.12, hair, yaw, 0);
-  else pushBox(backX, y + 1.8 + bob, backZ, 0.44, 0.3, 0.1, hair, yaw, 0);
+  var run = Math.min(1, game.speed2d / 9);
+  var phase = game.animT * 2.6;
+  var swing = moving ? Math.sin(phase) * (0.5 + 0.45*run) : 0;
+  var bob = moving ? Math.abs(Math.sin(phase)) * 0.055
+                   : Math.sin(game.animT * 1.8) * 0.014; // idle breathing
+  var air = !game.grounded, rising = air && game.vy > 1.2;
+  // landing squash
+  if (game._wasGrounded === false && game.grounded) game._squash = 1;
+  game._wasGrounded = game.grounded;
+  game._squash = Math.max(0, (game._squash || 0) - frameDt * 5.5);
+  var sq = game._squash * game._squash;
+  CT = { x:x, y:y + bob, z:z, yaw:yaw,
+         cos:Math.cos(yaw), sin:Math.sin(yaw),
+         sy:1 - 0.16*sq + (rising ? 0.04 : 0), sx:1 + 0.11*sq };
+  var lean = moving ? 0.10 + 0.10*run : (air ? 0.07 : 0.015);
+  function L(lx, ly, lz){ return [lx, ly, lz + lean*Math.max(0, ly-0.9)]; }
+
+  var legAngL, legAngR, armAngL, armAngR, kneeL, kneeR, elbL, elbR;
+  if (rising)      { legAngL=0.55; legAngR=-0.30; kneeL=0.7; kneeR=0.25;
+                     armAngL=2.55; armAngR=2.95; elbL=0.25; elbR=0.15; }
+  else if (air)    { legAngL=0.28; legAngR=-0.42; kneeL=0.35; kneeR=0.55;
+                     armAngL=2.25; armAngR=2.25; elbL=0.3; elbR=0.3; } // falling
+  else if (moving) { legAngL=swing; legAngR=-swing;
+                     kneeL=Math.max(0,-Math.sin(phase))*0.95+0.08;
+                     kneeR=Math.max(0, Math.sin(phase))*0.95+0.08;
+                     armAngL=-swing*0.85; armAngR=swing*0.85;
+                     elbL=0.55+0.35*Math.sin(phase); elbR=0.55-0.35*Math.sin(phase); }
+  else             { var sway = Math.sin(game.animT*1.8)*0.06;
+                     legAngL=0.03; legAngR=-0.03; kneeL=kneeR=0.05;
+                     armAngL=0.08+sway; armAngR=0.08-sway; elbL=elbR=0.22; }
+
+  // --- legs: thigh + shin (two-segment) + shoes ---
+  [-1, 1].forEach(function(side){
+    var hip = [side*0.13, 0.88, 0];
+    var thA = side < 0 ? legAngL : legAngR;
+    var knB = side < 0 ? kneeL : kneeR;
+    var knee = joint(hip, 0.42, thA);
+    var ankle = joint(knee, 0.40, thA - knB);
+    cCapsule(hip, knee, 0.115, legCol);
+    cCapsule(knee, ankle, 0.09, legCol);
+    var shoeC = [ankle[0], Math.max(0.085, ankle[1]-0.01), ankle[2]+0.055];
+    cBox([shoeC[0], shoeC[1]-0.05, shoeC[2]], [0.19,0.055,0.33], white, 0); // sole
+    cSphere(shoeC, [0.105,0.085,0.17], shoe, 10);                            // upper
+    cSphere([shoeC[0], shoeC[1]-0.01, shoeC[2]+0.13], [0.095,0.07,0.09],
+            girl ? white : hexCol("#3b82f6",1), 9);                          // toe cap
+  });
+
+  // --- torso & clothing ---
+  if (girl) {
+    cFrustum(0, lean*0.05, 0.76, 1.04, [0.40,0.33], [0.25,0.20], bottom); // skirt
+    cRing(L(0,1.05,0), 0.26, 0.035, hexCol("#ec4899",1), 0);              // belt
+    cFrustum(0, lean*0.3, 1.0, 1.40, [0.25,0.20], [0.27,0.20], top);      // purple top
+    cSphere(L(0,1.30,0.17), [0.07,0.07,0.035], hexCol("#f9a8d4",1), 9);    // chest emblem
+  } else {
+    cFrustum(0, lean*0.3, 0.84, 1.40, [0.27,0.21], [0.28,0.21], top);     // hoodie
+    cSphere(L(0,1.42,-0.17), [0.20,0.13,0.12], topD, 10);                  // hood behind neck
+    cBox(L(0,1.16,0.205), [0.045,0.52,0.03], white, 0);                    // zipper stripe
+    cBox(L(0,0.96,0.19), [0.30,0.17,0.07], topD, 0);                       // kangaroo pocket
+    cCapsule(L(-0.07,1.36,0.20), L(-0.09,1.20,0.23), 0.018, white);        // drawstrings
+    cCapsule(L( 0.07,1.36,0.20), L( 0.09,1.20,0.23), 0.018, white);
+  }
+  cSphere(L(0,1.38,0), [0.28,0.14,0.21], top, 12);                          // shoulders
+  cSeg(L(0,1.40,0), L(0,1.52,0), 0.085, skin, 10);                          // neck
+  if (girl) cRing(L(0,1.45,0), 0.13, 0.03, hexCol("#ec4899",1), 0.02);      // collar
+
+  // --- arms: sleeve upper arm + skin forearm + hand ---
+  [-1, 1].forEach(function(side){
+    var sh = L(side*0.30, 1.36, 0);
+    var upA = side < 0 ? armAngL : armAngR;
+    var elB = side < 0 ? elbL : elbR;
+    var elbow = joint(sh, 0.30, upA);
+    elbow[0] += side * 0.05;
+    var hand = joint(elbow, 0.27, upA + elB);
+    cCapsule(sh, elbow, 0.10, top);          // sleeve
+    cCapsule(elbow, hand, 0.075, skin);      // forearm
+    cSphere(hand, [0.09,0.10,0.09], skin, 10); // hand
+  });
+
+  // --- head & face (big cute-cartoon head) ---
+  var headBob = moving ? Math.sin(phase*2)*0.012 : Math.sin(game.animT*1.8)*0.01;
+  var hy = 1.66 + headBob;
+  function H(lx, ly, lz){ return L(lx, hy + ly, lz); }
+  cSphere(H(0,0,0), [0.30,0.32,0.29], skin, 16);                            // head
+  cSphere(H(-0.30,-0.02,0), [0.055,0.075,0.06], skin, 8);                   // ears
+  cSphere(H( 0.30,-0.02,0), [0.055,0.075,0.06], skin, 8);
+  [-1,1].forEach(function(side){
+    cSphere(H(side*0.115,0.03,0.255), [0.058,0.075,0.035], white, 10);      // eye white
+    cSphere(H(side*0.115,0.025,0.285), [0.030,0.042,0.022], dark, 9);       // pupil
+    cSphere(H(side*0.10,0.055,0.305), [0.013,0.013,0.01], white, 7);        // highlight
+    cCapsule(H(side*0.055,0.145,0.27), H(side*0.175,0.16,0.245), 0.016, hair); // brow
+    cSphere(H(side*0.20,-0.09,0.225), [0.055,0.035,0.025],
+            [1,0.55,0.65,0.55], 8);                                          // blush
+  });
+  cSphere(H(0,-0.045,0.29), [0.032,0.04,0.035], skinD, 8);                  // nose
+  for (var mi = -2; mi <= 2; mi++)                                          // smile
+    cSphere(H(mi*0.038, -0.155 + Math.abs(mi)*Math.abs(mi)*0.011,
+              0.272 - Math.abs(mi)*0.012),
+            [0.02,0.016,0.014], hexCol("#b23a48",1), 7);
+
+  // --- hair ---
+  if (girl) {
+    cSphere(H(0,0.10,-0.075), [0.325,0.315,0.31], hair, 16);                // hair cap
+    for (var fi = -2; fi <= 2; fi++)                                        // fringe
+      cSphere(H(fi*0.105, 0.205-Math.abs(fi)*0.02, 0.215),
+              [0.085,0.09,0.07], hair, 9);
+    cSphere(L(0,1.32,-0.26), [0.30,0.56,0.16], hair, 14);                   // long back hair
+    [-1,1].forEach(function(side){                                          // side locks
+      cCapsule(H(side*0.29,0.12,0.06), L(side*0.30,1.02,0.10), 0.085, hair);
+    });
+    cSphere(H(0,0.34,-0.16), [0.13,0.12,0.13], hair, 11);                   // bun
+    cCapsule(H(0,0.30,-0.24), L(0,1.15,-0.40), 0.095, hair);                // ponytail
+    cRing(H(0,0.17,-0.01), 0.315, 0.038, hexCol("#a855f7",1), -0.05);       // purple hairband
+    cSphere(H(0.24,0.30,0.10), [0.05,0.05,0.05], hexCol("#ec4899",1), 8);   // hair flower
+  } else {
+    cSphere(H(0,0.11,-0.07), [0.32,0.30,0.305], hair, 16);                  // hair cap
+    cSphere(H(0,-0.02,-0.24), [0.30,0.24,0.13], hair, 12);                  // back hair
+    [-1,1].forEach(function(side)                                           // sideburns
+      { cCapsule(H(side*0.29,0.14,0.05), H(side*0.295,-0.06,0.06), 0.05, hair); });
+    var spikes = [[-0.20,0.30,0.10,-0.30,0.52,0.16],[-0.07,0.34,0.14,-0.10,0.58,0.24],
+                  [0.07,0.34,0.14,0.10,0.58,0.24],[0.20,0.30,0.10,0.30,0.52,0.16],
+                  [0,0.36,-0.02,0,0.62,0.02]];
+    spikes.forEach(function(s){                                             // styled spikes
+      cCone(H(s[0],s[1],s[2]), H(s[3],s[4],s[5]), 0.085, hair);
+    });
+    for (var fi2 = -2; fi2 <= 2; fi2++)                                     // fringe edge
+      cSphere(H(fi2*0.11, 0.215-Math.abs(fi2)*0.025, 0.21),
+              [0.08,0.075,0.065], hair, 9);
+  }
+
   // Blob shadow on the ground below.
   var gy = -Infinity, plats = nearby(12);
   for (var i = 0; i < plats.length; i++) {
-    var p = plats[i], top = p.y + p.h;
-    if (overlapXZ(p, x, z) && top <= y + 0.05 && top > gy) gy = top;
+    var p = plats[i], top2 = p.y + p.h;
+    if (overlapXZ(p, x, z) && top2 <= y + 0.05 && top2 > gy) gy = top2;
   }
   if (gy > -Infinity) {
     var hgt = Math.min(1, (y - gy) / 8);
@@ -1129,7 +1459,7 @@ function draw(dt){
     lookAt([cam.x, cam.y, cam.z], [game.x, game.y + 1.7, game.z], [0, 1, 0]));
 
   verts.length = 0;
-  var plats = nearby(230); // distance culling: course can be 10k+ units long
+  var plats = nearby(drawDist()); // distance culling: course can be 10k+ units long
   for (var i = 0; i < plats.length; i++) {
     var p = plats[i];
     pushBox(p.x, p.y + p.h / 2, p.z, p.w, p.h, p.d, hexCol(p.color, 1), 0, 0);
@@ -1137,13 +1467,13 @@ function draw(dt){
   var cps = checkpoints();
   for (i = 0; i < cps.length; i++) {
     var cp = cps[i];
-    if (Math.hypot(cp.x - game.x, cp.z - game.z) > 230) continue;
+    if (Math.hypot(cp.x - game.x, cp.z - game.z) > drawDist()) continue;
     pushBox(cp.x, cp.y + 1.6, cp.z, 0.12, 3.2, 0.12, hexCol("#ffffff", 1), 0, 0);
     pushBox(cp.x + 0.55, cp.y + 2.85, cp.z, 1.1, 0.65, 0.06,
       hexCol(i <= game.cp ? "#ffd23f" : "#8b93b8", 1), 0, 0);
   }
   var f = scene.finish;
-  if (Math.hypot(f.x - game.x, f.z - game.z) < 230) {
+  if (Math.hypot(f.x - game.x, f.z - game.z) < drawDist()) {
     var gold = hexCol("#ffd23f", 1);
     pushBox(f.x - f.w / 2, f.y + f.h / 2, f.z, 0.35, f.h, 0.35, gold, 0, 0);
     pushBox(f.x + f.w / 2, f.y + f.h / 2, f.z, 0.35, f.h, 0.35, gold, 0, 0);
@@ -1159,13 +1489,16 @@ function draw(dt){
   gl.vertexAttribPointer(glLoc.col, 4, gl.FLOAT, false, 28, 12);
   gl.uniformMatrix4fv(glLoc.mvp, false, mvp);
   gl.uniform3f(glLoc.fog, sky[0], sky[1], sky[2]);
+  if (gameSettings.quality === "low") gl.uniform2f(glLoc.fogRange, 35, 95);
+  else gl.uniform2f(glLoc.fogRange, 60, 170);
   gl.drawArrays(gl.TRIANGLES, 0, verts.length / 7);
 }
 function frame(ts){
   if (!game) return;
   var dt = lastTs ? Math.min((ts - lastTs) / 1000, 0.033) : 0.016;
-  lastTs = ts;
-  step(dt); draw(dt);
+  lastTs = ts; frameDt = dt;
+  if (!popupOpen) step(dt); // popups pause gameplay + timer, loop keeps drawing
+  draw(dt);
   raf = requestAnimationFrame(frame);
 }
 
@@ -1186,6 +1519,7 @@ function frame(ts){
     joyKnob.style.transform = "translate(0,0)";
   }
   joyBase.addEventListener("pointerdown", function(e){
+    if (popupOpen) return;
     joyId = e.pointerId; joy.active = true;
     joyBase.setPointerCapture(e.pointerId); joyMove(e); e.preventDefault();
   });
@@ -1196,20 +1530,23 @@ function frame(ts){
   joyBase.addEventListener("pointercancel", joyEnd);
 
   var jumpBtn = $("btnJump");
-  jumpBtn.addEventListener("pointerdown", function(e){ keys.jump = true; e.preventDefault(); });
+  jumpBtn.addEventListener("pointerdown", function(e){ if (popupOpen) return; keys.jump = true; e.preventDefault(); });
   ["pointerup","pointercancel","pointerleave"].forEach(function(ev){
     jumpBtn.addEventListener(ev, function(){ keys.jump = false; });
   });
 
   var dragId = null, lastX = 0, lastY = 0;
   cv.addEventListener("pointerdown", function(e){
+    if (popupOpen) return;
     dragId = e.pointerId; lastX = e.clientX; lastY = e.clientY;
     cv.setPointerCapture(e.pointerId);
   });
   cv.addEventListener("pointermove", function(e){
     if (e.pointerId !== dragId) return;
-    cam.yaw -= (e.clientX - lastX) * 0.0055;
-    cam.pitch = Math.max(-0.15, Math.min(1.1, cam.pitch + (e.clientY - lastY) * 0.004));
+    var inv = gameSettings.invert ? -1 : 1;
+    cam.yaw -= (e.clientX - lastX) * 0.0055 * gameSettings.sens * inv;
+    cam.pitch = Math.max(-0.15, Math.min(1.1,
+      cam.pitch + (e.clientY - lastY) * 0.004 * gameSettings.sens * inv));
     lastX = e.clientX; lastY = e.clientY;
   });
   ["pointerup","pointercancel"].forEach(function(ev){
@@ -1217,6 +1554,7 @@ function frame(ts){
   });
 })();
 document.addEventListener("keydown", function(e){
+  if (popupOpen) return;
   var k = e.key.toLowerCase();
   if (k === "arrowup" || k === "w") keys.f = true;
   if (k === "arrowdown" || k === "s") keys.b = true;
@@ -1236,7 +1574,7 @@ document.addEventListener("keyup", function(e){
 });
 
 
-on("restartBtn", function(){ startGame(); });
+on("restartBtn", function(){ closePopups(); startGame(); });
 on("againBtn", function(){ startGame(); });
 on("leaveBtn", function(){ stopGame(); enterHome(); });
 on("winHomeBtn", function(){ stopGame(); enterHome(); });
