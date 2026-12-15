@@ -1223,20 +1223,35 @@ function fsPlugin(){
 function pkgPath(gameId, version){ return "games/" + gameId + "/versions/" + version + "/package.json"; }
 function pkgKey(gameId, version){ return "gv_pkg_" + gameId + "_" + version; }
 function writePkg(gameId, version, text){
+  /* Dual-write small packages: Capacitor Filesystem is primary, but a
+     localStorage copy guarantees launch even if the native plugin
+     read fails on a device (observed "game does not run" class). */
+  try { if (text.length < 2000000) localStorage.setItem(pkgKey(gameId, version), text); } catch(e) {}
   var fs = fsPlugin();
   if (fs) return fs.writeFile({ path: pkgPath(gameId, version), data: text,
-    directory: "DATA", encoding: "utf8", recursive: true }).then(function(){});
-  return Promise.resolve().then(function(){ localStorage.setItem(pkgKey(gameId, version), text); });
+    directory: "DATA", encoding: "utf8", recursive: true }).then(function(){},
+    function(){ /* localStorage copy already saved */ });
+  return Promise.resolve();
 }
 function readPkg(gameId, version){
+  var local = null;
+  try { local = localStorage.getItem(pkgKey(gameId, version)); } catch(e) {}
   var fs = fsPlugin();
-  if (fs) return fs.readFile({ path: pkgPath(gameId, version), directory: "DATA", encoding: "utf8" })
-    .then(function(r){ return typeof r.data === "string" ? r.data : ""; });
-  return Promise.resolve().then(function(){
-    var v = localStorage.getItem(pkgKey(gameId, version));
-    if (v == null) throw new Error("package not found");
-    return v;
-  });
+  if (!fs) {
+    if (local == null) return Promise.reject(new Error("package not found"));
+    return Promise.resolve(local);
+  }
+  return fs.readFile({ path: pkgPath(gameId, version), directory: "DATA", encoding: "utf8" })
+    .then(function(r){
+      var data = r && r.data;
+      if (typeof data === "string" && data) return data;
+      if (data && typeof data.text === "function") return data.text(); // Blob on some Android WebViews
+      if (local) return local;
+      throw new Error("package not found");
+    }, function(e){
+      if (local) return local;
+      throw e;
+    });
 }
 function deletePkg(gameId, version){
   var fs = fsPlugin();
@@ -1293,7 +1308,14 @@ function directDownloadAndPlay(g, manifest, opts){
       if (state.currentScreen === "myGamesScreen") renderMyGames();
       return true;
     }
-    return launchInstalled(g.id);
+    return launchInstalled(g.id).then(function(launched){
+      if (!launched && !opts._retried) {
+        toast("Retrying game launch…");
+        return directDownloadAndPlay(g, manifest, { _retried: true });
+      }
+      if (!launched) toast("Game could not open. Tap Play to retry.");
+      return launched;
+    });
   }).catch(function(e){
     hideResourceLoading();
     if (e && e.name === "DownloadPaused") toast("Download paused — tap Play to resume.");
@@ -1667,7 +1689,8 @@ function playGame(gameId, btn){
   }).catch(function(){
     hideResourceLoading();
     return launchInstalled(gameId); // check failed: play installed, never block
-  }).then(function(){ if (btn) btn.disabled = false; });
+  }).then(function(){ if (btn) btn.disabled = false; },
+          function(){ if (btn) btn.disabled = false; hideResourceLoading(); });
 }
 function playGameDownload(gameId){
   var g = state.games.filter(function(x){ return x.id === gameId; })[0]
@@ -7395,7 +7418,9 @@ function startGame(gameInfo, sceneData){
       scene._voidY = scene.voidY;
     }
     if (!scene) { launchingGame = false; return false; }
+    if (!gl) { try { gl = cv.getContext("webgl") || cv.getContext("experimental-webgl"); } catch(e) {} }
     if (!gl) throw new Error("WebGL is not available on this device.");
+    popupOpen = false; /* stale popup must never freeze a fresh launch */
     stage = "world";
     game = newGame(); prepareSceneRuntime(); respawn(); gvCInit();
     var launchFarm = null;
@@ -7445,6 +7470,7 @@ function startGame(gameInfo, sceneData){
     perfStats.cpuMs = 0; perfStats.drawMs = 0; perfStats.physMs = 0;
     perfStats.frameMs = 0; perfStats.fps = 0;
     cancelAnimationFrame(raf); lastTs = 0;
+    if (typeof _gvLastFrameAt !== "undefined") _gvLastFrameAt = Date.now();
     raf = requestAnimationFrame(frame);
     launchingGame = false;
     return true;
