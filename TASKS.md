@@ -89,3 +89,17 @@ https://github.com/mehedi42x/Gameverse after each verified phase.
 - [ ] Wire economy panels into website routes + Android app
 - [x] Game SDK Economy API (server-verified, scripts cannot mint/modify balances, host confirmation required)
 - [x] Economy security tests: concurrency double-spend, duplicate prevention, unauthorized access, reconciliation, rollback
+
+## Hybrid Local Game Runtime (add-on, started 2026-12-15)
+- [x] Package manifest contract: `GET /api/games/:id/package/latest` (version, engine/minimum runtime, entry scene, assets, permissions, size, SHA-256 content hash, offline flag, downloadUrl) — see `docs/hybrid-runtime.md`
+- [x] Per-version package metadata on developer versions API (`content_hash`, `package_size`, `offline_supported`, `engine_version`)
+- [x] Rollback endpoint `POST /api/developer/games/:id/rollback` (owner-only, published/superseded versions only)
+- [x] Website dashboard: package info per version (size KB, short hash, offline/online-only, engine version) + Rollback button with confirm for superseded versions (website build verified; live rollback against deployed backend not yet tested)
+- [x] Android runtime: manifest check, download, hash verify, versioned install (`games/<id>/versions/<v>/package.json` + `current` pointer, Capacitor Filesystem), local scene execution, localStorage fallback store
+- [x] Hybrid runtime docs (`docs/hybrid-runtime.md`): architecture, manifest schema, download/install/update/rollback flow, storage layout, API list, security, honest limitations
+- [ ] R2-backed package delivery (today: API Worker serves scene payload from D1; `downloadUrl` abstraction is R2-ready)
+- [ ] Binary assets in packages (models/textures/audio) — today scene JSON only, `assets: []`
+- [ ] Developer script execution in a real sandbox — today scripts are not executed (data-only)
+- [ ] Live server-authoritative multiplayer (50/room) + proximity voice in the app
+- [ ] Background/resumable package downloads (today foreground only; localStorage fallback has size limits)
+- [ ] Device testing: rebuilt APK, download/install/update/rollback + offline play verified on a real Android device
