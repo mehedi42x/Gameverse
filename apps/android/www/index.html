@@ -93,6 +93,7 @@ input:focus{border-color:var(--vio)}
 .switch{width:54px;height:30px;border-radius:99px;background:#33256e;border:0;position:relative;cursor:pointer;flex:none}
 .switch:after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#cfc6f5;transition:.2s}
 .switch.on{background:linear-gradient(90deg,var(--pur),var(--vio))}.switch.on:after{left:27px;background:#fff}
+.switch:disabled{opacity:.42;cursor:not-allowed}
 .bar{height:10px;border-radius:99px;background:#2a1a5e;overflow:hidden;margin:10px 0}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--pur),#e879f9);border-radius:99px}
 .stats{display:flex;justify-content:space-around;text-align:center;margin:20px 0 6px}
@@ -538,6 +539,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
  <button class="btn outline" id="notifReadAll" style="display:none;margin-top:0">Mark all read</button>
  <div id="notifErr" class="err"></div>
  <div class="card" id="notifList" style="padding:6px 18px"><div class="empty">Loading notifications…</div></div>
+ <p class="muted" style="margin-top:12px;font-size:13px;line-height:1.55">Push notifications aren't available yet — no push provider is connected, so alerts only appear here in the app.</p>
 </section>
 
 <section id="settingsScreen" class="screen">
@@ -1865,6 +1867,23 @@ function toggleRow(key, label, sub){
   return '<div class="row"><span class="tt"><b>' + label + '</b><span class="small">' + sub + '</span></span>' +
    '<button class="switch' + (on ? " on" : "") + '" data-toggle="' + key + '"></button></div>';
 }
+/* Push opt-in: there is no push provider (no FCM/APNs) wired up, so
+   this is honestly disabled — never a fake toggle that pretends to
+   subscribe. In-app notifications (the bell / list) still work. */
+function pushUnavailableNote(){
+  var plugin = !!(window.Capacitor && Capacitor.Plugins
+    && Capacitor.Plugins.PushNotifications);
+  return plugin
+    ? "Not available yet — no push provider is connected"
+    : "Not available yet — push isn't included in this build";
+}
+function pushToggleRow(){
+  return '<div class="row"><span class="tt"><b>Push notifications</b>'
+   + '<span class="small">' + pushUnavailableNote()
+   + '. Alerts appear in the in-app list instead.</span></span>'
+   + '<button class="switch" disabled aria-disabled="true"'
+   + ' aria-label="Push notifications unavailable"></button></div>';
+}
 function openSetting(key){
   var d = $("settingsDetail"), html = "";
   if (key === "account") html = '<div class="card"><b>Account</b><p class="muted" style="margin-top:8px">Username: ' + esc(username()) +
@@ -1873,7 +1892,7 @@ function openSetting(key){
   else if (key === "security") html = state.token ? mfaHtml()
     : '<div class="card"><b>Security / MFA</b><p class="muted" style="margin-top:8px">Log in to manage two-factor authentication.</p></div>';
   else if (key === "privacy") html = '<div class="card" style="padding:6px 18px">' + toggleRow("online","Show online status","Friends can see when you play") + toggleRow("mic","Microphone","Ask before using mic in voice chat") + '</div>';
-  else if (key === "notifications") html = '<div class="card" style="padding:6px 18px">' + toggleRow("notif","Push notifications","Game updates and friend requests") + toggleRow("notif_promo","Offers & events","Double rewards and special events") + '</div>';
+  else if (key === "notifications") html = '<div class="card" style="padding:6px 18px">' + pushToggleRow() + toggleRow("notif_promo","Offers & events","In-app offers and special events") + '</div>';
   else if (key === "appearance") html = '<div class="card" style="padding:6px 18px">' + toggleRow("dark","Dark theme","GameVerse purple dark theme") + toggleRow("quality","High quality graphics","Smoother 3D rendering") + '</div>';
   else if (key === "help") html = '<div class="card"><b>Help & Support</b><p class="muted" style="margin-top:8px">Visit the GameVerse website Help page, or report an issue to the platform team.</p><button class="btn outline" onclick="window.open(WEBSITE,\'_blank\')">Open website</button></div>';
   else html = '<div class="card"><b>About GameVerse</b><p class="muted" style="margin-top:8px">Your World. Your Games.<br/>App Version 1.0.0<br/>Every game is deployed by a developer account — the app has no built-in games.</p></div>';
@@ -4060,6 +4079,7 @@ function lobbyApplyState(d, first){
     }
     if (!first && prevLobby) toast("Lobby rebalanced — your land moved with you");
   }
+  if (typeof farmRemoteStart === "function") farmRemoteStart();
   if (prevLobby && prevLobby !== lobby.lobbyId && voice.joined) {
     /* Voice follows the lobby: rejoin presence in the new room. */
     Object.keys(voice.peers).forEach(voiceClosePeer);
@@ -4257,6 +4277,7 @@ function lobbyJoin(){
   }, 2000));
 }
 function lobbyLeave(){
+  if (typeof farmRemoteStop === "function") farmRemoteStop();
   netDisconnect();
   lobby.timers.forEach(clearInterval); lobby.timers = [];
   var gid = lobby.gameId;
@@ -4408,8 +4429,10 @@ function farmInit(saveFarm, fresh){
    disabled while a request is in flight).
    503 / offline / error => the existing cloud-save flow continues
    unchanged and the HUD chip honestly shows save mode.
-   NOT server-modelled (stay save-side, by design): plot purchase /
-   unlock, XP/level, gifts, seeds, mutations, decorations, daily
+   Plot purchase tries the server first when synced (buy_plot_group),
+   with the save flow as fallback if the server doesn't model it.
+   NOT server-modelled (stay save-side, by design): XP/level,
+   gifts, seeds, mutations, decorations, daily
    tasks. Save-side coin/inventory changes are shadow-tracked in
    farmState.saveDebt / saveInvDelta so a later server reconcile
    neither refunds a plot purchase nor duplicates a gifted crop:
@@ -4423,7 +4446,7 @@ function farmInit(saveFarm, fresh){
 var farmServer = { mode:"save", gameId:null, busy:false,
   plotMap:{}, balance:null, inventory:{}, level:1, version:0,
   lastError:"", daily:null, dailyChecked:false,
-  decorUnsupported:false, noteShown:false };
+  decorUnsupported:false, plotBuyUnsupported:false, noteShown:false };
 function farmServerActive(){ return farmServer.mode === "server"; }
 function farmIdemKey(prefix){
   var rand = "";
@@ -4510,6 +4533,29 @@ function farmServerApply(d){
     if (n > 0) inv[id] = n; else delete inv[id];
   });
   farmState.cropsInv = inv;
+  /* Server-bought plots: union, never remove a save-side unlock. */
+  if (Array.isArray(st.unlockedPlots)) {
+    if (!Array.isArray(farmState.unlockedPlots))
+      farmState.unlockedPlots = [];
+    st.unlockedPlots.forEach(function(id){
+      id = String(id);
+      farmOwnPlots().forEach(function(p){
+        if ((p.localId === id || p.worldId === id || p.id === id)
+            && farmState.unlockedPlots.indexOf(p.id) < 0)
+          farmState.unlockedPlots.push(p.id);
+      });
+    });
+  }
+  if (Array.isArray(st.unlockedGroups)) {
+    if (!Array.isArray(farmState.unlockedPlots))
+      farmState.unlockedPlots = [];
+    farmOwnPlots().forEach(function(p){
+      if (st.unlockedGroups.indexOf(p.group) >= 0
+          && farmState.unlockedPlots.indexOf(p.id) < 0)
+        farmState.unlockedPlots.push(p.id);
+    });
+    farmCache = null;
+  }
   var serverPlots = st.plots || {};
   farmOwnPlots().forEach(function(p){
     var sid = farmServer.plotMap[p.id] || farmServer.plotMap[p.localId];
@@ -4555,6 +4601,8 @@ function farmServerEnter(){
   farmServer.gameId = gid;
   farmServer.daily = null; farmServer.dailyChecked = false;
   farmServer.decorUnsupported = false; farmServer.noteShown = false;
+  farmServer.plotBuyUnsupported = false;
+  farmRemoteStart(); // other lands' crops/decor (multiplayer only)
   if (!state.token || !navigator.onLine) {
     farmServer.mode = "save";
     farmServer.lastError = !state.token ? "guest" : "offline";
@@ -4605,6 +4653,7 @@ function farmServerAction(action){
   if (action.cropId != null) body.cropId = action.cropId;
   if (action.quantity != null) body.quantity = action.quantity;
   if (action.decorationId != null) body.decorationId = action.decorationId;
+  if (action.group != null) body.group = action.group;
   var gid = currentGame.id;
   return api("/api/player/games/" + encodeURIComponent(gid)
     + "/farm/action", { method:"POST", body:body, timeout:8000 })
@@ -4711,12 +4760,238 @@ function farmSyncChipHtml(){
 }
 function farmModeNote(){
   if (farmServerActive())
-    return "☁ Server farm: plant/water/harvest/sell are "
-      + "server-checked. Plots, XP, gifts & decor stay in your save.";
+    return "☁ Server farm: plant/water/harvest/sell and plot "
+      + "unlock are server-checked. XP, gifts & decor stay in your save.";
   if (farmServer.mode === "checking") return "☁ Checking farm server…";
   return "💾 Save mode: farm progress is in your cloud save"
     + (farmServer.lastError ? " (server: "
       + esc(farmServer.lastError) + ")" : "") + ".";
+}
+
+/* ===== Remote farm sync (other players' lands) =====
+   Polls GET /api/player/games/:id/farm/remote?lobbyId=… every 5s
+   while in a multiplayer farm lobby and renders other lands'
+   crops + decorations from it. Fully tolerant: 404 stops polling
+   for the session, 503/network backs off (10s→60s) keeping the
+   last good snapshot, and with no data other lands render as
+   empty/locked template soil — never a mirror of your own farm,
+   never a toast, never blocking your own land. Response shape is
+   parsed leniently (players|lands|remote|members, state|farm
+   wrapper, plots map or array, decorations array or {placed}). */
+var farmRemote = { lands:{}, timer:0, inFlight:false, failures:0,
+  unsupported:false, gameId:null, lobbyId:null, gen:0, sig:"" };
+function farmRemoteNormPlot(raw){
+  raw = (raw && typeof raw === "object") ? raw : {};
+  var status = String(raw.status || raw.state || "");
+  var cropId = raw.cropId != null ? String(raw.cropId) : null;
+  var readyAt = Number(raw.readyAtMs) || 0;
+  var plantedAt = Number(raw.plantedAtMs || raw.plantedAt) || 0;
+  if (!plantedAt && readyAt && cropId) {
+    var crop = farmCrop(farmCfg, cropId);
+    plantedAt = readyAt - (crop ? crop.growthSec * 1000 : 60000);
+  }
+  var watered = raw.needsWater === true ? false
+    : !!(raw.wateredAtMs || raw.watered || raw.status === "ready"
+      || raw.status === "growing");
+  var ps = farmEmptyPlot();
+  if (status === "prepared") ps.state = "prepared";
+  else if (cropId && status !== "empty") {
+    ps.state = "planted"; ps.cropId = cropId;
+    ps.plantedAt = plantedAt || Date.now();
+    ps.watered = watered;
+    ps.wateredAt = watered ? ps.plantedAt : null;
+    ps.readyAtMs = readyAt || null;
+    if (raw.mutation === "golden" || raw.mutation === "diamond")
+      ps.mutation = raw.mutation;
+  }
+  if (raw.unlocked === true || raw.locked === false) ps._unlocked = true;
+  if (raw.locked === true || raw.unlocked === false) ps._unlocked = false;
+  return ps;
+}
+function farmRemoteNormDecor(raw, slot){
+  if (!raw || typeof raw !== "object") return null;
+  var kind = String(raw.kind || raw.decorationId || raw.type || "");
+  if (!kind || (typeof farmDecorDef === "function"
+      && !farmDecorDef(kind))) return null;
+  var x = Number(raw.x), z = Number(raw.z), y = Number(raw.y);
+  if (!isFinite(x)) return null;
+  var height = 0;
+  if (isFinite(z)) height = isFinite(y) ? y : 0;
+  else if (isFinite(y) && (y < 0 || y > 63 || x < 0 || x > 63)) z = y;
+  else if (isFinite(y)) {
+    /* Server grid coords (0..63): map onto that land's plot bounds. */
+    var xs = [], zs = [];
+    farmCfg.plots.forEach(function(p){
+      if (p.land === slot) { xs.push(p.x); zs.push(p.z); } });
+    if (!xs.length) return null;
+    var minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs);
+    var minZ = Math.min.apply(null, zs), maxZ = Math.max.apply(null, zs);
+    z = minZ + (Math.max(0, Math.min(63, y)) / 63) * (maxZ - minZ);
+    x = minX + (Math.max(0, Math.min(63, x)) / 63) * (maxX - minX);
+  } else return null;
+  if (Math.abs(x) > 10000 || Math.abs(z) > 10000) return null;
+  var rot = Number(raw.rot != null ? raw.rot : raw.rotation) || 0;
+  if (rot === 90 || rot === 180 || rot === 270) rot = rot * Math.PI / 180;
+  return { id:String(raw.instanceId || raw.id || (kind + x + "," + z)),
+    kind:kind, x:x, z:z, y:height, land:slot, rot:rot };
+}
+function farmRemoteApply(d){
+  if (!d || typeof d !== "object" || !farmCfg) return false;
+  var root = (d.world && typeof d.world === "object") ? d.world : d;
+  var entries = root.players || root.lands || root.remote
+    || root.members || root.farms || null;
+  if (!Array.isArray(entries)) {
+    if (!(root.plots || root.state)) return false; // garbage: keep snapshot
+    entries = [root];
+  }
+  var lands = {}, any = false;
+  entries.slice(0, 50).forEach(function(e){
+    if (!e || typeof e !== "object") return;
+    var slot = e.slot != null ? e.slot
+      : e.land != null ? e.land : e.landSlot;
+    if (slot == null && e.userId != null
+        && lobby.members[String(e.userId)])
+      slot = lobby.members[String(e.userId)].slot;
+    slot = Math.floor(Number(slot));
+    if (!isFinite(slot) || slot < 0 || slot === lobby.slot) return;
+    var st = (e.state && typeof e.state === "object") ? e.state
+      : (e.farm && typeof e.farm === "object") ? e.farm : e;
+    var plots = {}, plotsRaw = st.plots || e.plots || {};
+    if (Array.isArray(plotsRaw)) plotsRaw.slice(0, 500).forEach(function(pr){
+      if (pr && pr.id != null) plots[String(pr.id)] = farmRemoteNormPlot(pr);
+      else if (pr && pr.plotId != null)
+        plots[String(pr.plotId)] = farmRemoteNormPlot(pr);
+    });
+    else if (plotsRaw && typeof plotsRaw === "object")
+      Object.keys(plotsRaw).slice(0, 500).forEach(function(id){
+        plots[id] = farmRemoteNormPlot(plotsRaw[id]); });
+    var unlocked = null, unRaw = st.unlockedPlots || e.unlockedPlots;
+    Object.keys(plots).forEach(function(id){ plots[id]._unlocked = true; });
+    if (Array.isArray(st.unlockedGroups)) {
+      unlocked = unlocked || {};
+      farmCfg.plots.forEach(function(q){
+        if (q.land === slot && st.unlockedGroups.indexOf(q.group) >= 0)
+          unlocked[q.localId] = true; });
+    }
+    if (Array.isArray(unRaw)) {
+      unlocked = {};
+      unRaw.slice(0, 500).forEach(function(id){ unlocked[String(id)] = true; });
+    }
+    var decorRaw = st.decorations || e.decorations || [];
+    if (decorRaw && !Array.isArray(decorRaw)) decorRaw = decorRaw.placed || [];
+    var decor = [];
+    (Array.isArray(decorRaw) ? decorRaw.slice(0, 120) : [])
+    .forEach(function(dr){
+      var nd = farmRemoteNormDecor(dr, slot);
+      if (nd) decor.push(nd);
+    });
+    lands[slot] = { plots:plots, unlocked:unlocked, decorations:decor };
+    any = true;
+  });
+  if (!any && entries.length) return false;
+  farmRemote.lands = lands;
+  var sig = farmRemoteSig();
+  if (sig !== farmRemote.sig) { farmRemote.sig = sig; farmCache = null; }
+  return true;
+}
+function farmRemoteSig(){
+  var now = Date.now(), parts = [];
+  Object.keys(farmRemote.lands).sort().forEach(function(slot){
+    var land = farmRemote.lands[slot];
+    Object.keys(land.plots).sort().forEach(function(id){
+      var ps = land.plots[id], stage = -1;
+      if (ps.state === "planted") {
+        var crop = farmCrop(farmCfg, ps.cropId);
+        stage = crop ? farmStage(ps, crop, now) : -1;
+      }
+      parts.push(slot + ":" + id + ":" + ps.state + ":"
+        + (ps.cropId || "") + ":" + stage + ":"
+        + (ps.watered ? "w" : "") + ":" + (ps._unlocked ? "u" : ""));
+    });
+    if (land.unlocked) parts.push(slot + ":unlocked:"
+      + Object.keys(land.unlocked).sort().join(","));
+    land.decorations.forEach(function(d){
+      parts.push(slot + ":decor:" + d.id + d.kind + d.x + "," + d.z);
+    });
+  });
+  return parts.join("|");
+}
+/* Effective plot view for rendering: own land from save/server
+   state, other lands from the remote snapshot (or empty template). */
+function farmPlotView(p){
+  if (!farmCfg.multiplayer || p.land == null || p.land === lobby.slot)
+    return { ps:farmPlotState(farmState, p.id),
+      unlocked:farmPlotUnlocked(farmState, farmCfg, p.id), remote:false };
+  var land = farmRemote.lands[p.land];
+  if (!land) return { ps:farmEmptyPlot(), unlocked:!p.locked, remote:true };
+  var ps = land.plots[p.localId] || land.plots[p.worldId]
+    || land.plots[p.id] || farmEmptyPlot();
+  var unlocked = !p.locked || ps._unlocked === true
+    || !!(land.unlocked && (land.unlocked[p.localId]
+      || land.unlocked[p.worldId] || land.unlocked[p.id]));
+  return { ps:ps, unlocked:unlocked, remote:true };
+}
+function farmRemoteSchedule(ms){
+  clearTimeout(farmRemote.timer);
+  farmRemote.timer = setTimeout(farmRemoteTick, ms);
+}
+function farmRemoteStart(){
+  if (!farmCfg || !farmCfg.multiplayer || !currentGame || !state.token)
+    return;
+  var lid = lobby.lobbyId || null;
+  if (farmRemote.gameId === currentGame.id
+      && farmRemote.lobbyId === lid
+      && (farmRemote.timer || farmRemote.inFlight
+        || farmRemote.unsupported)) return;
+  if (farmRemote.gameId !== currentGame.id) {
+    farmRemote.lands = {}; farmRemote.sig = "";
+    farmRemote.unsupported = false; farmRemote.failures = 0;
+  }
+  farmRemote.gameId = currentGame.id; farmRemote.lobbyId = lid;
+  farmRemote.gen++;
+  if (!farmRemote.unsupported) farmRemoteSchedule(600);
+}
+function farmRemoteStop(){
+  clearTimeout(farmRemote.timer); farmRemote.timer = 0;
+  farmRemote.gen++; farmRemote.inFlight = false;
+  farmRemote.lands = {}; farmRemote.sig = "";
+  farmRemote.gameId = null; farmRemote.lobbyId = null;
+}
+function farmRemoteTick(){
+  farmRemote.timer = 0;
+  if (!farmCfg || !farmCfg.multiplayer || !currentGame || !state.token
+      || farmRemote.unsupported) return;
+  if (state.currentScreen !== "gameScreen"
+      || (typeof document !== "undefined" && document.hidden)) {
+    farmRemoteSchedule(5000); return;
+  }
+  if (!lobby.joined) { farmRemoteSchedule(3000); return; }
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    farmRemoteSchedule(10000); return; }
+  if (farmRemote.inFlight) { farmRemoteSchedule(5000); return; }
+  farmRemote.inFlight = true;
+  var gen = farmRemote.gen, gid = currentGame.id;
+  var path = "/api/player/games/" + encodeURIComponent(gid) + "/farm/remote"
+    + (lobby.lobbyId
+      ? "?lobbyId=" + encodeURIComponent(lobby.lobbyId) : "");
+  api(path, { timeout:6000 }).then(function(d){
+    if (gen !== farmRemote.gen) return;
+    farmRemote.inFlight = false; farmRemote.failures = 0;
+    farmRemoteApply(d); // unparseable payload: keep last snapshot
+    farmRemoteSchedule(5000);
+  }).catch(function(e){
+    if (gen !== farmRemote.gen) return;
+    farmRemote.inFlight = false;
+    var status = e && e.status;
+    if (status === 404 || status === 401 || status === 403) {
+      farmRemote.unsupported = true; // endpoint not live: stop quietly
+      return;
+    }
+    farmRemote.failures++; // 503 / network: back off, keep last snapshot
+    farmRemoteSchedule(Math.min(60000,
+      10000 * Math.pow(2, farmRemote.failures - 1))
+      + Math.floor(Math.random() * 1000));
+  });
 }
 
 /* ===== Daily tasks (server if available, else local) ===== */
@@ -4942,8 +5217,14 @@ function farmDecorRemove(id){
 function drawFarmDecorations(){
   if (!farmCfg || !farmState || !game) return;
   var range = drawDist();
-  (farmState.decorations || []).forEach(function(d){
-    if (farmCfg.multiplayer && d.land !== lobby.slot) return;
+  var items = (farmState.decorations || []).filter(function(d){
+    return !farmCfg.multiplayer || d.land === lobby.slot; });
+  if (farmCfg.multiplayer && typeof farmRemote !== "undefined")
+    Object.keys(farmRemote.lands).forEach(function(slot){
+      if (Number(slot) === lobby.slot) return;
+      items = items.concat(farmRemote.lands[slot].decorations || []);
+    });
+  items.forEach(function(d){
     if (Math.hypot(d.x - game.x, d.z - game.z) > range) return;
     var def = farmDecorDef(d.kind);
     if (!def) return;
@@ -5463,12 +5744,54 @@ function farmInteract(){
   var now = Date.now(), ps = farmPlotState(farmState, near.id), r, tmsg;
   var at = { x:near.point.x, z:near.point.z };
   if (!farmPlotUnlocked(farmState, farmCfg, near.id)) {
-    var beforeCoins = farmState.coins;
-    r = farmBuyPlot(farmState, farmCfg, near.id); // save-side by design
-    if (r.ok) { farmSaveCoinDelta(beforeCoins); gvSfx("unlock", at);
-      toast((r.opened > 1 ? r.opened + " plots unlocked! " : "Plot unlocked! ")
-      + "-" + r.price); farmAfterAction(); }
-    else { gvSfx("error", {}); toast("Need " + r.price + " coins for this plot"); }
+    var saveBuyPlot = function(){
+      var beforeCoins = farmState.coins;
+      var sr = farmBuyPlot(farmState, farmCfg, near.id);
+      if (sr.ok) { farmSaveCoinDelta(beforeCoins); gvSfx("unlock", at);
+        toast((sr.opened > 1 ? sr.opened + " plots unlocked! " : "Plot unlocked! ")
+        + "-" + sr.price); farmAfterAction(); }
+      else { gvSfx("error", {}); toast("Need " + sr.price + " coins for this plot"); }
+    };
+    /* Synced: server charges + unlocks (buy_plot_group by group);
+       explicit "not modelled" rejection falls back to the save
+       flow, ambiguous failure never charges locally. */
+    if (farmServerActive() && !farmServer.plotBuyUnsupported) {
+      var plDef = farmCfg.plots.filter(function(q){
+        return q.id === near.id; })[0];
+      farmServerAction({ type:"buy_plot_group",
+        group:plDef ? plDef.group : 0 })
+      .then(function(res){
+        if (res.ok) {
+          if (!Array.isArray(farmState.unlockedPlots))
+            farmState.unlockedPlots = [];
+          var opened = 0;
+          farmCfg.plots.forEach(function(q){
+            var sameGroup = plDef && plDef.groupPrice > 0
+              && q.land === plDef.land && q.group === plDef.group;
+            if ((sameGroup || q.id === near.id)
+                && farmState.unlockedPlots.indexOf(q.id) < 0) {
+              farmState.unlockedPlots.push(q.id); opened++;
+            }
+          });
+          farmCache = null; gvSfx("unlock", at);
+          toast((opened > 1 ? opened + " plots unlocked! " : "Plot unlocked! ")
+            + "(server)"); farmAfterAction();
+        } else if (res.status === 404 || res.code === "invalid_action"
+            || res.code === "unknown_plot"
+            || res.code === "unknown_action"
+            || res.code === "not_supported") {
+          farmServer.plotBuyUnsupported = true;
+          saveBuyPlot();
+        } else if (res.code === "insufficient_balance") {
+          farmServerErrorToast(res);
+        } else {
+          toast("Could not confirm plot purchase — not charged locally");
+          gvSfx("error", {});
+        }
+      });
+      return;
+    }
+    saveBuyPlot();
     return;
   }
   var serverPlot = !!farmServerIdFor(near.id);
@@ -6579,6 +6902,7 @@ function startGame(gameInfo, sceneData){
 function stopGame(){
   if (typeof resetJoystick === "function") resetJoystick();
   farmServer.busy = false; farmDecorPlaceKind = null;
+  if (typeof farmRemoteStop === "function") farmRemoteStop();
   var pb = $("farmPlaceBar"); if (pb) pb.classList.remove("open");
   if (game && game.cp >= 0 && !game.won && !game.lost) recordProgress();
   else if (farmCfg && farmState) farmSave(true); // flush farm + cloud sync
@@ -7904,7 +8228,7 @@ function drawFarm(){
   var heights = [0.3, 0.58, 0.88, 1.15, 1.28]; // by growth stage 0..4
   farmCfg.plots.forEach(function(p){
     if (Math.hypot(p.x - game.x, p.z - game.z) > range) return;
-    var ps = farmPlotState(farmState, p.id);
+    var view = farmPlotView(p), ps = view.ps;
     var topY = p.y + 0.18, plotSize = 4;
     for (var i = 0; i < objs.length; i++) {
       var o = objs[i];
@@ -7913,7 +8237,7 @@ function drawFarm(){
         topY = o.y + o.sy / 2; plotSize = o.sx; break; }
     }
     var pk = plotSize / 4; // crop/soil scale follows plot size
-    if (!farmPlotUnlocked(farmState, farmCfg, p.id)) {
+    if (!view.unlocked) {
       // Locked land: pale untilled soil, crossed planks, price sign.
       pushBox(p.x, topY + 0.05, p.z, plotSize * 0.88, 0.10, plotSize * 0.88,
         hexCol("#a8a29e", 1), 0, 0);
@@ -8298,7 +8622,7 @@ function farmSig(){
   if (!farmCfg || !farmState) return "";
   var now = Date.now(), parts = [];
   farmCfg.plots.forEach(function(p){
-    var ps = farmPlotState(farmState, p.id);
+    var view = farmPlotView(p), ps = view.ps;
     var stage = -1;
     if (ps.state === "planted") {
       var crop = farmCrop(farmCfg, ps.cropId);
@@ -8306,11 +8630,13 @@ function farmSig(){
     }
     parts.push(ps.state + (ps.watered ? "w" : "") + ":" + (ps.cropId || "")
       + ":" + stage + ":" + (ps.mutation || "")
-      + ":" + (farmPlotUnlocked(farmState, farmCfg, p.id) ? "u" : "L"));
+      + ":" + (view.unlocked ? "u" : "L"));
   });
   parts.push("decor:" + (farmState.decorations || []).map(function(d){
     return d.id + d.kind + d.x + "," + d.z + "," + d.land;
   }).join(";"));
+  if (typeof farmRemote !== "undefined")
+    parts.push("remote:" + farmRemoteSig());
   return parts.join("|");
 }
 var _farmSigAt = 0, _farmSigVal = "";
