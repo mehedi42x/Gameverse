@@ -38,6 +38,25 @@ export {
   SECURITY_CATEGORIES, SECURITY_SEVERITIES,
 } from "./security-hardening.ts";
 export { compileC, compileCpp, compileVisual, scanC, validateAsset, runC, GV_HEADER } from "./clogic.ts";
+import {
+  generateTotpSecret, otpauthUri, verifyTotp,
+  generateRecoveryCodes, hashRecoveryCodes, consumeRecoveryCode,
+} from "./mfa.ts";
+export {
+  base32Encode, base32Decode, generateTotpSecret, otpauthUri,
+  hotpCode, totpCode, verifyTotp,
+  generateRecoveryCodes, hashRecoveryCode, hashRecoveryCodes,
+  verifyRecoveryCode, consumeRecoveryCode,
+} from "./mfa.ts";
+export {
+  validateFarmConfig, validateFarmState, initialFarmState,
+  farmPlotStatus, applyFarmAction,
+} from "./farm-authority.ts";
+export {
+  verifyPackageClient, signaturePolicyDecision,
+  isWellFormedPackageSignature, verifyEd25519PackageSignature,
+  ed25519PackageVerifier,
+} from "./package-verify.ts";
 
 export interface Env {
   DB: D1Database;
@@ -171,6 +190,81 @@ export async function recordSecurityEvent(
       e.targetType, e.targetId, e.detail).run();
     return true;
   } catch { return false; }
+}
+
+// ---------------------------------------------------------------------------
+// MFA (TOTP, migration 0016). All access goes through getMfaRow, which
+// returns `undefined` when the table does not exist yet (pre-migration
+// degrade, same pattern as security_events): login then proceeds exactly
+// as before and the /api/auth/mfa/* endpoints answer 503. A missing row
+// or enabled = 0 (pending enrollment) never affects login either — MFA
+// is only enforced for users who completed enrollment + verification.
+// ---------------------------------------------------------------------------
+interface MfaRow {
+  user_id: string;
+  secret_base32: string;
+  enabled: number;
+  recovery_code_hashes_json: string;
+  last_used_counter: number | null;
+}
+
+async function getMfaRow(
+  env: Env, userId: string,
+): Promise<MfaRow | null | undefined> {
+  try {
+    const row = await env.DB.prepare(
+      `SELECT user_id, secret_base32, enabled, recovery_code_hashes_json,
+              last_used_counter
+       FROM mfa_secrets WHERE user_id = ?`,
+    ).bind(userId).first<MfaRow>();
+    return row ?? null;
+  } catch {
+    return undefined; // migration 0016 not applied yet
+  }
+}
+
+function mfaRecoveryHashes(row: MfaRow): string[] {
+  try {
+    const v = JSON.parse(row.recovery_code_hashes_json) as unknown;
+    return Array.isArray(v)
+      ? v.filter((h): h is string => typeof h === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Check a TOTP code (with replay guard) or a single-use recovery code
+ * against an enabled enrollment, persisting the consumed counter / code.
+ * Returns true only on a fresh, valid proof.
+ */
+async function consumeMfaProof(
+  env: Env, row: MfaRow, code: unknown, recoveryCode: unknown,
+): Promise<boolean> {
+  if (typeof code === "string" && code) {
+    const result = await verifyTotp(row.secret_base32, code);
+    if (result.ok
+      && (row.last_used_counter === null
+        || result.counter > row.last_used_counter)) {
+      await env.DB.prepare(
+        `UPDATE mfa_secrets SET last_used_counter = ?,
+                updated_at = datetime('now') WHERE user_id = ?`,
+      ).bind(result.counter, row.user_id).run();
+      return true;
+    }
+    return false;
+  }
+  if (typeof recoveryCode === "string" && recoveryCode) {
+    const consumed = await consumeRecoveryCode(
+      recoveryCode, mfaRecoveryHashes(row));
+    if (!consumed.ok) return false;
+    await env.DB.prepare(
+      `UPDATE mfa_secrets SET recovery_code_hashes_json = ?,
+              updated_at = datetime('now') WHERE user_id = ?`,
+    ).bind(JSON.stringify(consumed.remainingHashes), row.user_id).run();
+    return true;
+  }
+  return false;
 }
 
 async function startSession(env: Env, userId: string): Promise<string> {
@@ -1525,6 +1619,33 @@ export default {
           .bind(newId(), email, ip, ok ? 1 : 0).run();
         if (!ok || !user) return reply(fail(401, "Invalid email or password"));
         if (user.suspended_at) return reply(fail(403, "This account is suspended"));
+        // MFA second factor, checked only after the password verified
+        // (so MFA enrollment is never revealed to a password guesser).
+        // No row / pending enrollment / pre-migration DB: login proceeds
+        // exactly as before. Enabled: a fresh TOTP code (mfaCode) or a
+        // single-use recoveryCode is required before any session exists.
+        const mfa = await getMfaRow(env, user.id);
+        if (mfa && mfa.enabled === 1) {
+          const code = b.mfaCode ?? b.totpCode ?? b.code;
+          const hasProof = (typeof code === "string" && code !== "")
+            || (typeof b.recoveryCode === "string" && b.recoveryCode !== "");
+          if (!hasProof) {
+            return reply(json({ ok: false, mfaRequired: true,
+              error: "MFA code required" }, 401));
+          }
+          if (!await consumeMfaProof(env, mfa, code, b.recoveryCode)) {
+            // Count toward the failed-login lockout: brute-forcing the
+            // 6-digit code must trip the same 10-in-15-minutes limit.
+            await env.DB.prepare("INSERT INTO login_attempts (id, email, ip, success) VALUES (?, ?, ?, ?)")
+              .bind(newId(), email, ip, 0).run();
+            await recordSecurityEvent(env, {
+              category: "auth", severity: "medium",
+              action: "mfa_login_failed", actorId: user.id,
+            });
+            return reply(json({ ok: false, mfaRequired: true,
+              error: "Invalid MFA code" }, 401));
+          }
+        }
         const token = await startSession(env, user.id);
         return reply(json({ ok: true, token, user: publicUser(user) }, 200,
           { "set-cookie": sessionCookie(token, req) }));
@@ -1540,6 +1661,119 @@ export default {
         }
         return reply(json({ ok: true }, 200,
           { "set-cookie": "gv_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0" }));
+      }
+
+      // ---- MFA (TOTP) enrollment ---------------------------------------
+      // Every endpoint needs a session AND a password re-check, so a
+      // hijacked session alone cannot enroll an attacker's authenticator
+      // or strip the owner's. Pre-migration (no mfa_secrets table) all
+      // three answer 503 instead of failing the request.
+      if (path === "/api/auth/mfa/enroll" && req.method === "POST") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const b = await body(req);
+        if (typeof b.password !== "string"
+            || !await verifyPassword(b.password, user.password_hash)) {
+          return reply(fail(401, "Current password is incorrect"));
+        }
+        const existing = await getMfaRow(env, user.id);
+        if (existing === undefined) {
+          return reply(fail(503, "MFA is not available yet (migration 0016 pending)"));
+        }
+        if (existing && existing.enabled === 1) {
+          return reply(fail(409, "MFA is already enabled; disable it before re-enrolling"));
+        }
+        // (Re-)enrollment replaces any pending row. The secret and the
+        // plaintext recovery codes are returned exactly once, here;
+        // only recovery-code hashes are stored. MFA does not affect
+        // login until /verify succeeds.
+        const secret = generateTotpSecret();
+        const recoveryCodes = generateRecoveryCodes();
+        await env.DB.prepare(
+          `INSERT INTO mfa_secrets
+             (user_id, secret_base32, enabled, recovery_code_hashes_json,
+              last_used_counter, verified_at, updated_at)
+           VALUES (?, ?, 0, ?, NULL, NULL, datetime('now'))
+           ON CONFLICT(user_id) DO UPDATE SET
+             secret_base32 = excluded.secret_base32, enabled = 0,
+             recovery_code_hashes_json = excluded.recovery_code_hashes_json,
+             last_used_counter = NULL, verified_at = NULL,
+             updated_at = datetime('now')`,
+        ).bind(user.id, secret,
+          JSON.stringify(await hashRecoveryCodes(recoveryCodes))).run();
+        await recordSecurityEvent(env, {
+          category: "auth", severity: "info",
+          action: "mfa_enroll_started", actorId: user.id,
+        });
+        return reply(json({ ok: true, enabled: false, secret,
+          otpauthUri: otpauthUri({ secret, account: user.username }),
+          recoveryCodes,
+          message: "Scan the otpauth URI, save the recovery codes, then "
+            + "POST /api/auth/mfa/verify with a code to enable MFA." }));
+      }
+
+      if (path === "/api/auth/mfa/verify" && req.method === "POST") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const b = await body(req);
+        if (typeof b.password !== "string"
+            || !await verifyPassword(b.password, user.password_hash)) {
+          return reply(fail(401, "Current password is incorrect"));
+        }
+        const row = await getMfaRow(env, user.id);
+        if (row === undefined) {
+          return reply(fail(503, "MFA is not available yet (migration 0016 pending)"));
+        }
+        if (!row) return reply(fail(404, "No MFA enrollment in progress"));
+        const result = await verifyTotp(row.secret_base32, b.code ?? b.mfaCode);
+        if (!result.ok
+            || (row.last_used_counter !== null
+              && result.counter <= row.last_used_counter)) {
+          return reply(fail(401, "Invalid MFA code"));
+        }
+        const alreadyEnabled = row.enabled === 1;
+        // Recording the counter also burns this code for login replay.
+        await env.DB.prepare(
+          `UPDATE mfa_secrets SET enabled = 1,
+                  verified_at = COALESCE(verified_at, datetime('now')),
+                  last_used_counter = ?, updated_at = datetime('now')
+           WHERE user_id = ?`,
+        ).bind(result.counter, user.id).run();
+        await recordSecurityEvent(env, {
+          category: "auth", severity: "info",
+          action: alreadyEnabled ? "mfa_verify_ok" : "mfa_enabled",
+          actorId: user.id,
+        });
+        return reply(json({ ok: true, enabled: true, alreadyEnabled }));
+      }
+
+      if (path === "/api/auth/mfa/disable" && req.method === "POST") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const b = await body(req);
+        if (typeof b.password !== "string"
+            || !await verifyPassword(b.password, user.password_hash)) {
+          return reply(fail(401, "Current password is incorrect"));
+        }
+        const row = await getMfaRow(env, user.id);
+        if (row === undefined) {
+          return reply(fail(503, "MFA is not available yet (migration 0016 pending)"));
+        }
+        if (!row) return reply(json({ ok: true, enabled: false }));
+        // A pending enrollment can be dropped with the password alone;
+        // disabling an enabled one also needs a fresh TOTP/recovery
+        // proof, so password + hijacked session is not enough.
+        if (row.enabled === 1
+            && !await consumeMfaProof(env, row, b.code ?? b.mfaCode, b.recoveryCode)) {
+          return reply(fail(401, "A valid MFA code is required to disable MFA"));
+        }
+        await env.DB.prepare("DELETE FROM mfa_secrets WHERE user_id = ?")
+          .bind(user.id).run();
+        await recordSecurityEvent(env, {
+          category: "auth", severity: "medium",
+          action: "mfa_disabled", actorId: user.id,
+        });
+        return reply(json({ ok: true, enabled: false }));
       }
 
       if (path === "/api/me" && req.method === "GET") {
