@@ -208,7 +208,7 @@ test("farming: invalid crop/plot/shop/market/currency rejected", () => {
     ["sellPrice fractional", farming({ crops: [crop({ sellPrice: 2.5 })] }),
       /crops\[0\]\.sellPrice/],
     ["growthSec 0", farming({ crops: [crop({ growthSec: 0 })] }), /growthSec/],
-    ["growthSec too big", farming({ crops: [crop({ growthSec: 86401 })] }), /growthSec/],
+    ["growthSec too big", farming({ crops: [crop({ growthSec: 604801 })] }), /growthSec/],
     ["yield 0", farming({ crops: [crop({ yield: 0 })] }), /crops\[0\]\.yield/],
     ["yield 101", farming({ crops: [crop({ yield: 101 })] }), /crops\[0\]\.yield/],
     ["yield fractional", farming({ crops: [crop({ yield: 1.5 })] }), /crops\[0\]\.yield/],
@@ -247,15 +247,19 @@ test("generated games/farmverse/scene.json is a valid farming scene", () => {
   assert.equal(scene.farming.enabled, true);
   assert.equal(scene.farming.currencyName, "Farm Coins");
   assert.equal(scene.farming.startingCoins, 500);
-  assert.equal(scene.farming.plots.length, 12);
-  assert.equal(scene.farming.crops.length, 10);
+  assert.equal(scene.farming.plots.length, 24);
+  assert.equal(scene.farming.crops.length, 28);
   assert.deepEqual(scene.farming.crops.map((c: any) => c.id),
     ["carrot", "potato", "tomato", "wheat", "corn", "cabbage",
-      "strawberry", "pumpkin", "sunflower", "watermelon"]);
+      "strawberry", "pumpkin", "sunflower", "watermelon",
+      "pineapple", "grape", "mango", "dragonfruit", "coffee", "saffron",
+      "goldenapple", "crystalberry", "starfruit", "moonmelon",
+      "dragonpepper", "rainbowcorn", "phoenixflower", "emeraldgrape",
+      "royalsaffron", "diamondrose", "cosmicpumpkin", "auroraberry"]);
   for (const c of scene.farming.crops) {
-    assert.ok(c.growthSec >= 180 && c.growthSec <= 960, c.id);
-    assert.ok(c.yield >= 2 && c.yield <= 5, c.id);
-    assert.ok(c.unlockLevel >= 1 && c.unlockLevel <= 10, c.id);
+    assert.ok(c.growthSec >= 180 && c.growthSec <= 259200, c.id);
+    assert.ok(c.yield >= 1 && c.yield <= 5, c.id);
+    assert.ok(c.unlockLevel >= 1 && c.unlockLevel <= 28, c.id);
   }
   // Every farming plot matches a plot object; shop/market/barn exist.
   const byId = new Map(scene.objects.map((o: any) => [o.id, o]));
@@ -267,11 +271,23 @@ test("generated games/farmverse/scene.json is a valid farming scene", () => {
   assert.equal((byId.get("market") as any).type, "market");
   assert.equal((byId.get("barn") as any).type, "barn");
   assert.equal(scene.finish, undefined);
-  assert.equal(scene.rules.lives, 99);
+  assert.equal(scene.rules.lives, undefined); // no health bar
   assert.equal(scene.voidY, -25);
   assert.deepEqual(scene.bounds,
     { minX: -45.6, maxX: 45.6, minZ: -33.6, maxZ: 33.6 });
   assert.equal(scene.farming.ownerName, "Mehedi");
+  // Small dense plots: 12 unlocked start, 12 locked expansion.
+  assert.equal(scene.farming.plots.filter((p: any) => !p.locked).length, 12);
+  assert.equal(scene.farming.plots.filter((p: any) => p.locked).length, 12);
+  assert.equal(scene.farming.crops.filter((c: any) => c.premium).length, 18);
+  for (const t of ["rare", "epic", "legendary", "mythic"])
+    assert.equal(scene.farming.crops.filter((c: any) => c.tier === t).length, 3, t);
+  assert.equal((byId.get("shop") as any).solid, true);
+  assert.equal((byId.get("market") as any).solid, true);
+  // Owner name only on house-front board.
+  for (const o of scene.objects) {
+    if (o.logic?.message?.includes("Mehedi")) assert.equal(o.id, "sign-owner");
+  }
   assert.equal((byId.get("shopkeeper") as any).type, "npc");
   assert.equal((byId.get("marketkeeper") as any).type, "npc");
   // Nothing floats or bobs: every object base sits on the ground.
@@ -343,4 +359,25 @@ test("scene.bounds invisible-wall validation", () => {
     farming: { ...base.farming, ownerName: "" } })!, /ownerName/);
   assert.match(validateScene({ ...base,
     farming: { ...base.farming, ownerName: 42 } })!, /ownerName/);
+});
+
+test("farming locked plot price + crop shape/premium validation", () => {
+  const base = JSON.parse(readFileSync(
+    new URL("../../../games/farmverse/scene.json", import.meta.url), "utf8"));
+  assert.equal(validateScene(base), null);
+  const badPrice = structuredClone(base);
+  badPrice.farming.plots[0].price = -1;
+  assert.match(validateScene(badPrice)!, /plots\[0\]\.price/);
+  const badLocked = structuredClone(base);
+  badLocked.farming.plots[0].locked = "yes";
+  assert.match(validateScene(badLocked)!, /plots\[0\]\.locked/);
+  const badShape = structuredClone(base);
+  badShape.farming.crops[0].shape = "square";
+  assert.match(validateScene(badShape)!, /crops\[0\]\.shape/);
+  const badTier = structuredClone(base);
+  badTier.farming.crops[0].tier = "godlike";
+  assert.match(validateScene(badTier)!, /crops\[0\]\.tier/);
+  const badPremium = structuredClone(base);
+  badPremium.farming.crops[0].premium = 1;
+  assert.match(validateScene(badPremium)!, /crops\[0\]\.premium/);
 });
