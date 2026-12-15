@@ -36,7 +36,11 @@ function fakeDb() {
       if (sql.startsWith("UPDATE games SET") && sql.includes("status = 'draft'")) {
         games.get(a[0]).status = "draft";
       } else if (sql.startsWith("UPDATE games SET status = 'published'")) {
-        games.get(a[0]).status = "published";
+        if (sql.includes("current_version_id")) {
+          const g = games.get(a[2]); g.status = "published";
+          g.current_version_id = a[0];
+          if (a[1] !== null && a[1] !== undefined) g.max_players = a[1];
+        } else games.get(a[0]).status = "published";
       } else if (sql.startsWith("UPDATE games SET")) {
         // PATCH: parse "col = ?" assignments in order.
         const g = games.get(a[a.length - 1]);

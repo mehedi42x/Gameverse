@@ -85,7 +85,9 @@ function fakeDb() {
       } else if (sql.includes("SET status = 'published', published_at")) {
         versions.get(a[0]).status = "published";
       } else if (sql.startsWith("UPDATE games SET status = 'published'")) {
-        const g = games.get(a[1]); g.status = "published"; g.current_version_id = a[0];
+        const g = games.get(a[2]); g.status = "published";
+        g.current_version_id = a[0];
+        if (a[1] !== null && a[1] !== undefined) g.max_players = a[1];
       } else if (sql.startsWith("INSERT INTO game_download_sessions")) {
         downloadSessions.push({ id: a[0], user_id: a[1], game_id: a[2],
           version_id: a[3], status: "created", expires_at: a[4] });

@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 import worker from "../src/index.ts";
 import { hashToken } from "../src/auth.ts";
 
-// Multiplayer lobbies: 6 per lobby, fullest-first join (20 => 6/6/6/2),
-// merge/rebalance when players leave (4+2 -> 6), expiry frees slot.
+// Multiplayer lobbies: lobby size is developer-controlled (1-50),
+// read from scene farming.multiplayer.maxPlayers, else manifest
+// maxPlayers, else games.max_players. FarmVerse setting = 6:
+// fullest-first join (20 => 6/6/6/2), merge/rebalance when players
+// leave (4+2 -> 6), expiry frees slot. Also capacity 1 / 12 / 50.
 
 function fakeDb() {
   const users = new Map<string, any>();
@@ -20,6 +23,13 @@ function fakeDb() {
       if (sql.includes("FROM sessions")) {
         const uid = sessions.get(a[0] as string);
         return uid ? { ...users.get(uid), avatar_url: null } : null;
+      }
+      if (sql.includes("g.max_players")) {
+        const g = games.get(a[0]);
+        return g ? { id: g.id, status: g.status,
+          max_players: g.max_players ?? 20,
+          scene_json: g.scene_json ?? null,
+          manifest_json: g.manifest_json ?? null } : null;
       }
       if (sql.includes("SELECT id, status FROM games")) return games.get(a[0]) ?? null;
       throw new Error("unhandled first: " + sql);
@@ -78,7 +88,7 @@ function fakeDb() {
   };
 }
 
-async function setup(n = 20) {
+async function setup(n = 20, gameOver: Record<string, unknown> = {}) {
   const db = fakeDb();
   for (let i = 1; i <= n; i++) {
     const id = `u${i}`;
@@ -87,7 +97,9 @@ async function setup(n = 20) {
       developer_enabled: 0, is_admin: 0, suspended_at: null, created_at: "now" });
     db.sessions.set(await hashToken(`token-${id}`), id);
   }
-  db.games.set("g1", { id: "g1", status: "published" });
+  // Developer setting for g1 defaults to 6 (like FarmVerse's 6 lands).
+  db.games.set("g1", { id: "g1", status: "published", max_players: 6,
+    ...gameOver });
   db.games.set("g2", { id: "g2", status: "draft" });
   const env = { DB: db as any, ALLOWED_ORIGIN: "https://example.com" };
   const call = async (who: string | null, method: string, path: string, body?: unknown) => {
@@ -177,4 +189,68 @@ test("new player joins the lobby with space directly; expiry frees slot", async 
   assert.equal(hb.status, 200);
   assert.ok(!db.members.has("g1|u8"));
   assert.equal(hb.data.members.find((m: any) => m.userId === "u2").x, 9);
+});
+
+test("developer capacity 1: solo lobbies, slot always 0", async () => {
+  const { join, sizes } = await setup(3, { max_players: 1 });
+  for (let i = 1; i <= 3; i++) {
+    const r = await join(`u${i}`);
+    assert.equal(r.data.capacity, 1);
+    assert.equal(r.data.slot, 0);
+    assert.equal(r.data.members.length, 1);
+  }
+  assert.deepEqual(sizes(), [1, 1, 1]);
+});
+
+test("developer capacity 12: 20 players => 12/8, merge refills", async () => {
+  const { call, join, sizes } = await setup(20, { max_players: 12 });
+  let last: any;
+  for (let i = 1; i <= 20; i++) { last = (await join(`u${i}`)).data; }
+  assert.equal(last.capacity, 12);
+  assert.ok(last.slot >= 0 && last.slot <= 11);
+  assert.deepEqual(sizes(), [12, 8]);
+  // Each leave from the full lobby is refilled from the smaller
+  // lobby: 12/8 -> 12/7 -> ... -> 12/4 after 4 leaves.
+  for (const u of ["u1", "u2", "u3", "u4"])
+    await call(u, "POST", "/api/games/g1/lobby/leave", {});
+  assert.deepEqual(sizes(), [12, 4]);
+});
+
+test("developer capacity 12 merge: 11+1 -> 12 when one leaves", async () => {
+  const { call, join, sizes } = await setup(13, { max_players: 12 });
+  for (let i = 1; i <= 13; i++) await join(`u${i}`);
+  assert.deepEqual(sizes(), [12, 1]);
+  await call("u1", "POST", "/api/games/g1/lobby/leave", {});
+  assert.deepEqual(sizes(), [12]);
+});
+
+test("developer capacity 50: 55 players => 50/5, slots 0-49", async () => {
+  const { db, join, sizes } = await setup(55, { max_players: 50 });
+  let last: any;
+  for (let i = 1; i <= 55; i++) { last = (await join(`u${i}`)).data; }
+  assert.equal(last.capacity, 50);
+  assert.deepEqual(sizes(), [50, 5]);
+  const slots = [...db.members.values()].map((m) => m.slot);
+  assert.equal(Math.max(...slots), 49);
+});
+
+test("scene declaration wins over games.max_players (FarmVerse 6)", async () => {
+  const scene = JSON.stringify({ farming: { multiplayer:
+    { enabled: true, maxPlayers: 6, lands: 6 } } });
+  const { join, sizes } = await setup(8,
+    { max_players: 20, scene_json: scene });
+  const r = await join("u1");
+  assert.equal(r.data.capacity, 6);
+  for (let i = 2; i <= 8; i++) await join(`u${i}`);
+  assert.deepEqual(sizes(), [6, 2]);
+});
+
+test("manifest maxPlayers wins over games; oversize clamps to 50", async () => {
+  const a = await setup(2, { max_players: 20,
+    manifest_json: JSON.stringify({ maxPlayers: 12 }) });
+  assert.equal((await a.join("u1")).data.capacity, 12);
+  const b = await setup(2, { max_players: 999 });
+  assert.equal((await b.join("u1")).data.capacity, 50);
+  const c = await setup(2, { max_players: 0 });
+  assert.equal((await c.join("u1")).data.capacity, 1);
 });
