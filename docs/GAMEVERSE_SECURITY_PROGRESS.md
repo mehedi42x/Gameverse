@@ -184,3 +184,6 @@ Honest statuses; COMPLETED only when implemented+tested. No prod deploy in this 
 
 ## Phase5-17 increment 2026-12-15
 Native bounds/isolation/SDK exact allowlist (ctest 6/6 Debug/Release/ASan+UBSan), backend package/anti-cheat/economy/audit/security-events (122/122 api-worker), Android manifest patch + CI permissions + CSP delta. Blockers: WASM runtime, migration 0015 not applied/deployed, PACKAGE_SIGNING_SECRET unset, MFA/email/Turnstile, SFU, device/load tests, release signing.
+
+## Increment 2026-12-15
+MFA TOTP backend, package client-verify contract, admin Security dashboard, WASM module validation gate, Kotlin fail-closed hash. Migration 0016 not applied; no prod deploy. Remaining: apply 0016 + MFA UI enrollment, Ed25519 dual-signing, WASM runtime integration, device/load/payment/signing blockers.

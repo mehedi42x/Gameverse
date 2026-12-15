@@ -238,3 +238,11 @@ bytecode transition, not full ISO C++->WASM; WASM runtime selection/
 benchmark, node-canvas editor, device sandbox testing pending.
 Tasks 051-087 remain IN PROGRESS.
 Phase7-16 increment (2026-12-15): Kotlin Compose shell expanded (5-tab screens, auth/API client, Keystore token, resumable hash-verified downloads, settings, JNI stub refusing launch honestly; no compile/device verify - no SDK locally); Phase8-13 QA doc + lobby-capacity validation tests (backend 169/169); FarmVerse compat checker 51/51 + Phase14-16 QA doc (farm economy save-based, no device FPS). Tasks 088-208 remain IN PROGRESS/TESTING/BLOCKED as listed; no production deploy.
+
+## Increment 2026-12-15 (remaining feasible tasks)
+- Native GPU abstraction + GLES3 backend scaffold (GV_HAS_GLES3 only, not device-tested), WASM runtime evaluation matrix + real module parser/validator + UnavailableRuntime (no runtime vendored, scripts do not execute natively yet). ctest 7/7 ASan/UBSan.
+- Backend MFA TOTP (enroll/verify/disable, login gate only when enabled, migration 0016 not applied), farm server-authoritative state machine + tables (not wired, save flow preserved), package client-verify contract + Ed25519 verifier (HMAC cannot ship in client). api-worker 135/135.
+- Kotlin parity: MFA login field, fail-closed package hash, signature format/persist, token-leak guards (not compiled, no SDK locally).
+- Admin Security dashboard UI consuming security events/risk/retention; website build passed.
+- Load scripts scripts/load (RoomCore sim 2/10/25/50, 0 rejects; simulation != production proof, WS mode not run).
+- Still blocked/needs owner/device/provider: prod deploy of 0016, Ed25519 signing secret, WASM runtime vendoring+benchmark, GLES device test, Kotlin compile/device, TURN/SFU, payments/payouts, release signing, 50-player prod load.
