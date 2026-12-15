@@ -166,11 +166,15 @@ input:focus{border-color:var(--vio)}
 #joyBase{position:fixed;left:0;top:0;width:96px;height:96px;border-radius:50%;background:rgba(23,16,56,.36);border:2px solid rgba(255,255,255,.45);z-index:6;touch-action:none;pointer-events:none;opacity:0;transform:scale(.82);transition:opacity .12s ease,transform .12s ease}
 #joyBase.on{opacity:1;transform:scale(1)}
 #joyKnob{position:absolute;left:50%;top:50%;width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:50%;background:linear-gradient(145deg,var(--pur),var(--vio));border:2px solid rgba(255,255,255,.65);pointer-events:none;box-shadow:0 0 18px rgba(168,85,247,.7)}
-.touch{position:fixed;right:18px;bottom:calc(26px + env(safe-area-inset-bottom));z-index:6;display:flex;flex-direction:column;gap:14px;align-items:center}
-.touch button{width:74px;height:74px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(124,58,237,.55);color:#fff;font-size:30px;font-weight:900;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 8px 26px rgba(124,58,237,.5)}
+/* Action cluster (bottom-right corner): Sit in the corner, Jump above
+   Sit, Lie to the left of Jump. All three one standard size (64px). */
+.touch{position:fixed;right:18px;bottom:calc(26px + env(safe-area-inset-bottom));z-index:6;display:grid;grid-template-columns:64px 64px;grid-template-rows:64px 64px;gap:12px}
+.touch button{width:64px;height:64px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(124,58,237,.55);color:#fff;font-size:28px;font-weight:900;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 8px 26px rgba(124,58,237,.5)}
 .touch button:active{background:rgba(168,85,247,.9)}
-.poseRow{display:flex;gap:10px}
-.touch button.poseBtn{width:46px;height:46px;font-size:0;padding:5px;background:rgba(23,16,56,.28);border-color:rgba(255,255,255,.35);box-shadow:none;}
+#btnLie{grid-column:1;grid-row:1}
+#btnJump{grid-column:2;grid-row:1}
+#btnSit{grid-column:2;grid-row:2}
+.touch button.poseBtn{width:64px;height:64px;font-size:0;padding:7px;background:rgba(23,16,56,.28);border-color:rgba(255,255,255,.35);box-shadow:none;}
 .touch button.poseBtn img{width:100%;height:100%;border-radius:50%;object-fit:cover;pointer-events:none;opacity:.62;mix-blend-mode:screen}
 .touch button.poseBtn.on{border-color:rgba(253,224,71,.9);background:rgba(124,58,237,.42);box-shadow:0 0 0 2px rgba(253,224,71,.55)}
 .touch button.poseBtn.on img{opacity:.92}
@@ -604,7 +608,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
  <div id="joyBase"><div id="joyKnob"></div></div>
  <button id="farmInteractBtn" aria-label="Interact"></button>
  <div id="btnEditOverlay"><div id="btnEditHint">Drag buttons · tap to select</div><div id="btnEditBar"><span id="btnEditName">Jump</span><input type="range" id="btnSizeRange" min="70" max="140" step="5" value="100" aria-label="Button size" /><b id="btnSizeVal">100%</b><label><input type="checkbox" id="btnSizeAll" /> All</label><button class="ghost" id="btnResetBtn">Reset</button><button id="btnDoneBtn">Done</button></div></div>
- <div class="touch"><div class="poseRow"><button class="poseBtn" id="btnSit" aria-label="Sit"><img src="assets/icons/sit.webp" alt="" /></button><button class="poseBtn" id="btnLie" aria-label="Lie down"><img src="assets/icons/lie.webp" alt="" /></button></div><button id="btnJump">⬆</button></div>
+ <div class="touch"><button class="poseBtn" id="btnLie" aria-label="Lie down"><img src="assets/icons/lie.webp" alt="" /></button><button id="btnJump">⬆</button><button class="poseBtn" id="btnSit" aria-label="Sit"><img src="assets/icons/sit.webp" alt="" /></button></div>
  <div id="winOverlay"><div class="box">
   <div class="big" id="winTitle"><img class="gvIcon " src="assets/icons/trophy.png" alt="" /> Finished!</div><p class="muted" id="winText"></p>
   <button id="againBtn" class="btn">Play again</button>
@@ -2499,9 +2503,9 @@ document.addEventListener("keydown", function(e){
    as centre fractions so it survives rotation/resize. Defaults are
    the CSS placements (small, not big) and stay untouched until edited. */
 var GV_BTN_DEFS = [
-  { id:"btnJump", name:"Jump", base:74 },
-  { id:"btnSit", name:"Sit", base:46 },
-  { id:"btnLie", name:"Lie", base:46 },
+  { id:"btnJump", name:"Jump", base:64 },
+  { id:"btnSit", name:"Sit", base:64 },
+  { id:"btnLie", name:"Lie", base:64 },
   { id:"chatBtn", name:"Chat", base:36 },
   { id:"micBtn", name:"Mic", base:36 },
   { id:"speakerBtn", name:"Speaker", base:36 },
@@ -2510,6 +2514,17 @@ var GV_BTN_DEFS = [
 ];
 var gvBtnLayout = {};
 try { gvBtnLayout = JSON.parse(localStorage.getItem("gv_btn_layout") || "{}") || {}; } catch(e) { gvBtnLayout = {}; }
+/* Layout v2 (2026-12-16): Sit corner / Jump above / Lie left, all 64px.
+   Drop any pre-v2 saved positions for these three once so the new
+   default cluster shows; other customized buttons are kept. Drag/resize
+   afterwards saves normally again. */
+try {
+  if (localStorage.getItem("gv_btn_layout_v") !== "2") {
+    delete gvBtnLayout.btnJump; delete gvBtnLayout.btnSit; delete gvBtnLayout.btnLie;
+    localStorage.setItem("gv_btn_layout", JSON.stringify(gvBtnLayout));
+    localStorage.setItem("gv_btn_layout_v", "2");
+  }
+} catch(e) {}
 var gvBtnEditing = false, gvBtnSel = "btnJump", gvBtnDrag = null, gvBtnHotbarPlaceholder = false;
 function gvBtnDef(id){ for (var i=0;i<GV_BTN_DEFS.length;i++) if (GV_BTN_DEFS[i].id===id) return GV_BTN_DEFS[i]; return null; }
 function gvBtnClampS(s){ s = Number(s); if (!isFinite(s)) s = 1; return Math.max(.7, Math.min(1.4, s)); }
@@ -2549,7 +2564,7 @@ function gvApplyBtnLayout(){
       el.style.left = Math.max(0, Math.min(window.innerWidth - size, cx - size/2)) + "px";
       el.style.top = Math.max(0, Math.min(window.innerHeight - size, cy - size/2)) + "px";
       el.style.transform = "";
-      if (d.id === "btnJump") el.style.fontSize = Math.round(30 * s) + "px";
+      if (d.id === "btnJump") el.style.fontSize = Math.round(28 * s) + "px";
     }
   });
 }
