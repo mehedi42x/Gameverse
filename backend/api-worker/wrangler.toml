@@ -14,6 +14,15 @@ ALLOWED_ORIGIN = "https://gameverse-website.pages.dev"
 # the owner configuring a real provider first.
 EMAIL_ENABLED = "false"
 CAPTCHA_ENABLED = "false"
+# Source auditor (migrations 0020+0021, src/auditor.ts): DISABLED until
+# configured. GitHub App auth (preferred): vars GITHUB_AUDITOR_APP_ID +
+# GITHUB_AUDITOR_INSTALLATION_ID, secret GITHUB_AUDITOR_APP_PRIVATE_KEY
+# (wrangler secret put). Legacy alternative: secret GITHUB_AUDITOR_TOKEN.
+# Required either way: secret AUDITOR_CALLBACK_SECRET (same value as the
+# GameVerse-Auditor repo Actions secret). Optional vars:
+# GITHUB_AUDITOR_REPO, GITHUB_AUDITOR_WORKFLOW, GITHUB_AUDITOR_REF,
+# AUDITOR_CALLBACK_URL, AUDITOR_POLICY_VERSION. Never put secret values
+# in this file. Check setup: node scripts/test-auditor-connection.mjs
 
 [[d1_databases]]
 binding = "DB"
