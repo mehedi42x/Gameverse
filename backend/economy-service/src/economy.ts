@@ -491,6 +491,12 @@ export class EconomyService {
     name: string; description?: string; priceCurrency: "GV" | "G";
     priceAmount: number; purchaseLimit?: number | null;
   }): Promise<Row> {
+    if (!input.name?.trim() || input.name.length > 80) {
+      throw new EconomyError("invalid_item", "Item name must be 1-80 characters");
+    }
+    if (input.priceCurrency !== "GV" && input.priceCurrency !== "G") {
+      throw new EconomyError("invalid_item", "priceCurrency must be GV or G");
+    }
     assertInt(input.priceAmount, "priceAmount", 1);
     if (input.purchaseLimit != null) assertInt(input.purchaseLimit, "purchaseLimit", 1);
     return this.store.transaction(async (tx) => {
@@ -503,6 +509,7 @@ export class EconomyService {
         approval_status: "pending", active: 0, created_at: now(),
       };
       await tx.insert("game_shop_items", item);
+      await this.audit(tx, actor, "economy.shop.create", "shop_item", String(item.id));
       return item;
     });
   }
@@ -521,6 +528,14 @@ export class EconomyService {
       await this.audit(tx, actor, approve ? "economy.shop.approve" : "economy.shop.reject",
         "shop_item", itemId);
       return next;
+    });
+  }
+
+  /** Owner view: all own items incl. pending/rejected. */
+  async listOwnShopItems(actor: Actor, gameId: string): Promise<Row[]> {
+    return this.store.transaction(async (tx) => {
+      await this.requireGameOwner(tx, actor, gameId);
+      return tx.find("game_shop_items", { game_id: gameId });
     });
   }
 
@@ -625,6 +640,10 @@ export class EconomyService {
   async addPayoutAccount(actor: Actor, method: string, accountReference: string,
     verified: boolean): Promise<Row> {
     // accountReference is a provider-side reference, never raw bank/card data.
+    if (!method.trim() || method.length > 40 || !accountReference.trim()
+      || accountReference.length > 120) {
+      throw new EconomyError("invalid_payout_account", "Method and account reference are required");
+    }
     return this.store.transaction(async (tx) => {
       const row: Row = {
         id: id(), developer_id: actor.userId, method,
@@ -633,6 +652,11 @@ export class EconomyService {
       await tx.insert("developer_payout_accounts", row);
       return row;
     });
+  }
+
+  async listPayoutAccounts(actor: Actor): Promise<Row[]> {
+    return this.store.read((tx) =>
+      tx.find("developer_payout_accounts", { developer_id: actor.userId }));
   }
 
   async requestPayout(actor: Actor, payoutAccountId: string, amountMinor: number,

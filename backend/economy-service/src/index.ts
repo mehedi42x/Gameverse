@@ -59,6 +59,23 @@ async function body(req: Request): Promise<Record<string, unknown>> {
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
+    const allowed = new Set([env.ALLOWED_ORIGIN ?? "*", "https://localhost", "capacitor://localhost", "http://localhost"]);
+    const reqOrigin = req.headers.get("origin") ?? "";
+    const cors: Record<string,string> = {
+      "access-control-allow-origin": allowed.has(reqOrigin) ? reqOrigin : (env.ALLOWED_ORIGIN ?? "*"),
+      "access-control-allow-credentials": "true",
+      "access-control-allow-headers": "content-type, authorization",
+      "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
+      vary: "origin",
+    };
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    const res = await handle(req, env);
+    for (const [k,v] of Object.entries(cors)) res.headers.set(k, v);
+    return res;
+  },
+};
+
+async function handle(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
     const store = new D1EconomyStore(env.DB);
@@ -138,7 +155,15 @@ export default {
         return json({ ok: true, payout: await economy.requestPayout(
           actor, String(b.payoutAccountId), Number(b.amountMinor), idem) }, 201);
       }
-      const devGame = /^\/api\/developer\/games\/([^/]+)\/economy\/(settings|exchange-rate|packages|history)$/
+      if (path === "/api/developer/payout-accounts" && req.method === "GET") {
+        return json({ ok: true, accounts: await economy.listPayoutAccounts(actor) });
+      }
+      if (path === "/api/developer/payout-accounts" && req.method === "POST") {
+        // New accounts start unverified; verification is a staff/provider step.
+        return json({ ok: true, account: await economy.addPayoutAccount(
+          actor, String(b.method ?? ""), String(b.accountReference ?? ""), false) }, 201);
+      }
+      const devGame = /^\/api\/developer\/games\/([^/]+)\/economy\/(settings|exchange-rate|packages|history|shop-items)$/
         .exec(path);
       if (devGame) {
         const [, gameId, sub] = devGame;
@@ -152,6 +177,17 @@ export default {
         if (sub === "packages" && req.method === "POST") {
           return json({ ok: true, package: await economy.createCoinPackage(
             actor, gameId, Number(b.gvCost), Number(b.bonusG ?? 0)) }, 201);
+        }
+        if (sub === "shop-items" && req.method === "GET") {
+          return json({ ok: true, items: await economy.listOwnShopItems(actor, gameId) });
+        }
+        if (sub === "shop-items" && req.method === "POST") {
+          return json({ ok: true, item: await economy.createShopItem(actor, gameId, {
+            name: String(b.name ?? ""), description: String(b.description ?? ""),
+            priceCurrency: b.priceCurrency as "GV" | "G",
+            priceAmount: Number(b.priceAmount),
+            purchaseLimit: b.purchaseLimit == null ? null : Number(b.purchaseLimit),
+          }) }, 201);
         }
         if (sub === "history" && req.method === "GET") {
           return json({ ok: true, history: await economy.exchangeRateHistory(gameId) });
@@ -188,5 +224,4 @@ export default {
       console.error(e);
       return fail(500, "Internal error");
     }
-  },
-};
+}
