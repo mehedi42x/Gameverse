@@ -79,13 +79,27 @@ function fakeDb() {
               character_type: u.character_type };
           }) };
       }
+      if (sql.includes("i.to_user, i.status")) {
+        return { results: invites
+          .filter((i) => i.game_id === a[0] && i.lobby_id === a[1])
+          .map((i) => ({ to_user: i.to_user, status: i.status,
+            expires_at: i.expires_at,
+            username: users.get(i.to_user).username })) };
+      }
+      if (sql.includes("SELECT lobby_id, to_user FROM room_invites")) {
+        return { results: invites
+          .filter((i) => i.game_id === a[0] && i.status === "pending"
+            && i.expires_at > a[1])
+          .map((i) => ({ lobby_id: i.lobby_id, to_user: i.to_user })) };
+      }
       if (sql.includes("FROM room_invites i")) {
         return { results: invites
           .filter((i) => i.to_user === a[0] && i.status === "pending"
             && i.expires_at > a[1])
           .map((i) => ({ ...i, from_username: users.get(i.from_user).username,
             game_title: "FarmVerse",
-            invite_code: lobbies.find((l) => l.id === i.lobby_id)?.invite_code })) };
+            invite_code: lobbies.find((l) => l.id === i.lobby_id)?.invite_code,
+            is_private: lobbies.find((l) => l.id === i.lobby_id)?.is_private ?? 0 })) };
       }
       if (sql.includes("FROM users")) {
         const q = String(a[0]).replace(/%/g, "").toLowerCase();
@@ -105,8 +119,8 @@ function fakeDb() {
       } else if (sql.startsWith("DELETE FROM lobby_members")) {
         members.delete(`${a[0]}|${a[1]}`);
       } else if (sql.startsWith("INSERT INTO game_lobbies") && sql.includes("is_private")) {
-        lobbies.push({ id: a[0], game_id: a[1], is_private: 1,
-          owner_id: a[2], invite_code: a[3] });
+        lobbies.push({ id: a[0], game_id: a[1], is_private: a[2],
+          owner_id: a[3], invite_code: a[4] });
       } else if (sql.startsWith("INSERT INTO game_lobbies")) {
         lobbies.push({ id: a[0], game_id: a[1], is_private: 0,
           owner_id: null, invite_code: null });
@@ -256,4 +270,80 @@ test("public matchmaking never fills private; merge never moves private", async 
   const st = await call("u1", "GET", "/api/games/g1/lobby/members");
   assert.equal(st.data.members.length, 2);
   assert.equal(st.data.isPrivate, true);
+});
+
+test("Play with Friend party: public fill, reserved seat, merge keeps party", async () => {
+  const { db, call, befriend } = await setup();
+  await befriend("u1", "Rina", "u2");
+  const party = await call("u1", "POST", "/api/games/g1/lobby/party", {});
+  assert.equal(party.status, 200);
+  assert.equal(party.data.isPrivate, false);
+  assert.equal(party.data.isParty, true);
+  assert.equal(party.data.mode, "party");
+  assert.ok(party.data.inviteCode);
+  // Stranger cannot targeted-join by lobbyId; owner invites friend.
+  assert.equal((await call("u3", "POST", "/api/games/g1/lobby/join",
+    { lobbyId: party.data.lobbyId })).status, 403);
+  assert.equal((await call("u1", "POST", "/api/games/g1/lobby/invite",
+    { username: "Rina" })).status, 200);
+  // Invite status polling: pending for owner, 403 for others.
+  let st = await call("u1", "GET", "/api/games/g1/lobby/invite-status");
+  assert.equal(st.data.invites[0].username, "Rina");
+  assert.equal(st.data.invites[0].status, "pending");
+  assert.equal((await call("u3", "GET",
+    "/api/games/g1/lobby/invite-status")).status, 409);
+  // Random players fill the party via plain matchmaking, but the
+  // pending invite reserves one seat: 4 randoms in (1+4+reserved=6),
+  // the 5th random goes to another lobby.
+  for (const u of ["u3", "u4", "u5", "u6"]) {
+    const r = await call(u, "POST", "/api/games/g1/lobby/join", {});
+    assert.equal(r.data.lobbyId, party.data.lobbyId, u);
+  }
+  const fifth = await call("u7", "POST", "/api/games/g1/lobby/join", {});
+  assert.notEqual(fifth.data.lobbyId, party.data.lobbyId);
+  // Friend accepts -> status accepted (tick) -> joins reserved seat.
+  const inv = (await call("u2", "GET", "/api/room-invites")).data.invites[0];
+  assert.equal(inv.mode, "party");
+  assert.equal(inv.isPrivate, false);
+  await call("u2", "POST", `/api/room-invites/${inv.id}/accept`, {});
+  st = await call("u1", "GET", "/api/games/g1/lobby/invite-status");
+  assert.equal(st.data.invites[0].status, "accepted");
+  const joined = await call("u2", "POST", "/api/games/g1/lobby/join",
+    { lobbyId: party.data.lobbyId });
+  assert.equal(joined.data.lobbyId, party.data.lobbyId);
+  assert.equal(joined.data.members.length, 6);
+  st = await call("u1", "GET", "/api/games/g1/lobby/invite-status");
+  assert.equal(st.data.invites[0].status, "joined");
+  // Merge never breaks the party: two randoms leave the party (6->4),
+  // a smaller public lobby exists (u7 + u8); rebalance may pull the
+  // public players IN, but owner+friend must stay in the party.
+  await call("u8", "POST", "/api/games/g1/lobby/join", {});
+  await call("u3", "POST", "/api/games/g1/lobby/leave", {});
+  await call("u4", "POST", "/api/games/g1/lobby/leave", {});
+  assert.equal(db.members.get("g1|u1").lobby_id, party.data.lobbyId);
+  assert.equal(db.members.get("g1|u2").lobby_id, party.data.lobbyId);
+});
+
+test("party smaller than public lobby: merge does not pull party out", async () => {
+  const { db, call, befriend } = await setup();
+  await befriend("u1", "Rina", "u2");
+  // Public lobby of 4 first.
+  for (const u of ["u3", "u4", "u5", "u6"])
+    await call(u, "POST", "/api/games/g1/lobby/join", {});
+  const party = await call("u1", "POST", "/api/games/g1/lobby/party", {});
+  await call("u1", "POST", "/api/games/g1/lobby/invite", { username: "Rina" });
+  const inv = (await call("u2", "GET", "/api/room-invites")).data.invites[0];
+  await call("u2", "POST", `/api/room-invites/${inv.id}/accept`, {});
+  await call("u2", "POST", "/api/games/g1/lobby/join",
+    { lobbyId: party.data.lobbyId });
+  // Heartbeats trigger rebalance: party of 2 must not be merged into
+  // the public 4 (that would break Play with Friend grouping).
+  await call("u3", "POST", "/api/games/g1/lobby/heartbeat", {});
+  await call("u1", "POST", "/api/games/g1/lobby/heartbeat", {});
+  assert.equal(db.members.get("g1|u1").lobby_id, party.data.lobbyId);
+  assert.equal(db.members.get("g1|u2").lobby_id, party.data.lobbyId);
+  // Code join into party works too.
+  const byCode = await call("u7", "POST", "/api/games/g1/lobby/join",
+    { code: party.data.inviteCode });
+  assert.equal(byCode.data.lobbyId, party.data.lobbyId);
 });

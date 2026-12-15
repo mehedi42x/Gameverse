@@ -36,6 +36,7 @@ function fakeDb() {
     },
     async all() {
       const a = this.args;
+      if (sql.includes("FROM room_invites")) return { results: [] };
       if (sql.includes("FROM lobby_members")) {
         return { results: [...members.values()]
           .filter((m) => m.game_id === a[0])
