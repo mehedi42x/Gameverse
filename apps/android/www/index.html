@@ -2288,7 +2288,7 @@ var chatSeen = false;
 function addChatMsg(html){
   var log = $("chatLog"); if (!log) return;
   var d = document.createElement("div"); d.className = "chatMsg"; d.innerHTML = html;
-  log.appendChild(d); log.scrollTop = log.scrollHeight;
+  log.appendChild(d); while (log.children.length > 80) log.removeChild(log.firstChild); log.scrollTop = log.scrollHeight;
   if (!$("chatPopup").classList.contains("open")) $("chatDot").style.display = "block";
 }
 function syncGameSettingsUI(){
@@ -2642,7 +2642,7 @@ function gvTone(type, f0, f1, at, dur, vol, out){
   g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
   o.connect(g); g.connect(out);
   gvAudio.voices++;
-  o.onended = function(){ gvAudio.voices = Math.max(0, gvAudio.voices - 1); };
+  o.onended = function(){ gvAudio.voices = Math.max(0, gvAudio.voices - 1); try{o.disconnect();g.disconnect();}catch(e){} };
   o.start(at); o.stop(at + dur + 0.05);
 }
 function gvNoise(at, dur, vol, f0, f1, out, type){
@@ -2659,7 +2659,7 @@ function gvNoise(at, dur, vol, f0, f1, out, type){
   g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
   src.connect(flt); flt.connect(g); g.connect(out);
   gvAudio.voices++;
-  src.onended = function(){ gvAudio.voices = Math.max(0, gvAudio.voices - 1); };
+  src.onended = function(){ gvAudio.voices = Math.max(0, gvAudio.voices - 1); try{src.disconnect();flt.disconnect();g.disconnect();}catch(e){} };
   src.start(at, Math.random() * 0.8); src.stop(at + dur + 0.05);
 }
 function gvSfx(name, opts){
@@ -2673,6 +2673,7 @@ function gvSfx(name, opts){
   var out = gvAudioOut(opts || {});
   if (!out) return false;
   gvAudio.lastAt[name] = now;
+  setTimeout(function(){ try { out.disconnect(); } catch(e) {} }, 3000);
   var t = gvAudio.ctx.currentTime + 0.01;
   switch (name) {
     case "tap": case "click":
@@ -2752,8 +2753,9 @@ function gvAudioMusicStart(){
       var at = gvAudio.musicNextAt, s = gvAudio.musicStep++;
       var seq = [0, 2, 4, 3, 5, 4, 2, 1, 0, 2, 3, 2, 4, 3, 2, 1];
       var note = scale[seq[s % seq.length] % scale.length];
-      var out = gvAudio.ctx.createGain(); out.gain.value = 1;
-      out.connect(gvAudio.musicBus);
+      if (!gvAudio.musicOut) { gvAudio.musicOut = gvAudio.ctx.createGain();
+        gvAudio.musicOut.connect(gvAudio.musicBus); }
+      var out = gvAudio.musicOut;
       gvTone("triangle", note, note, at, stepDur * 1.7, 0.055, out);
       if (s % 8 === 0)
         gvTone("sine", scale[0] / 2, scale[0] / 2, at,
@@ -4038,7 +4040,7 @@ function farmApplyLandSlot(){
     p.id = (farmCfg.multiplayer && p.land === lobby.slot)
       ? p.localId : p.worldId;
   });
-  farmCache = null;
+  gvDisposeFarmCache();
 }
 function lobbyLandFront(slot){
   var land = farmCfg && farmCfg.lands.filter(function(l){
@@ -4557,7 +4559,7 @@ function farmServerApply(d){
           && farmState.unlockedPlots.indexOf(p.id) < 0)
         farmState.unlockedPlots.push(p.id);
     });
-    farmCache = null;
+    gvDisposeFarmCache();
   }
   var serverPlots = st.plots || {};
   farmOwnPlots().forEach(function(p){
@@ -4582,7 +4584,7 @@ function farmServerApply(d){
     if (readyAt && readyAt <= Date.now()) farmReadySeen[p.id] = true;
     else delete farmReadySeen[p.id];
   });
-  farmCache = null;
+  gvDisposeFarmCache();
   farmSave();
   farmUpdateHud(); farmUpdatePrompt();
   if (popupOpen && farmPanelMode) renderFarmPanel();
@@ -4894,7 +4896,7 @@ function farmRemoteApply(d){
   if (!any && entries.length) return false;
   farmRemote.lands = lands;
   var sig = farmRemoteSig();
-  if (sig !== farmRemote.sig) { farmRemote.sig = sig; farmCache = null; }
+  if (sig !== farmRemote.sig) { farmRemote.sig = sig; gvDisposeFarmCache(); }
   return true;
 }
 /* Hot-path lookups for the 120 ms farmSig / 12.5 Hz prompt scans.
@@ -5295,7 +5297,7 @@ function farmDecorPlaceHere(){
   farmState.decorations.push({ id:farmIdemKey("decor"), kind:kind,
     x:x, z:z, y:game.y, land:farmCfg.multiplayer ? lobby.slot : null,
     rot:Math.round((game.yaw || 0) * 100) / 100 });
-  farmCache = null;
+  gvDisposeFarmCache();
   gvSfx("plant", { x:x, z:z });
   toast(def.icon + " " + def.name + " placed");
   if (!(farmState.decorInv[kind] > 0)) farmDecorPlaceKind = null;
@@ -5309,7 +5311,7 @@ function farmDecorRemove(id){
   var d = farmState.decorations[idx];
   farmState.decorations.splice(idx, 1);
   farmState.decorInv[d.kind] = (farmState.decorInv[d.kind] || 0) + 1;
-  farmCache = null;
+  gvDisposeFarmCache();
   gvSfx("pop", {});
   farmSave(); farmUpdateHud(); renderFarmPanel();
 }
@@ -5713,7 +5715,7 @@ function pollGiftDrops(){
   if (!currentGame || !farmCfg || !lobby.joined || !state.token
       || state.currentScreen !== "gameScreen") return;
   api("/api/games/" + encodeURIComponent(currentGame.id) + "/gifts")
-  .then(function(d){ giftDrops = d.gifts || []; })
+  .then(function(d){ giftDrops = (d.gifts || []).slice(0, 50); })
   .catch(function(){});
 }
 setInterval(pollGiftDrops, 3000);
@@ -5958,7 +5960,7 @@ function farmInteract(){
               farmState.unlockedPlots.push(q.id); opened++;
             }
           });
-          farmCache = null; gvSfx("unlock", at);
+          gvDisposeFarmCache(); gvSfx("unlock", at);
           toast((opened > 1 ? opened + " plots unlocked! " : "Plot unlocked! ")
             + "(server)"); farmAfterAction();
         } else if (res.status === 404 || res.code === "invalid_action"
@@ -6544,10 +6546,13 @@ function gvCApi(name, args){
   }
   return 0;
 }
-function gvCRunCode(code, locals, depth){
-  var stack=[], pc=0, steps=0;
+function gvCRunCode(code, locals, depth, budget){
+  budget = budget || { steps:0 };
+  if (!code || code.length > 100000 || locals.length > 4096) throw new Error("C logic size limit");
+  var stack=[], pc=0;
   while(pc<code.length){
-    if(++steps>200000) throw new Error("C logic step limit");
+    if(++budget.steps>200000) throw new Error("C logic step limit");
+    if(stack.length>4096) throw new Error("C logic stack limit");
     var ins=code[pc++], op=ins[0], a=ins[1], b=ins[2];
     if(op==="const") stack.push(a);
     else if(op==="str") stack.push((gvC.program.strings||[])[a]||"");
@@ -6569,7 +6574,7 @@ function gvCRunCode(code, locals, depth){
       var ca=stack.splice(stack.length-b,b);
       var loc=new Array(Math.max(fn.locals,ca.length)).fill(0);
       ca.forEach(function(v,i){loc[i]=v;});
-      stack.push(gvCRunCode(fn.code,loc,depth+1));
+      stack.push(gvCRunCode(fn.code,loc,depth+1,budget));
     }
     else if(op==="api") stack.push(gvCApi(a,stack.splice(stack.length-b,b))||0);
     else { var y=gvCNum(stack.pop()), x=gvCNum(stack.pop()), r=0;
@@ -6805,7 +6810,7 @@ function voicePollSignals(){
         }).catch(function(){});
       } else if (sig.type === "ice" && pl.candidate) {
         if (pc.remoteDescription) pc.addIceCandidate(pl.candidate).catch(function(){});
-        else peer.pendingIce.push(pl.candidate);
+        else if (peer.pendingIce.length < 50) peer.pendingIce.push(pl.candidate);
       }
     });
   }).catch(function(){});
@@ -7459,6 +7464,9 @@ function initBoardGL(shaderFn){
   boardLoc.uv = gl.getAttribLocation(boardProg, "aUv");
   boardLoc.mvp = gl.getUniformLocation(boardProg, "uMVP");
   boardLoc.tex = gl.getUniformLocation(boardProg, "uTex");
+  if (boardBuf) { try { gl.deleteBuffer(boardBuf); } catch(e) {} }
+  Object.keys(boardTexCache).forEach(function(k){
+    try { gl.deleteTexture(boardTexCache[k]); } catch(e) {} });
   boardBuf = gl.createBuffer();
   boardTexCache = {};
 }
@@ -8806,6 +8814,12 @@ function drawFarm(){
    growth stage changes, so it is cached in a GPU buffer and rebuilt
    only then — not regenerated every frame. Full detail preserved. */
 var farmCache = null;
+function gvDisposeFarmCache(){ /* GPU buffer must be deleted, not just
+   dropped: farmRemoteApply invalidates on every remote change, and
+   leaked buffers accumulate until the GPU/context hangs. */
+  if (farmCache && farmCache.buf && gl) { try { gl.deleteBuffer(farmCache.buf); } catch(e) {} }
+  farmCache = null; _farmSigVal = ""; _farmSigAt = 0;
+}
 function farmSig(){
   if (!farmCfg || !farmState) return "";
   /* Exact same signature string as before, but allocation-light:
@@ -9394,6 +9408,7 @@ function frame(ts){
 }
 function frameInner(ts){
   if (!game) return;
+  _gvLastFrameAt = Date.now();
   var frameT0 = (window.performance && performance.now) ? performance.now() : Date.now();
   var rawDt = lastTs ? (ts - lastTs) / 1000 : 0.016;
   lastTs = ts;
@@ -9461,6 +9476,22 @@ function frameInner(ts){
   raf = requestAnimationFrame(frame);
 }
 
+/* Hang watchdog: if rAF stalls (GPU/context hiccup) while on the game
+   screen, restart the loop cleanly instead of freezing forever.
+   Quality is untouched. A true infinite JS loop cannot be interrupted
+   from JS — the VM step budget above prevents that class. */
+var _gvLastFrameAt = 0, _gvWatchdogRestarts = 0;
+setInterval(function(){
+  if (!game || document.hidden || ctxLost
+      || state.currentScreen !== "gameScreen") return;
+  var now = Date.now();
+  if (_gvLastFrameAt && now - _gvLastFrameAt > 3500) {
+    _gvLastFrameAt = now; _gvWatchdogRestarts++;
+    cancelAnimationFrame(raf); physAcc = 0; lastTs = 0;
+    raf = requestAnimationFrame(frame);
+    if (_gvWatchdogRestarts <= 3) toast("Recovering…");
+  }
+}, 1000);
 /* ---- WebGL context loss/restore + Android lifecycle ---- */
 function saveProgressNow(){
   try {
