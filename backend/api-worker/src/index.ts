@@ -113,6 +113,21 @@ export {
   AUTH_RATE_LIMITS, AUTH_TOKEN_TTL_MS, TURNSTILE_VERIFY_URL,
 } from "./email-captcha.ts";
 import {
+  resolveAuditorConfig, auditorStatus, resolveAuditorCallbackUrl,
+  validateAuditSourceUrl, dispatchAuditJob, verifyAuditorCallbackSecret,
+  normalizeAuditCallback, sanitizeAuditText, publicAuditJob,
+  publicAuditReport, type AuditJobRow, type AuditJobReportRow,
+} from "./auditor.ts";
+export {
+  AUDITOR_REPO, AUDITOR_WORKFLOW, AUDIT_SOURCE_HOSTS, AUDIT_JOB_STATUSES,
+  AUDIT_CALLBACK_STATUSES, MAX_AUDIT_SOURCE_URL, MAX_AUDIT_SUMMARY,
+  MAX_AUDIT_REPORT_MARKDOWN, MAX_AUDIT_FINDINGS, MAX_AUDIT_TOOLS,
+  resolveAuditorConfig, auditorStatus, resolveAuditorCallbackUrl,
+  validateAuditSourceUrl, buildAuditorDispatchRequest, dispatchAuditJob,
+  verifyAuditorCallbackSecret, sanitizeAuditText, sanitizeAuditItems,
+  normalizeAuditCallback, publicAuditJob, publicAuditReport,
+} from "./auditor.ts";
+import {
   signEd25519PackageHash, normalizeEd25519PublicKeyHex,
 } from "./package-verify.ts";
 export {
@@ -170,6 +185,19 @@ export interface Env {
   PUSH_PROVIDER?: string;
   PUSH_API_KEY?: string;
   PUSH_API_URL?: string;
+  /** Source auditor (migration 0020, see auditor.ts): DISABLED unless
+   *  BOTH secrets below are set. GITHUB_AUDITOR_TOKEN dispatches the
+   *  audit-source.yml workflow in mehedi42x/GameVerse-Auditor;
+   *  AUDITOR_CALLBACK_SECRET authenticates its report callback
+   *  (x-auditor-secret header). Both are Worker secrets (`wrangler
+   *  secret put ...`); never commit values and never serve them.
+   *  AUDITOR_CALLBACK_URL optionally overrides the callback URL handed
+   *  to the workflow (default: request origin + /api/audit/callback).
+   *  While disabled, submissions are stored as queued_disabled and
+   *  nothing is dispatched. */
+  GITHUB_AUDITOR_TOKEN?: string;
+  AUDITOR_CALLBACK_SECRET?: string;
+  AUDITOR_CALLBACK_URL?: string;
 }
 
 const SESSION_DAYS = 30;
@@ -1765,7 +1793,8 @@ export default {
     if (clen > 3_000_000) return reply(fail(413, "Request body too large"));
     const clientIp = req.headers.get("cf-connecting-ip") ?? "unknown";
     const sensitive = path.startsWith("/api/auth/") || path.includes("/clogic/")
-      || path.endsWith("/versions") || path.includes("/chat");
+      || path.endsWith("/versions") || path.includes("/chat")
+      || path === "/api/audit/callback" || path.endsWith("/audit/submit");
     if (sensitive && req.method === "POST"
         && rateLimited(`${clientIp}:${path}`, path.startsWith("/api/auth/") ? 30 : 60, 60_000))
       return reply(fail(429, "Too many requests. Slow down and try again."));
@@ -3677,6 +3706,220 @@ export default {
             sizeBytes: valid.sizeBytes, sha256, r2Key, createdAt: null,
           },
           deduplicated: false }, 201));
+      }
+
+      // ---- Source auditor (migration 0020, see auditor.ts) --------------
+      // GET  /api/developer/audit/status -> {enabled} (boolean only)
+      // POST /api/developer/games/:id/audit/submit {sourceUrl}
+      //   Owner + developer only; https GitHub-host allowlist. Creates
+      //   an audit job and dispatches the GameVerse-Auditor workflow
+      //   ONLY when GITHUB_AUDITOR_TOKEN + AUDITOR_CALLBACK_SECRET are
+      //   set; otherwise the job is honestly queued_disabled.
+      // POST /api/audit/callback (x-auditor-secret header)
+      //   Auditor workflow report intake; 503 while no callback secret
+      //   is configured, 401 on mismatch (constant-time compare).
+      // GET  /api/developer/games/:id/audit/reports?limit&offset
+      // GET  /api/developer/games/:id/audit/reports/:jobId (with markdown)
+      //   Owner only. Pre-migration: submit/callback/detail 503, the
+      //   list degrades to empty + unavailable (assets pattern).
+      if (path === "/api/developer/audit/status" && req.method === "GET") {
+        return reply(json({ ok: true, ...auditorStatus(env) }));
+      }
+
+      const auditSubmitMatch =
+        /^\/api\/developer\/games\/([^/]+)\/audit\/submit$/.exec(path);
+      if (auditSubmitMatch && req.method === "POST") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        if (user.developer_enabled !== 1) {
+          return reply(fail(403, "Enable developer access first"));
+        }
+        const game = await env.DB.prepare("SELECT * FROM games WHERE id = ?")
+          .bind(auditSubmitMatch[1]).first<GameRow>();
+        if (!game) return reply(fail(404, "Game not found"));
+        if (game.developer_id !== user.id) {
+          return reply(fail(403,
+            "You can only audit source for your own games"));
+        }
+        const b = await body(req);
+        const source = validateAuditSourceUrl(b.sourceUrl);
+        if (!source.ok) return reply(fail(400, source.reason));
+        const config = resolveAuditorConfig(env);
+        const jobId = newId();
+        try {
+          await env.DB.prepare(
+            `INSERT INTO audit_jobs
+               (id, game_id, developer_id, source_url, status)
+             VALUES (?, ?, ?, ?, ?)`,
+          ).bind(jobId, game.id, user.id, source.url,
+            config.enabled ? "queued" : "queued_disabled").run();
+        } catch (e) {
+          if (!isMissingTable(e)) throw e;
+          return reply(fail(503,
+            "Source audits are not available yet (migration 0020 pending)"));
+        }
+        let dispatched = false;
+        if (config.enabled) {
+          const callbackUrl = resolveAuditorCallbackUrl(env, url.origin);
+          const result = callbackUrl
+            ? await dispatchAuditJob(env, {
+                sourceUrl: source.url, jobId, callbackUrl })
+            : { ok: false as const, disabled: false as const,
+                reason: "AUDITOR_CALLBACK_URL is not a valid https URL" };
+          dispatched = result.ok;
+          await env.DB.prepare(
+            `UPDATE audit_jobs
+                SET status = ?, error = ?,
+                    dispatched_at = CASE WHEN ? = 1
+                      THEN datetime('now') ELSE dispatched_at END,
+                    updated_at = datetime('now')
+              WHERE id = ?`,
+          ).bind(result.ok ? "dispatched" : "dispatch_failed",
+            result.ok ? null : sanitizeAuditText(result.reason, 500),
+            result.ok ? 1 : 0, jobId).run();
+        }
+        const job = await env.DB.prepare(
+          "SELECT * FROM audit_jobs WHERE id = ?",
+        ).bind(jobId).first<AuditJobRow>();
+        return reply(json({ ok: true, enabled: config.enabled, dispatched,
+          job: job ? publicAuditJob(job) : {
+            id: jobId, jobId, gameId: game.id, sourceUrl: source.url,
+            status: config.enabled
+              ? (dispatched ? "dispatched" : "dispatch_failed")
+              : "queued_disabled",
+            error: null, createdAt: null, updatedAt: null,
+            dispatchedAt: null, completedAt: null,
+          } }, 201));
+      }
+
+      if (path === "/api/audit/callback" && req.method === "POST") {
+        const auth = verifyAuditorCallbackSecret(
+          env, req.headers.get("x-auditor-secret"));
+        if (!auth.ok) return reply(fail(auth.status, auth.reason));
+        const normalized = normalizeAuditCallback(await body(req));
+        if (!normalized.ok) return reply(fail(400, normalized.reason));
+        const report = normalized.value;
+        let job: AuditJobRow | null;
+        try {
+          job = await env.DB.prepare(
+            "SELECT * FROM audit_jobs WHERE id = ?",
+          ).bind(report.jobId).first<AuditJobRow>();
+        } catch (e) {
+          if (!isMissingTable(e)) throw e;
+          return reply(fail(503,
+            "Source audits are not available yet (migration 0020 pending)"));
+        }
+        if (!job) return reply(fail(404, "Audit job not found"));
+        const previousStatus = job.status;
+        const terminal = report.status === "completed"
+          || report.status === "failed";
+        // One report row per job; a retried callback upserts in place.
+        await env.DB.prepare(
+          `INSERT INTO audit_reports
+             (id, job_id, game_id, developer_id, status, summary,
+              findings_json, tools_json, report_markdown)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(job_id) DO UPDATE SET
+             status = excluded.status,
+             summary = excluded.summary,
+             findings_json = excluded.findings_json,
+             tools_json = excluded.tools_json,
+             report_markdown = excluded.report_markdown,
+             updated_at = datetime('now')`,
+        ).bind(newId(), job.id, job.game_id, job.developer_id,
+          report.status, report.summary, report.findingsJson,
+          report.toolsJson, report.reportMarkdown).run();
+        await env.DB.prepare(
+          `UPDATE audit_jobs
+              SET status = ?, error = NULL,
+                  completed_at = CASE WHEN ? = 1
+                    THEN datetime('now') ELSE completed_at END,
+                  updated_at = datetime('now')
+            WHERE id = ?`,
+        ).bind(report.status, terminal ? 1 : 0, job.id).run();
+        // Notify the developer best-effort, once per terminal
+        // transition (a retried identical callback does not re-notify).
+        if (terminal && previousStatus !== report.status) {
+          let gameTitle = "your game";
+          try {
+            const game = await env.DB.prepare(
+              "SELECT title FROM games WHERE id = ?",
+            ).bind(job.game_id).first<{ title: string }>();
+            if (game?.title) gameTitle = game.title;
+          } catch { /* title is cosmetic; notification still goes out */ }
+          await createNotification(env, {
+            userId: job.developer_id, actorId: null, type: "system",
+            title: `Source audit ${report.status} for ${gameTitle}`
+              .slice(0, 120),
+            body: (report.summary
+              || `Audit ${report.status}; open the audit report for details.`)
+              .slice(0, 500),
+            data: { gameId: job.game_id, jobId: job.id, auditJobId: job.id },
+          });
+        }
+        return reply(json({ ok: true, jobId: job.id, status: report.status }));
+      }
+
+      const auditReportsMatch =
+        /^\/api\/developer\/games\/([^/]+)\/audit\/reports(?:\/([^/]+))?$/
+          .exec(path);
+      if (auditReportsMatch && req.method === "GET") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const game = await env.DB.prepare("SELECT * FROM games WHERE id = ?")
+          .bind(auditReportsMatch[1]).first<GameRow>();
+        if (!game) return reply(fail(404, "Game not found"));
+        if (game.developer_id !== user.id) {
+          return reply(fail(403,
+            "You can only view audit reports for your own games"));
+        }
+        const enabled = auditorStatus(env).enabled;
+        const selectJoined =
+          `SELECT j.*, r.id AS report_id, r.status AS report_status,
+                  r.summary AS summary, r.findings_json AS findings_json,
+                  r.tools_json AS tools_json,
+                  r.report_markdown AS report_markdown,
+                  r.created_at AS report_created_at,
+                  r.updated_at AS report_updated_at
+             FROM audit_jobs j
+             LEFT JOIN audit_reports r ON r.job_id = j.id`;
+        const jobId = auditReportsMatch[2];
+        if (jobId) {
+          let row: AuditJobReportRow | null;
+          try {
+            row = await env.DB.prepare(
+              `${selectJoined} WHERE j.game_id = ? AND j.id = ?`,
+            ).bind(game.id, jobId).first<AuditJobReportRow>();
+          } catch (e) {
+            if (!isMissingTable(e)) throw e;
+            return reply(fail(503,
+              "Source audits are not available yet (migration 0020 pending)"));
+          }
+          if (!row) return reply(fail(404, "Audit job not found"));
+          return reply(json({ ok: true, enabled,
+            job: publicAuditJob(row),
+            report: publicAuditReport(row, { includeMarkdown: true }) }));
+        }
+        const page = parsePagination(
+          url.searchParams.get("limit"), url.searchParams.get("offset"),
+          20, 100);
+        if (!page.ok) return reply(fail(400, page.reason));
+        try {
+          const { results } = await env.DB.prepare(
+            `${selectJoined} WHERE j.game_id = ?
+              ORDER BY j.created_at DESC, j.id DESC LIMIT ? OFFSET ?`,
+          ).bind(game.id, page.limit, page.offset)
+            .all<AuditJobReportRow>();
+          return reply(json({ ok: true, enabled,
+            reports: (results ?? []).map((r) => publicAuditReport(r)),
+            limit: page.limit, offset: page.offset }));
+        } catch (e) {
+          if (!isMissingTable(e)) throw e;
+          return reply(json({ ok: true, enabled, reports: [],
+            limit: page.limit, offset: page.offset, unavailable: true,
+            error: "Source audits are not available yet"
+              + " (migration 0020 pending)" }));
+        }
       }
 
       // ---- Website: game detail, reports, releases, profiles -----------
