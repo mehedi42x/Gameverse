@@ -325,7 +325,14 @@ function Developer({ user, setUser, go, path }: {
       <div className="grid">
         {games.map((g) => (
           <article className="card" key={g.id}><h3>{g.title}</h3>
-            <p className="muted">{g.status} · {g.category}</p><p>{g.description}</p>
+            <p className="muted">
+              <span className={g.status === "published" ? "badge ok" : "badge"}>{g.status}</span>
+              {" "}· {g.category}
+              {g.current_version ? ` · v${g.current_version}` : ""}
+              {` · ${g.play_count ?? 0} plays`}
+            </p><p>{g.description}</p>
+            <ManageGame game={g} onChanged={() =>
+              api.myGames().then((r) => setGames(r.games)).catch(() => {})} />
             <DeveloperGameEconomy game={g} />
             <DeployForm game={g} onPublished={() =>
               api.myGames().then((r) => setGames(r.games)).catch(() => {})} />
@@ -340,6 +347,77 @@ function Developer({ user, setUser, go, path }: {
            developer account like this one.</p>
       )}
     </section>
+  );
+}
+
+function ManageGame({ game, onChanged }: { game: ApiGame; onChanged: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState(game.title);
+  const [description, setDescription] = useState(game.description ?? "");
+  const [category, setCategory] = useState(game.category);
+  const [maxPlayers, setMaxPlayers] = useState(game.max_players ?? 20);
+  const [thumbnailUrl, setThumbnailUrl] = useState(game.thumbnail_url ?? "");
+  const [confirmText, setConfirmText] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const run = async (fn: () => Promise<unknown>, okMsg: string) => {
+    setError(""); setNotice(""); setBusy(true);
+    try { await fn(); setNotice(okMsg); onChanged(); }
+    catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  if (!open) return (
+    <p><button className="btn small" onClick={() => setOpen(true)}>Manage game</button></p>
+  );
+  return (
+    <div className="manage">
+      <h4>Manage “{game.title}”</h4>
+      <label>Title<input value={title} maxLength={80}
+        onChange={(e) => setTitle(e.target.value)} /></label>
+      <label>Description<textarea value={description} maxLength={2000}
+        onChange={(e) => setDescription(e.target.value)} /></label>
+      <label>Category
+        <select value={category} onChange={(e) => setCategory(e.target.value)}>
+          {["adventure", "obby", "roleplay", "racing", "tycoon", "horror",
+            "simulator", "puzzle", "sports", "other"]
+            .map((c) => <option key={c} value={c}>{c}</option>)}
+        </select></label>
+      <label>Max players (1-50)<input type="number" min={1} max={50} value={maxPlayers}
+        onChange={(e) => setMaxPlayers(Number(e.target.value))} /></label>
+      <label>Thumbnail URL (https, empty = none)<input value={thumbnailUrl}
+        placeholder="https://…" onChange={(e) => setThumbnailUrl(e.target.value)} /></label>
+      {error && <p className="error">{error}</p>}
+      {notice && <p>{notice}</p>}
+      <p>
+        <button className="btn small" disabled={busy} onClick={() => run(
+          () => api.updateGame(game.id, { title, description, category,
+            maxPlayers, thumbnailUrl: thumbnailUrl.trim() || null }),
+          "Game updated.")}>Save changes</button>{" "}
+        {game.status === "published" ? (
+          <button className="btn small" disabled={busy} onClick={() => run(
+            () => api.unpublishGame(game.id),
+            "Unpublished — players can no longer see or play it. Republish anytime.")}>
+            Unpublish</button>
+        ) : (
+          <button className="btn small" disabled={busy} onClick={() => run(
+            () => api.republishGame(game.id), "Published again — live for players.")}>
+            Republish</button>
+        )}{" "}
+        <button className="btn small" disabled={busy} onClick={() => setOpen(false)}>Close</button>
+      </p>
+      <div className="danger">
+        <p className="muted">Delete permanently removes the game and all its versions.
+          Games with economy/player history cannot be deleted — unpublish those instead.
+          Type the game title to confirm:</p>
+        <label>Confirm title<input value={confirmText}
+          onChange={(e) => setConfirmText(e.target.value)} /></label>
+        <button className="btn small dangerBtn"
+          disabled={busy || confirmText !== game.title}
+          onClick={() => run(() => api.deleteGame(game.id), "Game deleted.")}>
+          Delete game</button>
+      </div>
+    </div>
   );
 }
 

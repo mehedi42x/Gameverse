@@ -75,6 +75,19 @@ export const api = {
     call<{ game: { id: string; status: string }; version: ApiVersion }>(
       `/api/developer/games/${gameId}/publish`,
       { method: "POST", body: JSON.stringify({ versionId }) }),
+  updateGame: (gameId: string, patch: {
+    title?: string; description?: string; category?: string;
+    maxPlayers?: number; thumbnailUrl?: string | null;
+  }) => call<{ game: ApiGame }>(`/api/developer/games/${gameId}`,
+    { method: "PATCH", body: JSON.stringify(patch) }),
+  unpublishGame: (gameId: string) =>
+    call<{ game: ApiGame }>(`/api/developer/games/${gameId}/unpublish`,
+      { method: "POST", body: "{}" }),
+  republishGame: (gameId: string) =>
+    call<{ game: ApiGame }>(`/api/developer/games/${gameId}/republish`,
+      { method: "POST", body: "{}" }),
+  deleteGame: (gameId: string) =>
+    call<{ deleted: string }>(`/api/developer/games/${gameId}`, { method: "DELETE" }),
 };
 
 // ---- GV Economy (separate Worker, same session token) ---------------------

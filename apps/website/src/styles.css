@@ -70,3 +70,12 @@ footer a { color: var(--muted); }
   background: linear-gradient(150deg, #2a1660, var(--panel)); }
 .walletCard h2 { font-size: 2.4rem; margin: .2rem 0 0; }
 .coinLine { display: flex; align-items: center; gap: .55rem; font-weight: 700; }
+.badge { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 999px;
+  background: #2a2f52; color: #c9cdf5; font-size: 0.8rem; text-transform: capitalize; }
+.badge.ok { background: #14532d; color: #bbf7d0; }
+.manage { border-top: 1px solid #232a4a; margin-top: 1rem; padding-top: 0.5rem; }
+.manage label { display: block; margin: 0.6rem 0; }
+.manage .danger { border: 1px solid #7f1d1d; border-radius: 12px;
+  padding: 0.75rem 1rem; margin-top: 1rem; }
+.dangerBtn { background: #991b1b; }
+.dangerBtn:disabled { opacity: 0.45; }
