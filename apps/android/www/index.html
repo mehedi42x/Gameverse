@@ -5025,10 +5025,12 @@ function drawBoards(mvp){
     if (Math.hypot(o.x - game.x, o.z - game.z) > drawDist()) return;
     var name = lobbyOwnerName(Number(m[1]));
     var yaw = o.rotY, fx = Math.sin(yaw), fz = Math.cos(yaw);
-    /* Engine local->world: x'=-lx*cos+lz*sin, z'=lx*sin+lz*cos, so
-       local +x (texture right) is (-cos, sin). The old (cos,-sin)
-       mirrored the name unreadably. */
-    var rx = -Math.cos(yaw), rz = Math.sin(yaw);
+    /* Screen-right for a viewer in front of the board: camera right
+       = up x (eye-centre) = up x f = (fz, 0, -fx) = (cos, 0, -sin).
+       Texture u must increase toward screen-right or the name reads
+       mirrored (engine local +x maps to (-cos, sin) = screen-LEFT,
+       which is why the previous "fix" still showed mirrored text). */
+    var rx = Math.cos(yaw), rz = -Math.sin(yaw);
     var hw = o.sx * 0.42, hh = o.sy * 0.235;
     var cy = o.y + o.sy * 0.24;
     var bTex = boardTexture(name);
