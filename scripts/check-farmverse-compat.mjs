@@ -3,7 +3,7 @@
  * FarmVerse compatibility check (Phase 14-16 QA increment).
  *
  * Verifies that the shipped FarmVerse package (games/farmverse/, game
- * version 2.5.0 C++20, scene format v4) still agrees with:
+ * version 2.6.0 C++20, scene format v4) still agrees with:
  *   - its own manifest (plots/lands/crops/economy numbers),
  *   - the backend scene validator limits (backend/api-worker/src/index.ts),
  *   - the Android runtime save keys/shape (apps/android/www/index.html),
@@ -46,8 +46,8 @@ const constNum = (src, name) => {
   return m ? Function(`"use strict";return (${m[1].replace(/_/g, "")})`)() : null;
 };
 
-// ---- Package identity: game v2.5.0 on scene format v4 -------------------
-check("manifest version is 2.5.0", manifest.version === "2.5.0", `version=${manifest.version}`);
+// ---- Package identity: game v2.6.0 on scene format v4 -------------------
+check("manifest version is 2.6.0", manifest.version === "2.6.0", `version=${manifest.version}`);
 check("manifest sceneVersion is 4", manifest.sceneVersion === 4, `sceneVersion=${manifest.sceneVersion}`);
 check("scene format/version/name", scene.format === "3d" && scene.version === 4 && scene.name === "FarmVerse",
   `${scene.format}/v${scene.version}/${scene.name}`);
@@ -62,10 +62,10 @@ check("protected Boy/Girl, platform-controlled",
 const f = scene.farming ?? {};
 const mf = manifest.farming ?? {};
 check("farming enabled", f.enabled === true);
-check("multiplayer: 6 players / 6 lands / 60 plots per land",
+check("multiplayer: 6 players / 6 lands / 100 plots per land",
   f.multiplayer?.enabled === true && f.multiplayer?.maxPlayers === 6 &&
-  f.multiplayer?.lands === 6 && f.multiplayer?.plotsPerLand === 60 &&
-  manifest.maxPlayers === 6 && mf.maxPlayers === 6 && mf.lands === 6 && mf.plotsPerLand === 60,
+  f.multiplayer?.lands === 6 && f.multiplayer?.plotsPerLand === 100 &&
+  manifest.maxPlayers === 6 && mf.maxPlayers === 6 && mf.lands === 6 && mf.plotsPerLand === 100,
   JSON.stringify(f.multiplayer));
 check("lands array: 6 slots 0-5 with boardIds",
   Array.isArray(f.lands) && f.lands.length === 6 &&
@@ -73,21 +73,21 @@ check("lands array: 6 slots 0-5 with boardIds",
 
 const plots = Array.isArray(f.plots) ? f.plots : [];
 const crops = Array.isArray(f.crops) ? f.crops : [];
-check("360 plots total, manifest agrees", plots.length === 360 && mf.plots === 360, `plots=${plots.length}`);
+check("600 plots total, manifest agrees", plots.length === 600 && mf.plots === 600, `plots=${plots.length}`);
 check("28 crops, manifest agrees", crops.length === 28 && mf.crops === 28, `crops=${crops.length}`);
 check("plot ids unique", new Set(plots.map((p) => p.id)).size === plots.length);
 check("crop ids unique", new Set(crops.map((c) => c.id)).size === crops.length);
 
 for (let land = 0; land < 6; land++) {
   const lp = plots.filter((p) => p.land === land);
-  const groups = [0, 1, 2, 3, 4].map((g) => lp.filter((p) => p.group === g));
+  const groups = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((g) => lp.filter((p) => p.group === g));
   const prices = groups.map((g) => [...new Set(g.map((p) => p.groupPrice))]);
-  check(`land ${land}: 60 plots, localId plot-1..60`,
-    lp.length === 60 &&
-    new Set(lp.map((p) => p.localId)).size === 60 &&
+  check(`land ${land}: 100 plots, localId plot-1..100`,
+    lp.length === 100 &&
+    new Set(lp.map((p) => p.localId)).size === 100 &&
     lp.every((p) => p.id === `land${land}-${p.localId}`));
-  check(`land ${land}: 5 unlock groups of 12, first 12 open`,
-    groups.every((g) => g.length === 12) &&
+  check(`land ${land}: 10 unlock lines of 10, first 10 open`,
+    groups.every((g) => g.length === 10) &&
     groups[0].every((p) => !p.locked && p.groupPrice === 0) &&
     groups.slice(1).every((g) => g.every((p) => p.locked)));
   check(`land ${land}: group prices single-valued and rising`,
@@ -95,9 +95,9 @@ for (let land = 0; land < 6; land++) {
     prices.every((p, i) => i === 0 || p[0] > prices[i - 1][0]),
     `groupPrices=${prices.map((p) => p[0]).join("/")}`);
 }
-check("manifest unlockedPlots=12 matches scene group 0",
-  mf.unlockedPlots === 12 &&
-  plots.filter((p) => p.land === 0 && !p.locked).length === 12);
+check("manifest unlockedPlots=10 matches scene group 0",
+  mf.unlockedPlots === 10 &&
+  plots.filter((p) => p.land === 0 && !p.locked).length === 10);
 
 // ---- Scene objects mirror the farming block ------------------------------
 const objects = Array.isArray(scene.objects) ? scene.objects : [];
@@ -157,7 +157,7 @@ check("farmNormState save keys present in runtime",
 // Worst-case save: own land fully planted, every group on every land in
 // unlockedPlots, full inventories. Must stay under the backend cap.
 const worstPlots = {};
-for (let i = 1; i <= 60; i++) worstPlots[`land0-plot-${i}`] = {
+for (let i = 1; i <= 100; i++) worstPlots[`land0-plot-${i}`] = {
   state: "planted", cropId: "auroraberry", plantedAt: 1797322668000,
   watered: true, wateredAt: 1797322668000, mutation: "diamond" };
 const inv = Object.fromEntries(crops.map((c) => [c.id, 9999]));

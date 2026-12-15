@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build + verify the FarmVerse v2.5.0 C++ publish package.
+ * Build + verify the FarmVerse v2.6.0 C++ publish package.
  *
  * Reads games/farmverse/scene.json (the unchanged v2.4.0 scene),
  * games/farmverse/farmverse.cpp (Studio C++20 logic) and
@@ -12,9 +12,9 @@
  *      directly, exactly like the test suite does),
  *   3. smoke-runs the bytecode VM (welcome once per program start,
  *      near-zero-cost update, touch/collect score, helper values),
- *   4. writes games/farmverse/package-v2.5.0.json, the exact deploy
+ *   4. writes games/farmverse/package-v2.6.0.json, the exact deploy
  *      payload for POST /api/developer/games/:id/versions:
- *        { version: "2.5.0", scene, clogic: { language: "cpp",
+ *        { version: "2.6.0", scene, clogic: { language: "cpp",
  *          source }, manifest }
  *      scene is byte-for-byte the v2.4.0 scene object (no clogic
  *      placeholder inside it: the deploy API compiles clogic and
@@ -34,7 +34,7 @@ import { compileCpp, runC } from "../backend/api-worker/src/clogic.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const farmDir = join(root, "games/farmverse");
-const VERSION = "2.5.0";
+const VERSION = "2.6.0";
 const noWrite = process.argv.includes("--no-write");
 
 const sceneRaw = readFileSync(join(farmDir, "scene.json"), "utf8");
@@ -56,7 +56,7 @@ check("scene is v2.4.0 FarmVerse scene (format 3d, version 4)",
   scene.format === "3d" && scene.version === 4 && scene.name === "FarmVerse");
 check("scene has no embedded clogic (deploy API embeds it)", !("clogic" in scene));
 check("28 crops", crops.length === 28, `crops=${crops.length}`);
-check("360 plots (6 lands x 60)", (farming.plots ?? []).length === 360,
+check("600 plots (6 lands x 100)", (farming.plots ?? []).length === 600,
   `plots=${(farming.plots ?? []).length}`);
 check("startingCoins 500", farming.startingCoins === 500);
 
@@ -88,7 +88,7 @@ for (const [fn, want] of cropFields) {
 const sceneGroups = new Map();
 for (const p of farming.plots ?? []) sceneGroups.set(p.group, p.groupPrice);
 const cppGroups = ifChain("plot_group_price", "group");
-check("plot_group_price matches scene groups 0/1500/5000/12000/25000",
+check("plot_group_price matches scene line groups",
   !!cppGroups && cppGroups.size === sceneGroups.size &&
   [...sceneGroups].every(([g, price]) => cppGroups.get(g) === price),
   [...sceneGroups].map(([g, p]) => `${g}:${p}`).join(" "));
@@ -100,7 +100,7 @@ check("STARTING_COINS == scene startingCoins",
   constVal("STARTING_COINS") === farming.startingCoins);
 check("CROP_COUNT / PLOTS_PER_LAND / OPEN_PLOTS_PER_LAND",
   constVal("CROP_COUNT") === crops.length &&
-  constVal("PLOTS_PER_LAND") === 60 && constVal("OPEN_PLOTS_PER_LAND") === 12);
+  constVal("PLOTS_PER_LAND") === 100 && constVal("OPEN_PLOTS_PER_LAND") === 10);
 check("mutation constants golden x5 30 permille, diamond x20 5 permille",
   constVal("GOLDEN_MULT") === 5 && constVal("DIAMOND_MULT") === 20 &&
   constVal("GOLDEN_RATE_PERMILLE") === 30 && constVal("DIAMOND_RATE_PERMILLE") === 5);
@@ -134,9 +134,9 @@ if (compiled.ok) {
     run("crop_seed_price", [0]) === 10 && run("crop_sell_price", [0]) === 18 &&
     run("crop_seed_price", [27]) === 150000 && run("crop_unlock_level", [27]) === 28 &&
     run("crop_seed_price", [28]) === -1);
-  check("plot groups: price(4)=25000, group_of(59)=4, open(11)=1 open(12)=0",
-    run("plot_group_price", [4]) === 25000 && run("plot_group_of", [59]) === 4 &&
-    run("plot_open_by_default", [11]) === 1 && run("plot_open_by_default", [12]) === 0);
+  check("plot lines: price(9)=220000, group_of(99)=9, open(9)=1 open(10)=0",
+    run("plot_group_price", [9]) === 220000 && run("plot_group_of", [99]) === 9 &&
+    run("plot_open_by_default", [9]) === 1 && run("plot_open_by_default", [10]) === 0);
   check("growth: carrot wet 180s ready stage 4, dry 180s stage 2 (half speed)",
     run("growth_stage", [0, 0, 180]) === 4 && run("growth_stage", [0, 180, 0]) === 2 &&
     run("growth_is_ready", [0, 360, 0]) === 1 &&
@@ -159,7 +159,7 @@ if (compiled.ok) {
 }
 
 // ---- 4. Manifest + payload ------------------------------------------
-check("manifest.json version is 2.5.0 with cpp language note",
+check("manifest.json version is 2.6.0 with cpp language note",
   manifestFile.version === VERSION && manifestFile.language === "cpp",
   `version=${manifestFile.version} language=${manifestFile.language}`);
 const manifest = { ...manifestFile, version: VERSION, language: "cpp" };

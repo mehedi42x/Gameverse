@@ -5,12 +5,16 @@
  * developer account. Deterministic (seeded PRNG for flowers only;
  * everything else is fixed layout). NO level data is built into the app.
  *
- * Layout v2.3 MULTIPLAYER (units ~metres, ground top y=0):
+ * Layout MULTIPLAYER (units ~metres, ground top y=0):
  *   - One long central road; 6 lands, 3 on each side of the road.
- *     Lobby max 6 players, one land (slot 0-5) per player, 36 small
- *     plots per land: first 12 open, then groups of 12 unlock by
- *     buying the group. Each land: vine-covered wooden fence with a
- *     gate to the road + a small solid house.
+ *     Lobby max 6 players, one land (slot 0-5) per player, 100 small
+ *     plots per land in 10 lines: a small road (path) runs down the
+ *     middle of the land, each line has 5 plots on each side of it
+ *     (10 per line). Unlock is one full line (10 plots) at a time,
+ *     line by line from the gate/road end outward: first line free,
+ *     then escalating group prices. Each land: vine-covered wooden
+ *     fence with a gate to the road + a small solid house turned
+ *     sideways at the far end of the small road, door facing it.
  *   - Tall STORE + SELL STORE at the north end only; every wall,
  *     counter and awning is inside the solid footprint (character
  *     cannot enter), keeper bots behind counters.
@@ -99,9 +103,10 @@ const platforms = [
   // segmented so road platforms never overlap.
   { x: 0, y: -0.90, z: 0.5, w: 6, d: 95, h: 1, color: "#b08968", texture: "checker" },
   { x: 0, y: -0.90, z: -52, w: 36, d: 10, h: 1, color: "#a97c50", texture: "checker" },
-  // Thin middle path in each land: gate -> plots, plots both sides.
+  // Small road down the middle of each land: gate -> house door,
+  // plot lines on both sides. |x| 4.6..29.3 (house front face).
   // Layered over the land tint pad (top y=0.16), walkable, no objects.
-  ...lands.map((l) => ({ x: l.side * 15.55, y: -0.84, z: l.cz, w: 21.9, d: 2.6, h: 1,
+  ...lands.map((l) => ({ x: l.side * 16.95, y: -0.84, z: l.cz, w: 24.7, d: 2.6, h: 1,
     color: "#c9a876", texture: "checker" })),
 ];
 
@@ -130,50 +135,37 @@ const SHOP_POINT = { x: -10, y: 0, z: -49.7 };
 const MARKET_POINT = { x: 10, y: 0, z: -49.7 };
 const SPAWN = { x: 0, y: 0, z: 50 };
 
-// 6 lands x 60 small plots (same 1.6 size), split both sides of the
-// thin middle path: 30 north + 30 south. First 12 open (nearest the
-// gate, both sides); then groups of 12 unlock together
-// (1500 / 5000 / 12000 / 25000). Group 5 fills the empty front strip
-// by the gate + outer side strip. Plot localId (plot-1..60,
-// numbered group by group) is the save key, so a player's farm
-// (incl. unlocked groups) moves with them between lobbies/slots.
-const GROUP_PRICES = [0, 1500, 5000, 12000, 25000];
+// 6 lands x 100 small plots (1.6 size, 2.2 pitch = 0.6 gap) in
+// 10 lines. The small road runs down the middle (z = land centre);
+// each line is one column at a fixed x with 5 plots north of the
+// road + 5 south (z offsets 2.2/4.4/6.6/8.8/11.0, outer edge 11.8,
+// clear of the fence at 12.4). Lines run |x| 6.9 (gate end) to 26.7
+// (house end) in 2.2 steps. Unlock: one full line of 10 at a time,
+// line by line from the gate/road end outward (group = line index);
+// first line free, then 1500 / 5000 / 12000 / 25000 / 40000 / 65000 /
+// 100000 / 150000 / 220000. Plot localId (plot-1..100, numbered line
+// by line, north 5 then south 5 within a line) is the save key:
+// plot-1..60 keep their ids from the previous 60-plot layout (crops
+// saved on them carry over, at their new line positions) and
+// plot-61..100 are new.
+const GROUP_PRICES = [0, 1500, 5000, 12000, 25000, 40000, 65000, 100000, 150000, 220000];
 const plots = [];
 for (const land of lands) {
   let n = 0;
-  for (let group = 0; group < 4; group++) {
-    for (const col of [group * 2, group * 2 + 1]) {
-      for (const sideZ of [-1, 1]) {
-        for (let row = 0; row < 3; row++) {
-          n++;
-          const x = land.side * (9.3 + col * 2.2);
-          const z = land.cz + sideZ * (2.2 + row * 2.2);
-          const id = `land${land.slot}-plot-${n}`;
-          plots.push({ id, localId: `plot-${n}`, land: land.slot,
-            x: r2(x), y: 0, z: r2(z), locked: group > 0, price: GROUP_PRICES[group],
-            group, groupPrice: GROUP_PRICES[group] });
-          add({ id, type: "plot", x: r2(x), y: 0.15, z: r2(z), sx: 1.6, sy: 0.3, sz: 1.6,
-            color: group ? "#8a6a42" : "#7a4a21", texture: "none", solid: false });
-        }
+  for (let line = 0; line < 10; line++) {
+    for (const sideZ of [-1, 1]) {
+      for (let row = 0; row < 5; row++) {
+        n++;
+        const x = land.side * (6.9 + line * 2.2);
+        const z = land.cz + sideZ * (2.2 + row * 2.2);
+        const id = `land${land.slot}-plot-${n}`;
+        plots.push({ id, localId: `plot-${n}`, land: land.slot,
+          x: r2(x), y: 0, z: r2(z), locked: line > 0, price: GROUP_PRICES[line],
+          group: line, groupPrice: GROUP_PRICES[line] });
+        add({ id, type: "plot", x: r2(x), y: 0.15, z: r2(z), sx: 1.6, sy: 0.3, sz: 1.6,
+          color: line ? "#8a6a42" : "#7a4a21", texture: "none", solid: false });
       }
     }
-  }
-  // Group 5 (plot-49..60): empty front strip beside the gate path
-  // (x=6.9, 4 rows each side) + outer side strip (x=26.9, 2 rows
-  // each side, clear of house/tree). Existing plot-1..48 positions
-  // unchanged, so saves carry over.
-  for (const [px, pz] of [
-    ...[-1, 1].flatMap((sz2) => [2.2, 4.4, 6.6, 8.8].map((r) => [6.9, sz2 * r])),
-    ...[-1, 1].flatMap((sz2) => [2.2, 4.4].map((r) => [26.9, sz2 * r])),
-  ]) {
-    n++;
-    const x = land.side * px, z = land.cz + pz;
-    const id = `land${land.slot}-plot-${n}`;
-    plots.push({ id, localId: `plot-${n}`, land: land.slot,
-      x: r2(x), y: 0, z: r2(z), locked: true, price: GROUP_PRICES[4],
-      group: 4, groupPrice: GROUP_PRICES[4] });
-    add({ id, type: "plot", x: r2(x), y: 0.15, z: r2(z), sx: 1.6, sy: 0.3, sz: 1.6,
-      color: "#8a6a42", texture: "none", solid: false });
   }
   // Owner board OUTSIDE the land, beside the gate on the road side
   // (fence line is |x|=4.6, road edge |x|=3), facing the road. The
@@ -181,10 +173,14 @@ for (const land of lands) {
   add({ id: land.boardId, type: "sign", x: land.side * 3.55, y: 1.1, z: land.cz + 4.2,
     sx: 3.8, sy: 2.2, sz: 0.35, rotY: land.side < 0 ? 90 : -90,
     color: "#166534", texture: "wood", solid: true });
-  // Small house per player at the outer corner of their land (solid,
-  // door faces the road). Visual only: cannot be entered.
-  add({ id: `land${land.slot}-house`, type: "house", x: land.side * 30.5,
-    y: 1.7, z: land.cz + 7.6, sx: 5, sy: 3.4, sz: 4.4,
+  // Small house per player turned sideways at the far end of the
+  // small road, centred on it (solid, visual only: cannot be
+  // entered). Door is on the local +z face; rotY +/-90 points it
+  // back down the small road toward the gate (left lands: +x,
+  // right lands: -x). Footprint |x| 29.3..33.7, z centre +/-2.5:
+  // clear of the last plot line (edge 27.5), fence (35.4) and tree.
+  add({ id: `land${land.slot}-house`, type: "house", x: land.side * 31.5,
+    y: 1.7, z: land.cz, sx: 5, sy: 3.4, sz: 4.4,
     rotY: land.side < 0 ? 90 : -90,
     color: ["#fef3c7", "#ffe4e6", "#dbeafe"][land.slot % 3],
     texture: "wood", solid: true });
@@ -262,7 +258,7 @@ const blocked = (x, z) =>
   || flowerPts.some((q) => Math.hypot(x - q[0], z - q[1]) < 1.6)
   || plots.some((p) => Math.hypot(x - p.x, z - p.z) < 1.8)
   || lands.some((l) => Math.sign(x) === l.side && Math.abs(x) > 4
-      && Math.abs(x) < 27 && Math.abs(z - l.cz) < 2)
+      && Math.abs(x) < 29.5 && Math.abs(z - l.cz) < 2)
   || objects.some((o) => { if (o.y - o.sy / 2 >= 2) return false;
       const rot = Math.abs(((o.rotY || 0) % 180 + 180) % 180) === 90;
       return Math.abs(x - o.x) < (rot ? o.sz : o.sx) / 2 + 0.9
@@ -300,7 +296,7 @@ const scene = {
     ownerName: "Mehedi",
     currencyName: "Farm Coins",
     startingCoins: 500,
-    multiplayer: { enabled: true, maxPlayers: 6, lands: 6, plotsPerLand: 60 },
+    multiplayer: { enabled: true, maxPlayers: 6, lands: 6, plotsPerLand: 100 },
     lands: lands.map((l) => ({ slot: l.slot, x: l.cx, z: l.cz, boardId: l.boardId })),
     plots,
     shop: SHOP_POINT,
@@ -318,13 +314,13 @@ for (const [label, p] of [["spawn", SPAWN], ["shop", SHOP_POINT],
   const hit = solidAt(p.x, p.z);
   if (hit.length) throw new Error(`${label} at ${p.x},${p.z} is inside solid ${hit[0].id}`);
 }
-if (plots.length !== 360) throw new Error(`expected 360 plots, got ${plots.length}`);
-if (plots.filter((p) => !p.locked).length !== 72)
-  throw new Error("first 12 plots per land open (72), rest group-locked");
+if (plots.length !== 600) throw new Error(`expected 600 plots, got ${plots.length}`);
+if (plots.filter((p) => !p.locked).length !== 60)
+  throw new Error("first line (10 plots) per land open (60), rest group-locked");
 for (let slot = 0; slot < 6; slot++) {
   const lp = plots.filter((p) => p.land === slot);
-  if (lp.length !== 60) throw new Error(`land ${slot} must have 60 plots`);
-  if (new Set(lp.map((p) => p.localId)).size !== 60)
+  if (lp.length !== 100) throw new Error(`land ${slot} must have 100 plots`);
+  if (new Set(lp.map((p) => p.localId)).size !== 100)
     throw new Error(`land ${slot} localIds not unique`);
   if (!objects.some((o) => o.id === `board-land-${slot}` && o.type === "sign"))
     throw new Error(`missing owner board land ${slot}`);
@@ -347,22 +343,43 @@ for (let slot = 0; slot < 6; slot++) {
       throw new Error(`land ${slot} missing solid ${part}`);
   if (objects.filter((o) => o.id.startsWith(`land${slot}-vine-`)).length < 20)
     throw new Error(`land ${slot} fence needs vines`);
-  for (const g of [0, 1, 2, 3, 4]) {
+  for (let g = 0; g < 10; g++) {
     const gp = plots.filter((p) => p.land === slot && p.group === g);
-    if (gp.length !== 12) throw new Error(`land ${slot} group ${g} must be 12`);
+    if (gp.length !== 10) throw new Error(`land ${slot} group ${g} must be 10 (one line)`);
     if (gp.some((p) => p.locked !== (g > 0) || p.groupPrice !== GROUP_PRICES[g]))
       throw new Error(`land ${slot} group ${g} lock/price wrong`);
   }
 }
 for (const land of lands) {
   const lp = plots.filter((p) => p.land === land.slot);
-  if (lp.filter((p) => p.z < land.cz).length !== 30
-      || lp.filter((p) => p.z > land.cz).length !== 30)
-    throw new Error(`land ${land.slot} plots must split 30/30 both sides of path`);
+  if (lp.filter((p) => p.z < land.cz).length !== 50
+      || lp.filter((p) => p.z > land.cz).length !== 50)
+    throw new Error(`land ${land.slot} plots must split 50/50 both sides of path`);
+  // 10 lines, each one x column with 5 plots each side of the road,
+  // ordered gate end -> house end as groups 0..9.
+  const lineXs = [...new Set(lp.map((p) => Math.abs(p.x)))].sort((a, b) => a - b);
+  if (lineXs.length !== 10) throw new Error(`land ${land.slot} must have 10 lines`);
+  lineXs.forEach((lx, line) => {
+    const col = lp.filter((p) => Math.abs(p.x) === lx);
+    if (col.length !== 10 || col.some((p) => p.group !== line)
+        || col.filter((p) => p.z < land.cz).length !== 5
+        || col.filter((p) => p.z > land.cz).length !== 5)
+      throw new Error(`land ${land.slot} line ${line} must be group ${line}, 5+5 around road`);
+    if (Math.abs(lx - (6.9 + line * 2.2)) > 0.01)
+      throw new Error(`land ${land.slot} line ${line} x=${lx} out of order/spacing`);
+  });
+  // House sideways at the far end of the small road, door facing it:
+  // centred on the road axis, door direction back toward the gate.
+  const house = objects.find((o) => o.id === `land${land.slot}-house`);
+  const doorDirX = Math.sin(house.rotY * Math.PI / 180);
+  if (house.z !== land.cz || Math.sign(house.x) !== land.side
+      || Math.abs(house.x) - 2.2 <= 27.5 || Math.abs(house.x) + 2.2 >= 35.4
+      || Math.sign(doorDirX) !== -land.side)
+    throw new Error(`land ${land.slot} house must sit past last line, door facing small road`);
   if (lp.some((p) => Math.abs(p.z - land.cz) < 1.4))
     throw new Error(`land ${land.slot} plot sits on the middle path`);
-  // Walk the whole middle path gate -> far end: no solid blocks it.
-  for (let d = 4.6; d <= 26.4; d += 0.7) {
+  // Walk the whole small road gate -> house door: no solid blocks it.
+  for (let d = 4.6; d <= 28.8; d += 0.7) {
     const hit = solidAt(land.side * d, land.cz);
     if (hit.length) throw new Error(`land ${land.slot} path blocked at x=${land.side * d} by ${hit[0].id}`);
   }
@@ -427,7 +444,7 @@ const out = join(dirname(fileURLToPath(import.meta.url)), "..",
 writeFileSync(out, JSON.stringify(scene, null, 1) + "\n");
 console.log(JSON.stringify({
   game: "FarmVerse", version: "2.4.0", multiplayer: true,
-  lands: 6, plotsPerLand: 60, plots: plots.length, crops: CROPS.length,
+  lands: 6, plotsPerLand: 100, plots: plots.length, crops: CROPS.length,
   objects: objects.length, platforms: platforms.length, flowers,
   spawn: SPAWN, shop: SHOP_POINT, market: MARKET_POINT,
   bounds: scene.bounds, unintendedOverlaps: overlaps.length,
