@@ -1,0 +1,3642 @@
+{
+ "format": "3d",
+ "version": 4,
+ "name": "FarmVerse",
+ "spawn": {
+  "x": -30,
+  "y": 0,
+  "z": -14
+ },
+ "platforms": [
+  {
+   "x": 0,
+   "y": -1,
+   "z": 0,
+   "w": 96,
+   "d": 72,
+   "h": 1,
+   "color": "#4ade80",
+   "texture": "grass"
+  },
+  {
+   "x": -30,
+   "y": -0.99,
+   "z": -22,
+   "w": 18,
+   "d": 14,
+   "h": 1,
+   "color": "#22c55e",
+   "texture": "grass"
+  },
+  {
+   "x": -32,
+   "y": -0.99,
+   "z": 16,
+   "w": 20,
+   "d": 15,
+   "h": 1,
+   "color": "#22c55e",
+   "texture": "grass"
+  },
+  {
+   "x": 0,
+   "y": -0.99,
+   "z": 0,
+   "w": 36,
+   "d": 28,
+   "h": 1,
+   "color": "#65a30d",
+   "texture": "grass"
+  },
+  {
+   "x": 0,
+   "y": -0.98,
+   "z": -14,
+   "w": 76,
+   "d": 4,
+   "h": 1,
+   "color": "#a16207",
+   "texture": "checker"
+  },
+  {
+   "x": 0,
+   "y": -0.98,
+   "z": 10,
+   "w": 76,
+   "d": 4,
+   "h": 1,
+   "color": "#a16207",
+   "texture": "checker"
+  },
+  {
+   "x": 0,
+   "y": -0.98,
+   "z": -2,
+   "w": 4,
+   "d": 28,
+   "h": 1,
+   "color": "#92400e",
+   "texture": "wood"
+  },
+  {
+   "x": 30,
+   "y": -0.98,
+   "z": -2,
+   "w": 4,
+   "d": 28,
+   "h": 1,
+   "color": "#92400e",
+   "texture": "wood"
+  },
+  {
+   "x": -31,
+   "y": -0.98,
+   "z": -2,
+   "w": 4,
+   "d": 28,
+   "h": 1,
+   "color": "#92400e",
+   "texture": "wood"
+  }
+ ],
+ "checkpoints": [],
+ "voidY": -10,
+ "sky": {
+  "color": "#87ceeb",
+  "fog": 170
+ },
+ "objects": [
+  {
+   "rotY": 0,
+   "texture": "brick",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "message",
+    "amount": 0,
+    "message": "Welcome to FarmVerse! Buy seeds at the shop, plant them in the field, and sell your harvest at the market.",
+    "target": ""
+   },
+   "id": "farmhouse",
+   "type": "house",
+   "x": -30,
+   "y": 3,
+   "z": -22,
+   "sx": 10,
+   "sy": 6,
+   "sz": 8,
+   "color": "#fef3c7"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "message",
+    "amount": 0,
+    "message": "The old red barn. Hay bales and tools live here.",
+    "target": ""
+   },
+   "id": "barn",
+   "type": "barn",
+   "x": -32,
+   "y": 3.5,
+   "z": 16,
+   "sx": 12,
+   "sy": 7,
+   "sz": 9,
+   "color": "#b91c1c"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "message",
+    "amount": 0,
+    "message": "Seed Shop — buy seeds here with Farm Coins.",
+    "target": ""
+   },
+   "id": "shop",
+   "type": "shop",
+   "x": 30,
+   "y": 2.5,
+   "z": -20,
+   "sx": 8,
+   "sy": 5,
+   "sz": 7,
+   "color": "#0ea5e9"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "message",
+    "amount": 0,
+    "message": "Farmers Market — sell your harvested crops here for Farm Coins.",
+    "target": ""
+   },
+   "id": "market",
+   "type": "market",
+   "x": 32,
+   "y": 2.5,
+   "z": 16,
+   "sx": 9,
+   "sy": 5,
+   "sz": 7,
+   "color": "#f59e0b"
+  },
+  {
+   "rotY": 0,
+   "texture": "checker",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "plot-1",
+   "type": "plot",
+   "x": -12,
+   "y": 0.15,
+   "z": -8,
+   "sx": 4,
+   "sy": 0.3,
+   "sz": 4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "checker",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "plot-2",
+   "type": "plot",
+   "x": -4,
+   "y": 0.15,
+   "z": -8,
+   "sx": 4,
+   "sy": 0.3,
+   "sz": 4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "checker",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "plot-3",
+   "type": "plot",
+   "x": 4,
+   "y": 0.15,
+   "z": -8,
+   "sx": 4,
+   "sy": 0.3,
+   "sz": 4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "checker",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "plot-4",
+   "type": "plot",
+   "x": 12,
+   "y": 0.15,
+   "z": -8,
+   "sx": 4,
+   "sy": 0.3,
+   "sz": 4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "checker",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "plot-5",
+   "type": "plot",
+   "x": -12,
+   "y": 0.15,
+   "z": 0,
+   "sx": 4,
+   "sy": 0.3,
+   "sz": 4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "checker",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "plot-6",
+   "type": "plot",
+   "x": -4,
+   "y": 0.15,
+   "z": 0,
+   "sx": 4,
+   "sy": 0.3,
+   "sz": 4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "checker",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "plot-7",
+   "type": "plot",
+   "x": 4,
+   "y": 0.15,
+   "z": 0,
+   "sx": 4,
+   "sy": 0.3,
+   "sz": 4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "checker",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "plot-8",
+   "type": "plot",
+   "x": 12,
+   "y": 0.15,
+   "z": 0,
+   "sx": 4,
+   "sy": 0.3,
+   "sz": 4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "checker",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "plot-9",
+   "type": "plot",
+   "x": -12,
+   "y": 0.15,
+   "z": 8,
+   "sx": 4,
+   "sy": 0.3,
+   "sz": 4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "checker",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "plot-10",
+   "type": "plot",
+   "x": -4,
+   "y": 0.15,
+   "z": 8,
+   "sx": 4,
+   "sy": 0.3,
+   "sz": 4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "checker",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "plot-11",
+   "type": "plot",
+   "x": 4,
+   "y": 0.15,
+   "z": 8,
+   "sx": 4,
+   "sy": 0.3,
+   "sz": 4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "checker",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "plot-12",
+   "type": "plot",
+   "x": 12,
+   "y": 0.15,
+   "z": 8,
+   "sx": 4,
+   "sy": 0.3,
+   "sz": 4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "fence-n1",
+   "type": "box",
+   "x": -9,
+   "y": 0.5,
+   "z": -13,
+   "sx": 14,
+   "sy": 1,
+   "sz": 0.3,
+   "color": "#92400e"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "fence-n2",
+   "type": "box",
+   "x": 9,
+   "y": 0.5,
+   "z": -13,
+   "sx": 14,
+   "sy": 1,
+   "sz": 0.3,
+   "color": "#92400e"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "fence-s1",
+   "type": "box",
+   "x": -9,
+   "y": 0.5,
+   "z": 13,
+   "sx": 14,
+   "sy": 1,
+   "sz": 0.3,
+   "color": "#92400e"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "fence-s2",
+   "type": "box",
+   "x": 9,
+   "y": 0.5,
+   "z": 13,
+   "sx": 14,
+   "sy": 1,
+   "sz": 0.3,
+   "color": "#92400e"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "fence-w1",
+   "type": "box",
+   "x": -16,
+   "y": 0.5,
+   "z": -7.5,
+   "sx": 0.3,
+   "sy": 1,
+   "sz": 11,
+   "color": "#92400e"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "fence-w2",
+   "type": "box",
+   "x": -16,
+   "y": 0.5,
+   "z": 7.5,
+   "sx": 0.3,
+   "sy": 1,
+   "sz": 11,
+   "color": "#92400e"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "fence-e1",
+   "type": "box",
+   "x": 16,
+   "y": 0.5,
+   "z": -7.5,
+   "sx": 0.3,
+   "sy": 1,
+   "sz": 11,
+   "color": "#92400e"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "fence-e2",
+   "type": "box",
+   "x": 16,
+   "y": 0.5,
+   "z": 7.5,
+   "sx": 0.3,
+   "sy": 1,
+   "sz": 11,
+   "color": "#92400e"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "fence-post-1",
+   "type": "box",
+   "x": -16,
+   "y": 0.65,
+   "z": -13,
+   "sx": 0.45,
+   "sy": 1.3,
+   "sz": 0.45,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "fence-post-2",
+   "type": "box",
+   "x": 16,
+   "y": 0.65,
+   "z": -13,
+   "sx": 0.45,
+   "sy": 1.3,
+   "sz": 0.45,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "fence-post-3",
+   "type": "box",
+   "x": -16,
+   "y": 0.65,
+   "z": 13,
+   "sx": 0.45,
+   "sy": 1.3,
+   "sz": 0.45,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "fence-post-4",
+   "type": "box",
+   "x": 16,
+   "y": 0.65,
+   "z": 13,
+   "sx": 0.45,
+   "sy": 1.3,
+   "sz": 0.45,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "fence-post-5",
+   "type": "box",
+   "x": -2,
+   "y": 0.65,
+   "z": -13,
+   "sx": 0.45,
+   "sy": 1.3,
+   "sz": 0.45,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "fence-post-6",
+   "type": "box",
+   "x": 2,
+   "y": 0.65,
+   "z": -13,
+   "sx": 0.45,
+   "sy": 1.3,
+   "sz": 0.45,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "fence-post-7",
+   "type": "box",
+   "x": -2,
+   "y": 0.65,
+   "z": 13,
+   "sx": 0.45,
+   "sy": 1.3,
+   "sz": 0.45,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "fence-post-8",
+   "type": "box",
+   "x": 2,
+   "y": 0.65,
+   "z": 13,
+   "sx": 0.45,
+   "sy": 1.3,
+   "sz": 0.45,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "checker",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "pond-rim",
+   "type": "cylinder",
+   "x": 39,
+   "y": 0.06,
+   "z": -2,
+   "sx": 13,
+   "sy": 0.12,
+   "sz": 13,
+   "color": "#fde68a"
+  },
+  {
+   "rotY": 0,
+   "texture": "water",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "message",
+    "amount": 0,
+    "message": "A clear little pond. The crops love this water!",
+    "target": ""
+   },
+   "id": "pond",
+   "type": "cylinder",
+   "x": 39,
+   "y": 0.14,
+   "z": -2,
+   "sx": 11,
+   "sy": 0.16,
+   "sz": 11,
+   "color": "#38bdf8"
+  },
+  {
+   "rotY": 0,
+   "texture": "stone",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "pond-rock-1",
+   "type": "rock",
+   "x": 33.5,
+   "y": 0.7,
+   "z": -7.5,
+   "sx": 1.4,
+   "sy": 1.4,
+   "sz": 1.4,
+   "color": "#94a3b8"
+  },
+  {
+   "rotY": 0,
+   "texture": "stone",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "pond-rock-2",
+   "type": "rock",
+   "x": 44,
+   "y": 0.9,
+   "z": 3.5,
+   "sx": 1.8,
+   "sy": 1.8,
+   "sz": 1.8,
+   "color": "#94a3b8"
+  },
+  {
+   "rotY": 0,
+   "texture": "stone",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "pond-rock-3",
+   "type": "rock",
+   "x": 35,
+   "y": 0.55,
+   "z": 4,
+   "sx": 1.1,
+   "sy": 1.1,
+   "sz": 1.1,
+   "color": "#94a3b8"
+  },
+  {
+   "rotY": 0,
+   "texture": "grass",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "hill-1",
+   "type": "sphere",
+   "x": -44,
+   "y": -4,
+   "z": -31,
+   "sx": 16,
+   "sy": 16,
+   "sz": 16,
+   "color": "#16a34a"
+  },
+  {
+   "rotY": 0,
+   "texture": "grass",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "hill-2",
+   "type": "cone",
+   "x": 44,
+   "y": -4.5,
+   "z": -31,
+   "sx": 18,
+   "sy": 18,
+   "sz": 18,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 0,
+   "texture": "grass",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "hill-3",
+   "type": "sphere",
+   "x": -44,
+   "y": -4.5,
+   "z": 31,
+   "sx": 18,
+   "sy": 18,
+   "sz": 18,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 0,
+   "texture": "grass",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "hill-4",
+   "type": "cone",
+   "x": 45,
+   "y": -3.75,
+   "z": 30,
+   "sx": 15,
+   "sy": 15,
+   "sz": 15,
+   "color": "#16a34a"
+  },
+  {
+   "rotY": 0,
+   "texture": "grass",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "hill-5",
+   "type": "sphere",
+   "x": 0,
+   "y": -3.5,
+   "z": -33,
+   "sx": 14,
+   "sy": 14,
+   "sz": 14,
+   "color": "#22c55e"
+  },
+  {
+   "rotY": 0,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-1",
+   "type": "tree",
+   "x": -40,
+   "y": 2.5,
+   "z": -16,
+   "sx": 2.2,
+   "sy": 5,
+   "sz": 2.2,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 37,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-2",
+   "type": "tree",
+   "x": -40,
+   "y": 2.5,
+   "z": 2,
+   "sx": 2.7,
+   "sy": 5,
+   "sz": 2.7,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 74,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-3",
+   "type": "tree",
+   "x": -40,
+   "y": 2.5,
+   "z": 26,
+   "sx": 3.2,
+   "sy": 5,
+   "sz": 3.2,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 111,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-4",
+   "type": "tree",
+   "x": -20,
+   "y": 2.5,
+   "z": -28,
+   "sx": 2.2,
+   "sy": 5,
+   "sz": 2.2,
+   "color": "#65a30d"
+  },
+  {
+   "rotY": 148,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-5",
+   "type": "tree",
+   "x": -14,
+   "y": 2.5,
+   "z": -24,
+   "sx": 2.7,
+   "sy": 5,
+   "sz": 2.7,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 185,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-6",
+   "type": "tree",
+   "x": -20,
+   "y": 2.5,
+   "z": 24,
+   "sx": 3.2,
+   "sy": 5,
+   "sz": 3.2,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 222,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-7",
+   "type": "tree",
+   "x": -14,
+   "y": 2.5,
+   "z": 28,
+   "sx": 2.2,
+   "sy": 5,
+   "sz": 2.2,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 259,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-8",
+   "type": "tree",
+   "x": 18,
+   "y": 2.5,
+   "z": -26,
+   "sx": 2.7,
+   "sy": 5,
+   "sz": 2.7,
+   "color": "#65a30d"
+  },
+  {
+   "rotY": 296,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-9",
+   "type": "tree",
+   "x": 22,
+   "y": 2.5,
+   "z": -28,
+   "sx": 3.2,
+   "sy": 5,
+   "sz": 3.2,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 333,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-10",
+   "type": "tree",
+   "x": 40,
+   "y": 2.5,
+   "z": -26,
+   "sx": 2.2,
+   "sy": 5,
+   "sz": 2.2,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 10,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-11",
+   "type": "tree",
+   "x": 20,
+   "y": 2.5,
+   "z": 26,
+   "sx": 2.7,
+   "sy": 5,
+   "sz": 2.7,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 47,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-12",
+   "type": "tree",
+   "x": 24,
+   "y": 2.5,
+   "z": 24,
+   "sx": 3.2,
+   "sy": 5,
+   "sz": 3.2,
+   "color": "#65a30d"
+  },
+  {
+   "rotY": 84,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-13",
+   "type": "tree",
+   "x": 42,
+   "y": 2.5,
+   "z": 24,
+   "sx": 2.2,
+   "sy": 5,
+   "sz": 2.2,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 121,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-14",
+   "type": "tree",
+   "x": -24,
+   "y": 2.5,
+   "z": -6,
+   "sx": 2.7,
+   "sy": 5,
+   "sz": 2.7,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 158,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-15",
+   "type": "tree",
+   "x": 20,
+   "y": 2.5,
+   "z": -6,
+   "sx": 3.2,
+   "sy": 5,
+   "sz": 3.2,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 195,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-16",
+   "type": "tree",
+   "x": -24,
+   "y": 2.5,
+   "z": 6,
+   "sx": 2.2,
+   "sy": 5,
+   "sz": 2.2,
+   "color": "#65a30d"
+  },
+  {
+   "rotY": 232,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-17",
+   "type": "tree",
+   "x": 20,
+   "y": 2.5,
+   "z": 4,
+   "sx": 2.7,
+   "sy": 5,
+   "sz": 2.7,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 269,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-18",
+   "type": "tree",
+   "x": 8,
+   "y": 2.5,
+   "z": -28,
+   "sx": 3.2,
+   "sy": 5,
+   "sz": 3.2,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 306,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-19",
+   "type": "tree",
+   "x": -6,
+   "y": 2.5,
+   "z": 28,
+   "sx": 2.2,
+   "sy": 5,
+   "sz": 2.2,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 343,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "tree-20",
+   "type": "tree",
+   "x": 12,
+   "y": 2.5,
+   "z": 28,
+   "sx": 2.7,
+   "sy": 5,
+   "sz": 2.7,
+   "color": "#65a30d"
+  },
+  {
+   "rotY": 0,
+   "texture": "checker",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "hay-1",
+   "type": "cylinder",
+   "x": -24,
+   "y": 0.8,
+   "z": 18,
+   "sx": 1.6,
+   "sy": 1.6,
+   "sz": 1.6,
+   "color": "#facc15"
+  },
+  {
+   "rotY": 40,
+   "texture": "checker",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "hay-2",
+   "type": "cylinder",
+   "x": -23,
+   "y": 0.8,
+   "z": 14.5,
+   "sx": 1.6,
+   "sy": 1.6,
+   "sz": 1.6,
+   "color": "#facc15"
+  },
+  {
+   "rotY": 80,
+   "texture": "checker",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "hay-3",
+   "type": "cylinder",
+   "x": -25.5,
+   "y": 0.8,
+   "z": 21,
+   "sx": 1.6,
+   "sy": 1.6,
+   "sz": 1.6,
+   "color": "#facc15"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "crate-1",
+   "type": "box",
+   "x": 25,
+   "y": 0.6,
+   "z": -16.5,
+   "sx": 1.2,
+   "sy": 1.2,
+   "sz": 1.2,
+   "color": "#b45309"
+  },
+  {
+   "rotY": 25,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "crate-2",
+   "type": "box",
+   "x": 35,
+   "y": 0.6,
+   "z": -16.5,
+   "sx": 1.2,
+   "sy": 1.2,
+   "sz": 1.2,
+   "color": "#b45309"
+  },
+  {
+   "rotY": 50,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "crate-3",
+   "type": "box",
+   "x": 26.5,
+   "y": 0.6,
+   "z": 13,
+   "sx": 1.2,
+   "sy": 1.2,
+   "sz": 1.2,
+   "color": "#b45309"
+  },
+  {
+   "rotY": 75,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "crate-4",
+   "type": "box",
+   "x": 37.5,
+   "y": 0.6,
+   "z": 13,
+   "sx": 1.2,
+   "sy": 1.2,
+   "sz": 1.2,
+   "color": "#b45309"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "message",
+    "amount": 0,
+    "message": "FarmVerse — 1) Buy seeds at the blue shop. 2) Plant in the field. 3) Harvest and sell at the market!",
+    "target": ""
+   },
+   "id": "sign-welcome",
+   "type": "sign",
+   "x": -26,
+   "y": 1,
+   "z": -12,
+   "sx": 2,
+   "sy": 2,
+   "sz": 0.3,
+   "color": "#92400e"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "message",
+    "amount": 0,
+    "message": "Seed Shop ->",
+    "target": ""
+   },
+   "id": "sign-shop",
+   "type": "sign",
+   "x": 26.5,
+   "y": 1,
+   "z": -14,
+   "sx": 2,
+   "sy": 2,
+   "sz": 0.3,
+   "color": "#0369a1"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "message",
+    "amount": 0,
+    "message": "Farmers Market ->",
+    "target": ""
+   },
+   "id": "sign-market",
+   "type": "sign",
+   "x": 27,
+   "y": 1,
+   "z": 10,
+   "sx": 2,
+   "sy": 2,
+   "sz": 0.3,
+   "color": "#b45309"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "message",
+    "amount": 0,
+    "message": "Your field: 12 plots. Walk up to a plot to plant, water and harvest.",
+    "target": ""
+   },
+   "id": "sign-field",
+   "type": "sign",
+   "x": 3.5,
+   "y": 1,
+   "z": -12,
+   "sx": 2,
+   "sy": 2,
+   "sz": 0.3,
+   "color": "#166534"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": true,
+   "animation": {
+    "kind": "bounce",
+    "axis": "y",
+    "distance": 0.12,
+    "speed": 2
+   },
+   "logic": {
+    "onTouch": "message",
+    "amount": 0,
+    "message": "Howdy! Start with carrots — they grow in 3 minutes. Sell well and you will unlock new crops as you level up!",
+    "target": ""
+   },
+   "id": "farmer",
+   "type": "npc",
+   "x": -24,
+   "y": 0.9,
+   "z": 10,
+   "sx": 0.9,
+   "sy": 1.8,
+   "sz": 0.9,
+   "color": "#16a34a"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "sun",
+   "type": "sphere",
+   "x": 34,
+   "y": 30,
+   "z": -34,
+   "sx": 6,
+   "sy": 6,
+   "sz": 6,
+   "color": "#fde047"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "move",
+    "axis": "x",
+    "distance": 3,
+    "speed": 0.4
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "cloud-1",
+   "type": "sphere",
+   "x": -28,
+   "y": 24,
+   "z": -26,
+   "sx": 10,
+   "sy": 3.2,
+   "sz": 6,
+   "color": "#ffffff"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "move",
+    "axis": "x",
+    "distance": 3,
+    "speed": 0.4
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "cloud-2",
+   "type": "sphere",
+   "x": 6,
+   "y": 27,
+   "z": -30,
+   "sx": 12,
+   "sy": 3.84,
+   "sz": 7.199999999999999,
+   "color": "#ffffff"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "move",
+    "axis": "x",
+    "distance": 3,
+    "speed": 0.4
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "cloud-3",
+   "type": "sphere",
+   "x": 30,
+   "y": 23,
+   "z": 18,
+   "sx": 9,
+   "sy": 2.88,
+   "sz": 5.3999999999999995,
+   "color": "#ffffff"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "move",
+    "axis": "x",
+    "distance": 3,
+    "speed": 0.4
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "cloud-4",
+   "type": "sphere",
+   "x": -34,
+   "y": 26,
+   "z": 22,
+   "sx": 11,
+   "sy": 3.52,
+   "sz": 6.6,
+   "color": "#ffffff"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "move",
+    "axis": "x",
+    "distance": 3,
+    "speed": 0.4
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "cloud-5",
+   "type": "sphere",
+   "x": 0,
+   "y": 29,
+   "z": 28,
+   "sx": 10,
+   "sy": 3.2,
+   "sz": 6,
+   "color": "#ffffff"
+  },
+  {
+   "rotY": 144,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-1",
+   "type": "star",
+   "x": 20.23,
+   "y": 0.35,
+   "z": 32.86,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#f43f5e"
+  },
+  {
+   "rotY": 345,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-2",
+   "type": "cone",
+   "x": -40.68,
+   "y": 0.35,
+   "z": -25.72,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#a855f7"
+  },
+  {
+   "rotY": 104,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-3",
+   "type": "star",
+   "x": 17.67,
+   "y": 0.35,
+   "z": 15.88,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#facc15"
+  },
+  {
+   "rotY": 354,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-4",
+   "type": "cone",
+   "x": 6.38,
+   "y": 0.35,
+   "z": -19.38,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#ffffff"
+  },
+  {
+   "rotY": 43,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-5",
+   "type": "star",
+   "x": -24.05,
+   "y": 0.35,
+   "z": 32.53,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#fb923c"
+  },
+  {
+   "rotY": 279,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-6",
+   "type": "cone",
+   "x": 5.25,
+   "y": 0.35,
+   "z": -23.86,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#ec4899"
+  },
+  {
+   "rotY": 136,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-7",
+   "type": "star",
+   "x": -5.16,
+   "y": 0.35,
+   "z": -32.18,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#f43f5e"
+  },
+  {
+   "rotY": 323,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-8",
+   "type": "cone",
+   "x": -39.18,
+   "y": 0.35,
+   "z": -28.87,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#a855f7"
+  },
+  {
+   "rotY": 87,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-9",
+   "type": "star",
+   "x": 5.85,
+   "y": 0.35,
+   "z": 30.87,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#facc15"
+  },
+  {
+   "rotY": 40,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-10",
+   "type": "cone",
+   "x": -36.95,
+   "y": 0.35,
+   "z": -7.19,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#ffffff"
+  },
+  {
+   "rotY": 76,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-11",
+   "type": "star",
+   "x": 41.95,
+   "y": 0.35,
+   "z": -17.22,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#fb923c"
+  },
+  {
+   "rotY": 153,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-12",
+   "type": "cone",
+   "x": 8.33,
+   "y": 0.35,
+   "z": 27.3,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#ec4899"
+  },
+  {
+   "rotY": 46,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-13",
+   "type": "star",
+   "x": -36.75,
+   "y": 0.35,
+   "z": -32.27,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#f43f5e"
+  },
+  {
+   "rotY": 182,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-14",
+   "type": "cone",
+   "x": -19.16,
+   "y": 0.35,
+   "z": 2.49,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#a855f7"
+  },
+  {
+   "rotY": 340,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-15",
+   "type": "star",
+   "x": -41.26,
+   "y": 0.35,
+   "z": -22.78,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#facc15"
+  },
+  {
+   "rotY": 226,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-16",
+   "type": "cone",
+   "x": -42.33,
+   "y": 0.35,
+   "z": -30.95,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#ffffff"
+  },
+  {
+   "rotY": 219,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-17",
+   "type": "star",
+   "x": -4.91,
+   "y": 0.35,
+   "z": 24.92,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#fb923c"
+  },
+  {
+   "rotY": 203,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-18",
+   "type": "cone",
+   "x": 43.44,
+   "y": 0.35,
+   "z": -24.45,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#ec4899"
+  },
+  {
+   "rotY": 201,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-19",
+   "type": "star",
+   "x": -17.74,
+   "y": 0.35,
+   "z": -24.46,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#f43f5e"
+  },
+  {
+   "rotY": 296,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-20",
+   "type": "cone",
+   "x": 40.22,
+   "y": 0.35,
+   "z": -28.52,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#a855f7"
+  },
+  {
+   "rotY": 69,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-21",
+   "type": "star",
+   "x": 20.76,
+   "y": 0.35,
+   "z": -21.82,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#facc15"
+  },
+  {
+   "rotY": 209,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-22",
+   "type": "cone",
+   "x": 38.09,
+   "y": 0.35,
+   "z": 27.25,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#ffffff"
+  },
+  {
+   "rotY": 37,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-23",
+   "type": "star",
+   "x": 7.62,
+   "y": 0.35,
+   "z": 26.57,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#fb923c"
+  },
+  {
+   "rotY": 288,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-24",
+   "type": "cone",
+   "x": 7.5,
+   "y": 0.35,
+   "z": 14.38,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#ec4899"
+  },
+  {
+   "rotY": 241,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-25",
+   "type": "star",
+   "x": -10.14,
+   "y": 0.35,
+   "z": -28.36,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#f43f5e"
+  },
+  {
+   "rotY": 187,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-26",
+   "type": "cone",
+   "x": -13.56,
+   "y": 0.35,
+   "z": -3.58,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#a855f7"
+  },
+  {
+   "rotY": 214,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-27",
+   "type": "star",
+   "x": -4.85,
+   "y": 0.35,
+   "z": 4.2,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#facc15"
+  },
+  {
+   "rotY": 40,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-28",
+   "type": "cone",
+   "x": 24.36,
+   "y": 0.35,
+   "z": 3,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#ffffff"
+  },
+  {
+   "rotY": 38,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-29",
+   "type": "star",
+   "x": -37.66,
+   "y": 0.35,
+   "z": 31.81,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#fb923c"
+  },
+  {
+   "rotY": 164,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-30",
+   "type": "cone",
+   "x": -18.77,
+   "y": 0.35,
+   "z": 30.69,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#ec4899"
+  },
+  {
+   "rotY": 237,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-31",
+   "type": "star",
+   "x": 37.77,
+   "y": 0.35,
+   "z": 21.6,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#f43f5e"
+  },
+  {
+   "rotY": 1,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-32",
+   "type": "cone",
+   "x": -39.69,
+   "y": 0.35,
+   "z": -5.96,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#a855f7"
+  },
+  {
+   "rotY": 143,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-33",
+   "type": "star",
+   "x": 24.61,
+   "y": 0.35,
+   "z": 19.48,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#facc15"
+  },
+  {
+   "rotY": 95,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-34",
+   "type": "cone",
+   "x": -17.15,
+   "y": 0.35,
+   "z": -18.14,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#ffffff"
+  },
+  {
+   "rotY": 325,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-35",
+   "type": "star",
+   "x": -6.34,
+   "y": 0.35,
+   "z": 25.9,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#fb923c"
+  },
+  {
+   "rotY": 302,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-36",
+   "type": "cone",
+   "x": -20.47,
+   "y": 0.35,
+   "z": -24.06,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#ec4899"
+  },
+  {
+   "rotY": 75,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-37",
+   "type": "star",
+   "x": 8.31,
+   "y": 0.35,
+   "z": 14.34,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#f43f5e"
+  },
+  {
+   "rotY": 181,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-38",
+   "type": "cone",
+   "x": -19.9,
+   "y": 0.35,
+   "z": 5.52,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#a855f7"
+  },
+  {
+   "rotY": 220,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-39",
+   "type": "star",
+   "x": -36.73,
+   "y": 0.35,
+   "z": -29.69,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#facc15"
+  },
+  {
+   "rotY": 36,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-40",
+   "type": "cone",
+   "x": -13.66,
+   "y": 0.35,
+   "z": 24.56,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#ffffff"
+  },
+  {
+   "rotY": 149,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-41",
+   "type": "star",
+   "x": 41.75,
+   "y": 0.35,
+   "z": -32.05,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#fb923c"
+  },
+  {
+   "rotY": 190,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-42",
+   "type": "cone",
+   "x": -26.14,
+   "y": 0.35,
+   "z": 24.66,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#ec4899"
+  },
+  {
+   "rotY": 103,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-43",
+   "type": "star",
+   "x": 39.67,
+   "y": 0.35,
+   "z": -29.73,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#f43f5e"
+  },
+  {
+   "rotY": 219,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-44",
+   "type": "cone",
+   "x": -40.39,
+   "y": 0.35,
+   "z": -31.5,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#a855f7"
+  },
+  {
+   "rotY": 238,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-45",
+   "type": "star",
+   "x": -18.02,
+   "y": 0.35,
+   "z": -9.53,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#facc15"
+  },
+  {
+   "rotY": 168,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-46",
+   "type": "cone",
+   "x": -21.11,
+   "y": 0.35,
+   "z": 14.52,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#ffffff"
+  },
+  {
+   "rotY": 262,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-47",
+   "type": "star",
+   "x": 17.15,
+   "y": 0.35,
+   "z": -0.05,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#fb923c"
+  },
+  {
+   "rotY": 107,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "bob",
+    "axis": "y",
+    "distance": 0.08,
+    "speed": 1.5
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "flower-48",
+   "type": "cone",
+   "x": 4.03,
+   "y": 0.35,
+   "z": 3.96,
+   "sx": 0.55,
+   "sy": 0.7,
+   "sz": 0.55,
+   "color": "#ec4899"
+  }
+ ],
+ "triggers": [
+  {
+   "x": -30,
+   "y": 1,
+   "z": -14,
+   "r": 5,
+   "action": "message",
+   "message": "Welcome to FarmVerse! You have 500 Farm Coins. The seed shop is east along the path."
+  }
+ ],
+ "rules": {
+  "lives": 99
+ },
+ "farming": {
+  "enabled": true,
+  "currencyName": "Farm Coins",
+  "startingCoins": 500,
+  "plots": [
+   {
+    "id": "plot-1",
+    "x": -12,
+    "y": 0,
+    "z": -8
+   },
+   {
+    "id": "plot-2",
+    "x": -4,
+    "y": 0,
+    "z": -8
+   },
+   {
+    "id": "plot-3",
+    "x": 4,
+    "y": 0,
+    "z": -8
+   },
+   {
+    "id": "plot-4",
+    "x": 12,
+    "y": 0,
+    "z": -8
+   },
+   {
+    "id": "plot-5",
+    "x": -12,
+    "y": 0,
+    "z": 0
+   },
+   {
+    "id": "plot-6",
+    "x": -4,
+    "y": 0,
+    "z": 0
+   },
+   {
+    "id": "plot-7",
+    "x": 4,
+    "y": 0,
+    "z": 0
+   },
+   {
+    "id": "plot-8",
+    "x": 12,
+    "y": 0,
+    "z": 0
+   },
+   {
+    "id": "plot-9",
+    "x": -12,
+    "y": 0,
+    "z": 8
+   },
+   {
+    "id": "plot-10",
+    "x": -4,
+    "y": 0,
+    "z": 8
+   },
+   {
+    "id": "plot-11",
+    "x": 4,
+    "y": 0,
+    "z": 8
+   },
+   {
+    "id": "plot-12",
+    "x": 12,
+    "y": 0,
+    "z": 8
+   }
+  ],
+  "shop": {
+   "x": 30,
+   "y": 0,
+   "z": -14
+  },
+  "market": {
+   "x": 32,
+   "y": 0,
+   "z": 10
+  },
+  "crops": [
+   {
+    "id": "carrot",
+    "name": "Carrot",
+    "seedPrice": 10,
+    "sellPrice": 18,
+    "growthSec": 180,
+    "yield": 3,
+    "color": "#f97316",
+    "unlockLevel": 1
+   },
+   {
+    "id": "potato",
+    "name": "Potato",
+    "seedPrice": 15,
+    "sellPrice": 28,
+    "growthSec": 240,
+    "yield": 3,
+    "color": "#b45309",
+    "unlockLevel": 2
+   },
+   {
+    "id": "tomato",
+    "name": "Tomato",
+    "seedPrice": 25,
+    "sellPrice": 48,
+    "growthSec": 300,
+    "yield": 4,
+    "color": "#dc2626",
+    "unlockLevel": 3
+   },
+   {
+    "id": "wheat",
+    "name": "Wheat",
+    "seedPrice": 20,
+    "sellPrice": 42,
+    "growthSec": 360,
+    "yield": 5,
+    "color": "#eab308",
+    "unlockLevel": 4
+   },
+   {
+    "id": "corn",
+    "name": "Corn",
+    "seedPrice": 35,
+    "sellPrice": 70,
+    "growthSec": 420,
+    "yield": 3,
+    "color": "#facc15",
+    "unlockLevel": 5
+   },
+   {
+    "id": "cabbage",
+    "name": "Cabbage",
+    "seedPrice": 45,
+    "sellPrice": 95,
+    "growthSec": 480,
+    "yield": 2,
+    "color": "#22c55e",
+    "unlockLevel": 6
+   },
+   {
+    "id": "strawberry",
+    "name": "Strawberry",
+    "seedPrice": 60,
+    "sellPrice": 140,
+    "growthSec": 600,
+    "yield": 4,
+    "color": "#ec4899",
+    "unlockLevel": 7
+   },
+   {
+    "id": "pumpkin",
+    "name": "Pumpkin",
+    "seedPrice": 90,
+    "sellPrice": 220,
+    "growthSec": 720,
+    "yield": 2,
+    "color": "#ea580c",
+    "unlockLevel": 8
+   },
+   {
+    "id": "sunflower",
+    "name": "Sunflower",
+    "seedPrice": 110,
+    "sellPrice": 280,
+    "growthSec": 840,
+    "yield": 3,
+    "color": "#f59e0b",
+    "unlockLevel": 9
+   },
+   {
+    "id": "watermelon",
+    "name": "Watermelon",
+    "seedPrice": 150,
+    "sellPrice": 400,
+    "growthSec": 960,
+    "yield": 2,
+    "color": "#16a34a",
+    "unlockLevel": 10
+   }
+  ]
+ }
+}

@@ -1,0 +1,48 @@
+{
+  "category": "farming",
+  "characterSystem": {
+    "animation": "platform-controlled",
+    "characters": [
+      "boy",
+      "girl"
+    ],
+    "customization": "choice-of-boy-or-girl-only",
+    "movement": "platform-controlled",
+    "protected": true
+  },
+  "controls": {
+    "keyboard": [
+      "WASD/Arrows move",
+      "Space jump",
+      "Shift sprint",
+      "Mouse drag camera"
+    ],
+    "touch": [
+      "Virtual joystick move",
+      "Drag screen camera",
+      "Jump button"
+    ]
+  },
+  "description": "FarmVerse: a cozy 3D farm. Buy seeds at the shop with Farm Coins, plant and grow 10 crops (carrot to watermelon) on 12 plots, harvest, and sell at the farmers market to level up and unlock better crops. Open-ended \u2014 no timer, no finish gate.",
+  "entryScene": "scene.json",
+  "farming": {
+    "crops": 10,
+    "currencyName": "Farm Coins",
+    "plots": 12,
+    "startingCoins": 500
+  },
+  "id": "farmverse",
+  "maxPlayers": 50,
+  "rules": {
+    "checkpoints": 0,
+    "fallRespawn": "spawn",
+    "lives": 99,
+    "scoring": "farm-coins",
+    "timerSec": 0,
+    "winCondition": "open-ended"
+  },
+  "sceneFormat": "3d",
+  "sceneVersion": 4,
+  "title": "FarmVerse",
+  "version": "1.0.0"
+}
