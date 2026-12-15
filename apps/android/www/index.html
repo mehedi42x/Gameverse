@@ -679,7 +679,7 @@ setTimeout(function(){
 
 /* Build stamp: shown in Settings so the owner can verify the phone
    really installed the new APK (versionCode also bumps per CI run). */
-var GV_BUILD = "2026-12-16 body-fix";
+var GV_BUILD = "2026-12-16 anim-speed";
 window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
@@ -2696,6 +2696,20 @@ var joy = { x:0, y:0, active:false };
 var resetJoystick = null; /* installed by the controls block below */
 var cam = { yaw:0, pitch:0.32, dist:9.5, x:0, y:0, z:0, init:false };
 var P = { walk:4.2, sprint:6, grav:18, jump:6.57, half:0.35, height:1.8 };
+/* Standard animation clock rate (animT units/sec). Boy gait phase =
+   animT*2.6 and Girl clip time = animT*clipMult, both tuned to this:
+   idle 0.60 (breath ~5.8s, idle clip 1.0x), walk 4.2m/s -> 3.37
+   (gait 1.40 cycles/s = 2.8 steps/s, walk clip 3.27x of its 2.33s
+   loop = 0.71s/cycle, stride matches ground speed), sprint 6m/s ->
+   3.90 capped (gait 1.61 cycles/s = 3.2 steps/s, run clip 2.03x of
+   its 1.25s loop = 0.62s/cycle). The old 0.6+speed*1.35 gave 6.27
+   at walk / 8.70 at sprint — roughly double standard, "super fast".
+   Remote players use the same rate so their gait matches local. */
+function gvAnimRate(speed, pose){
+  if (pose === "lie" && speed > 0.1) return 1.25;  /* crawl ~0.93s/cycle */
+  if (pose === "sit" && speed > 0.1) return 1.6;   /* crouch-walk */
+  return Math.min(3.9, 0.6 + Math.max(0, speed) * 0.66);
+}
 var frameDt = 0.016, popupOpen = false;
 var gameSettings = { sens:1, music:true, sound:true, volume:0.8, quality:"high", invert:false, autoQuality:true, zoomPct:100, profiler:false, autoCam:false, autoCamV:2, showFps:false };
 try { var _gs = JSON.parse(localStorage.getItem("gv_game_settings") || "{}");
@@ -4720,7 +4734,7 @@ function lobbyStepRemotes(dt){
       }
       r.speed = Math.hypot(px - r.rx, pz - r.rz) / Math.max(dt, 0.001);
       r.rx = px; r.ry = py; r.rz = pz; r.ryaw = prot;
-      r.animT += dt * Math.max(0.25, Math.min(1.6, r.speed / 5));
+      r.animT += dt * gvAnimRate(r.speed, r.pose);
       continue;
     }
     var k = Math.min(1, dt * 6);
@@ -4731,7 +4745,7 @@ function lobbyStepRemotes(dt){
     while (dy > Math.PI) dy -= Math.PI * 2;
     while (dy < -Math.PI) dy += Math.PI * 2;
     r.ryaw += dy * k;
-    r.animT += dt * Math.max(0.25, Math.min(1.6, r.speed / 5));
+    r.animT += dt * gvAnimRate(r.speed, r.pose);
   }
 }
 var farmReadySeen = {}, farmHintShown = {};
@@ -7799,7 +7813,7 @@ function step(dt){
   game.vx += game.kbX * dt * 6; game.vz += game.kbZ * dt * 6;
   var kbDecay = Math.exp(-6 * dt); game.kbX *= kbDecay; game.kbZ *= kbDecay;
   game.speed2d = speed;
-  game.animT += dt * (game.pose === "lie" && speed > 0.1 ? 1.15 : game.pose === "sit" && speed > 0.1 ? 1.35 : 0.6 + speed * 1.35);
+  game.animT += dt * gvAnimRate(speed, game.pose);
   if (keys.jump) game.jumpBuf = 0.12; else game.jumpBuf = Math.max(0, game.jumpBuf - dt);
   if (game.jumpBuf > 0 && (game.grounded || game.coyote > 0)) {
     game.vy = P.jump; game.grounded = false; game.coyote = 0; game.jumpBuf = 0;
@@ -10364,7 +10378,7 @@ function queueGirlRigged(x, y, z, yaw, speed, grounded, animT, sitT, lieT){
     girlClipPose(p[0], p[1], p[2] * standW / total, first); first = false;
   });
   if (sitW / total >= 0.001) {
-    girlClipPose("sit", animT, sitW / total, first); first = false;
+    girlClipPose("sit", animT * 0.83, sitW / total, first); first = false;
   }
   if (lieW / total >= 0.001) {
     girlClipPose(moving ? "crawl" : "prone", animT * 0.9, lieW / total, first);
