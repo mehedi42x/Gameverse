@@ -1,5 +1,15 @@
 # GV Economy Service
 
+> **Single-backend merge — standalone Worker deprecated.** GameVerse now has
+> one backend: the `gameverse-api` Worker (`backend/api-worker`) serves every
+> economy route itself by importing `handleEconomyRequest` from
+> `src/index.ts` here (same D1 binding, same session auth). Do **not** deploy
+> the standalone `gameverse-economy` Worker anymore; this package is kept as
+> a library (its default export still works standalone for local testing).
+> Website and Android app point their economy base URL at `gameverse-api`.
+> If a payment provider is ever configured, its webhook secret
+> (`PAYMENT_WEBHOOK_SECRET`) goes on `gameverse-api`.
+
 Backend for the two-currency economy: **GV Coin** (global, platform-only)
 and per-game **G Coin** (developer sets the exchange rate, G per 1 GV).
 
