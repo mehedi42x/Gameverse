@@ -3625,7 +3625,11 @@ function farmNormState(raw, cfg){
   return st;
 }
 function farmPlotUnlocked(st, cfg, id){
-  var pl = cfg ? cfg.plots.filter(function(q){ return q.id === String(id); })[0] : null;
+  /* Plain loop, not filter(): this runs per plot inside farmSig, and
+     filter allocated a 480-entry scan + array for every plot. */
+  var pl = null, sid = String(id);
+  if (cfg) for (var i = 0; i < cfg.plots.length; i++)
+    if (cfg.plots[i].id === sid) { pl = cfg.plots[i]; break; }
   if (pl && !pl.locked) return true;
   return !!(st && Array.isArray(st.unlockedPlots)
     && st.unlockedPlots.indexOf(String(id)) >= 0);
@@ -4307,9 +4311,10 @@ function lobbyStepRemotes(dt){
       game.x += (ct.x - game.x) * ck; game.z += (ct.z - game.z) * ck; }
   }
   var renderT = performance.now() - 80; // interpolation delay
-  Object.keys(lobby.members).forEach(function(id){
+  var _ownId = state.user ? state.user.id : null;
+  for (var id in lobby.members) { // no keys array / closure per frame
     var r = lobby.members[id];
-    if (state.user && id === state.user.id) return;
+    if (id === _ownId) continue;
     var _pr2 = dt * 4.5;
     r.sitT = (r.sitT || 0) + Math.max(-_pr2, Math.min(_pr2,
       (r.pose === "sit" ? 1 : 0) - (r.sitT || 0)));
@@ -4336,7 +4341,7 @@ function lobbyStepRemotes(dt){
       r.speed = Math.hypot(px - r.rx, pz - r.rz) / Math.max(dt, 0.001);
       r.rx = px; r.ry = py; r.rz = pz; r.ryaw = prot;
       r.animT += dt * Math.max(0.25, Math.min(1.6, r.speed / 5));
-      return;
+      continue;
     }
     var k = Math.min(1, dt * 6);
     var dx = r.tx - r.rx, dz = r.tz - r.rz;
@@ -4347,7 +4352,7 @@ function lobbyStepRemotes(dt){
     while (dy < -Math.PI) dy += Math.PI * 2;
     r.ryaw += dy * k;
     r.animT += dt * Math.max(0.25, Math.min(1.6, r.speed / 5));
-  });
+  }
 }
 var farmReadySeen = {}, farmHintShown = {};
 function farmSave(flush){
@@ -4474,9 +4479,7 @@ function farmSaveInvDelta(cropId, delta){
 }
 function farmOwnPlots(){
   if (!farmCfg) return [];
-  return farmCfg.multiplayer
-    ? farmCfg.plots.filter(function(p){ return p.land === lobby.slot; })
-    : farmCfg.plots;
+  return farmOwnPlotsCached(); // cached; callers only iterate it
 }
 function farmServerIdFor(clientPlotId){
   if (!farmServerActive()) return null;
@@ -4894,27 +4897,123 @@ function farmRemoteApply(d){
   if (sig !== farmRemote.sig) { farmRemote.sig = sig; farmCache = null; }
   return true;
 }
+/* Hot-path lookups for the 120 ms farmSig / 12.5 Hz prompt scans.
+   farmCfg is replaced wholesale on farm enter and its crops/plots are
+   never mutated afterwards (only plot .id flips with lobby slot, which
+   is part of the plot-index cache key), so these indexes stay exact. */
+var _farmCropIdx = null, _farmCropIdxCfg = null;
+function farmCropIdx(){
+  if (_farmCropIdxCfg !== farmCfg) {
+    _farmCropIdx = Object.create(null);
+    if (farmCfg) for (var i = 0; i < farmCfg.crops.length; i++)
+      _farmCropIdx[farmCfg.crops[i].id] = farmCfg.crops[i];
+    _farmCropIdxCfg = farmCfg;
+  }
+  return _farmCropIdx;
+}
+function farmCropFast(id){
+  if (!farmCfg) return null;
+  return farmCropIdx()[String(id)] || null;
+}
+/* farmStage() math inlined (one call, no farmProgress round-trip);
+   identical result for planted plots, -1 when crop is unknown. */
+function farmStageFast(ps, crop, now){
+  if (!crop) return -1;
+  var prog;
+  if (ps.readyAtMs) prog = 1 - (ps.readyAtMs - now) / (crop.growthSec * 1000);
+  else if (!ps.plantedAt) prog = 0;
+  else {
+    var eff = (ps.watered && ps.wateredAt)
+      ? Math.max(0, ps.wateredAt - ps.plantedAt) * 0.5
+        + Math.max(0, now - ps.wateredAt)
+      : Math.max(0, now - ps.plantedAt) * 0.5;
+    prog = eff / (crop.growthSec * 1000);
+  }
+  return prog >= 1 ? 4 : prog <= 0 ? 0 : Math.floor(prog * 4);
+}
+var _farmOwnCache = null, _farmOwnCfg = null, _farmOwnSlot = -1;
+function farmOwnPlotsCached(){
+  if (_farmOwnCfg !== farmCfg || _farmOwnSlot !== lobby.slot) {
+    _farmOwnCache = !farmCfg ? []
+      : farmCfg.multiplayer
+        ? farmCfg.plots.filter(function(p){ return p.land === lobby.slot; })
+        : farmCfg.plots;
+    _farmOwnCfg = farmCfg; _farmOwnSlot = lobby.slot;
+  }
+  return _farmOwnCache;
+}
+var _farmTplCache = null, _farmTplCfg = null, _farmTplSlot = -1;
+function farmTemplateUnlocked(){
+  /* Per-plot "template says unlocked" flags (parallel to cfg.plots),
+     exact farmPlotUnlocked first-match semantics, computed once. */
+  if (_farmTplCfg !== farmCfg || _farmTplSlot !== lobby.slot) {
+    var byId = farmPlotById(), plots = farmCfg ? farmCfg.plots : [];
+    _farmTplCache = new Array(plots.length);
+    for (var i = 0; i < plots.length; i++) {
+      var pl = byId[plots[i].id];
+      _farmTplCache[i] = !!(pl && !pl.locked);
+    }
+    _farmTplCfg = farmCfg; _farmTplSlot = lobby.slot;
+  }
+  return _farmTplCache;
+}
+var _farmUnlockedSet = null, _farmUnlockedSrc = null, _farmUnlockedLen = -1;
+function farmUnlockedSet(){
+  var list = (farmState && Array.isArray(farmState.unlockedPlots))
+    ? farmState.unlockedPlots : null;
+  if (_farmUnlockedSrc !== list
+      || _farmUnlockedLen !== (list ? list.length : 0)) {
+    _farmUnlockedSet = new Set(list || []);
+    _farmUnlockedSrc = list;
+    _farmUnlockedLen = list ? list.length : 0;
+  }
+  return _farmUnlockedSet;
+}
+var _farmPlotIdx = null, _farmPlotIdxCfg = null, _farmPlotIdxSlot = -1;
+function farmPlotById(){
+  if (_farmPlotIdxCfg !== farmCfg || _farmPlotIdxSlot !== lobby.slot) {
+    _farmPlotIdx = Object.create(null);
+    if (farmCfg) for (var i = 0; i < farmCfg.plots.length; i++) {
+      var p = farmCfg.plots[i];
+      if (!(p.id in _farmPlotIdx)) _farmPlotIdx[p.id] = p; // first match wins
+    }
+    _farmPlotIdxCfg = farmCfg; _farmPlotIdxSlot = lobby.slot;
+  }
+  return _farmPlotIdx;
+}
+var _farmEmptyShared = { state:"empty", cropId:null, plantedAt:null,
+  watered:false, wateredAt:null, mutation:null }; // read-only stand-in
 function farmRemoteSig(){
-  var now = Date.now(), parts = [];
-  Object.keys(farmRemote.lands).sort().forEach(function(slot){
-    var land = farmRemote.lands[slot];
-    Object.keys(land.plots).sort().forEach(function(id){
-      var ps = land.plots[id], stage = -1;
-      if (ps.state === "planted") {
-        var crop = farmCrop(farmCfg, ps.cropId);
-        stage = crop ? farmStage(ps, crop, now) : -1;
-      }
-      parts.push(slot + ":" + id + ":" + ps.state + ":"
+  /* Same string as before, built with plain loops: no parts array,
+     no per-plot closures (this runs inside farmSig every 120 ms). */
+  var now = Date.now(), out = "", first = true;
+  var cropIdx = farmCropIdx();
+  var slots = Object.keys(farmRemote.lands).sort();
+  for (var s = 0; s < slots.length; s++) {
+    var slot = slots[s], land = farmRemote.lands[slot];
+    var ids = Object.keys(land.plots).sort();
+    for (var i = 0; i < ids.length; i++) {
+      var ps = land.plots[ids[i]], stage = -1;
+      if (ps.state === "planted")
+        stage = farmStageFast(ps, cropIdx[ps.cropId], now);
+      out += (first ? "" : "|") + slot + ":" + ids[i] + ":" + ps.state + ":"
         + (ps.cropId || "") + ":" + stage + ":"
-        + (ps.watered ? "w" : "") + ":" + (ps._unlocked ? "u" : ""));
-    });
-    if (land.unlocked) parts.push(slot + ":unlocked:"
-      + Object.keys(land.unlocked).sort().join(","));
-    land.decorations.forEach(function(d){
-      parts.push(slot + ":decor:" + d.id + d.kind + d.x + "," + d.z);
-    });
-  });
-  return parts.join("|");
+        + (ps.watered ? "w" : "") + ":" + (ps._unlocked ? "u" : "");
+      first = false;
+    }
+    if (land.unlocked) {
+      out += (first ? "" : "|") + slot + ":unlocked:"
+        + Object.keys(land.unlocked).sort().join(",");
+      first = false;
+    }
+    for (var d = 0; d < land.decorations.length; d++) {
+      var dec = land.decorations[d];
+      out += (first ? "" : "|") + slot + ":decor:" + dec.id + dec.kind
+        + dec.x + "," + dec.z;
+      first = false;
+    }
+  }
+  return out;
 }
 /* Effective plot view for rendering: own land from save/server
    state, other lands from the remote snapshot (or empty template). */
@@ -5216,18 +5315,27 @@ function farmDecorRemove(id){
 }
 function drawFarmDecorations(){
   if (!farmCfg || !farmState || !game) return;
-  var range = drawDist();
-  var items = (farmState.decorations || []).filter(function(d){
-    return !farmCfg.multiplayer || d.land === lobby.slot; });
-  if (farmCfg.multiplayer && typeof farmRemote !== "undefined")
-    Object.keys(farmRemote.lands).forEach(function(slot){
-      if (Number(slot) === lobby.slot) return;
-      items = items.concat(farmRemote.lands[slot].decorations || []);
-    });
-  items.forEach(function(d){
-    if (Math.hypot(d.x - game.x, d.z - game.z) > range) return;
+  var range = drawDist(), range2 = range * range;
+  /* Direct loops in the same order (own land, then remote lands):
+     no filter/concat/keys allocations on cache rebuild. */
+  var items = farmState.decorations || [];
+  var remoteLands = (farmCfg.multiplayer
+    && typeof farmRemote !== "undefined") ? farmRemote.lands : null;
+  for (var pass = 0; pass < 2; pass++) {
+   var list = pass === 0 ? items : null;
+   var slots = pass === 1 && remoteLands ? Object.keys(remoteLands) : null;
+   for (var si = 0; si < (slots ? slots.length : 1); si++) {
+    if (slots) {
+      if (Number(slots[si]) === lobby.slot) continue;
+      list = remoteLands[slots[si]].decorations || [];
+    }
+    for (var di = 0; di < list.length; di++) {
+    var d = list[di];
+    if (pass === 0 && farmCfg.multiplayer && d.land !== lobby.slot) continue;
+    var ddx = d.x - game.x, ddz = d.z - game.z;
+    if (ddx * ddx + ddz * ddz > range2) continue;
     var def = farmDecorDef(d.kind);
-    if (!def) return;
+    if (!def) continue; // was a forEach-callback return: skip this item
     var y = typeof d.y === "number" ? d.y : 0;
     CT = { x:d.x, y:y, z:d.z, yaw:d.rot || 0,
       cos:Math.cos(d.rot || 0), sin:Math.sin(d.rot || 0), sx:1, sy:1 };
@@ -5285,7 +5393,9 @@ function drawFarmDecorations(){
       default:
         oBox(0, 0.4, 0, 0.8, 0.8, 0.8, col);
     }
-  });
+    }
+   }
+  }
   curTex = 0;
 }
 
@@ -5313,49 +5423,81 @@ function farmEquipLabel(item){
            text:(FARM_CROP_ICON[item.cropId] || "") + " " + (farmState.seeds[item.cropId] || 0),
            name:c ? c.name : item.cropId };
 }
+/* Cached refs + last-written HUD values: farmUpdateHud runs on every
+   farm action / sync state flip, and used to re-set coins/level
+   innerHTML (re-parsing the <img>), rebuild the sync title with a
+   regex, and read bar.innerHTML (DOM serialization) every call. */
+var _farmHudEls = null, _farmHudCache = {};
 function farmUpdateHud(){
-  var hud = $("farmHud"), bar = $("farmHotbar"); if (!hud) return;
-  var hc = $("hudCenter");
-  if (!farmCfg || !farmState) {
-    hud.style.display = "none"; if (bar) bar.style.display = "none";
-    if (hc) hc.style.display = ""; return;
+  if (!_farmHudEls || !_farmHudEls.hud.isConnected) {
+    var h = $("farmHud"); if (!h) return;
+    _farmHudEls = { hud:h, bar:$("farmHotbar"), hc:$("hudCenter"),
+      syncChip:$("farmSyncChip"), coins:$("farmCoinsChip"),
+      level:$("farmLevelChip"), fill:$("farmXpFill") };
+    _farmHudCache = {};
   }
-  if (hc) hc.style.display = "none"; // no timer/health bar while farming
-  hud.style.display = "flex";
-  var syncChip = $("farmSyncChip");
+  var hud = _farmHudEls.hud, bar = _farmHudEls.bar, hc = _farmHudEls.hc;
+  var cache = _farmHudCache;
+  if (!farmCfg || !farmState) {
+    if (hud.style.display !== "none") hud.style.display = "none";
+    if (bar && bar.style.display !== "none") bar.style.display = "none";
+    if (hc && hc.style.display !== "") hc.style.display = "";
+    return;
+  }
+  if (hc && hc.style.display !== "none")
+    hc.style.display = "none"; // no timer/health bar while farming
+  if (hud.style.display !== "flex") hud.style.display = "flex";
+  var syncChip = _farmHudEls.syncChip;
   if (syncChip) {
     var syncLabel = farmSyncChipHtml();
-    if (syncChip.textContent !== syncLabel)
-      syncChip.textContent = syncLabel;
-    syncChip.title = farmModeNote().replace(/<[^>]*>/g, "");
+    if (cache.syncLabel !== syncLabel) {
+      syncChip.textContent = syncLabel; cache.syncLabel = syncLabel;
+    }
+    var titleKey = farmServer.mode + "|" + farmServer.busy + "|"
+      + (farmServer.lastError || "");
+    if (cache.titleKey !== titleKey) {
+      syncChip.title = farmModeNote().replace(/<[^>]*>/g, "");
+      cache.titleKey = titleKey;
+    }
   }
-  $("farmCoinsChip").innerHTML = gvIcon("coin","sm") + " " + farmState.coins; // icon + number only
-  $("farmLevelChip").innerHTML = gvIcon("trophy","sm") + " Lv " + farmLevel(farmState.xp);
-  var fill = $("farmXpFill");
-  if (fill) fill.style.width = (farmState.xp % 100) + "%";
+  if (cache.coins !== farmState.coins && _farmHudEls.coins) {
+    _farmHudEls.coins.innerHTML = gvIcon("coin","sm") + " " + farmState.coins;
+    cache.coins = farmState.coins;
+  }
+  var lvl = farmLevel(farmState.xp);
+  if (cache.level !== lvl && _farmHudEls.level) {
+    _farmHudEls.level.innerHTML = gvIcon("trophy","sm") + " Lv " + lvl;
+    cache.level = lvl;
+  }
+  var xpPct = farmState.xp % 100;
+  if (cache.xpPct !== xpPct && _farmHudEls.fill) {
+    _farmHudEls.fill.style.width = xpPct + "%"; cache.xpPct = xpPct;
+  }
   if (!farmState.equip[0] && !farmState.equip[1]) {
     farmState.equip = [{ kind:"tool", tool:"hoe" },
                        { kind:"tool", tool:"water" }];
   }
   if (bar) { // exactly 3 slots: 2 equip slots + bag (no coin slot)
-    var mutBadge = "";
-    var mutCount = ["golden","diamond"].reduce(function(n, m){
-      return n + Object.keys(farmState.mutInv[m] || {}).reduce(
-        function(a, id){ return a + farmState.mutInv[m][id]; }, 0);
-    }, 0);
-    if (mutCount) mutBadge = '<span class="hb">' + gvIcon("coin") + '</span>';
-    var html = [0, 1].map(function(slot){
+    var mutCount = 0;
+    for (var mi = 0; mi < 2; mi++) {
+      var inv = farmState.mutInv[mi ? "diamond" : "golden"] || {};
+      for (var mid in inv) mutCount += inv[mid];
+    }
+    var html = "";
+    for (var slot = 0; slot < 2; slot++) {
       var item = farmState.equip[slot], lab = farmEquipLabel(item);
-      return '<button class="hotBox' + (item ? "" : " empty")
+      html += '<button class="hotBox' + (item ? "" : " empty")
         + (farmState.held === slot ? " held" : "")
         + '" data-equip-slot="' + slot + '" aria-label="Equip slot '
         + (slot + 1) + '"><span class="hi">' + lab.icon
         + '</span><span class="hc">' + lab.text + "</span></button>";
-    }).join("")
-      + '<button class="hotBox" data-hot="inv" aria-label="Open farm bag">'
-      + mutBadge + '<span class="hi">' + gvIcon("bag") + '</span><span class="hc">Bag</span></button>';
-    if (bar.innerHTML !== html) {
-      bar.innerHTML = html;
+    }
+    html += '<button class="hotBox" data-hot="inv" aria-label="Open farm bag">'
+      + (mutCount ? '<span class="hb">' + gvIcon("coin") + '</span>' : "")
+      + '<span class="hi">' + gvIcon("bag") + '</span><span class="hc">Bag</span></button>';
+    /* firstChild check: button-edit mode clears the hotbar externally. */
+    if (cache.hotHtml !== html || !bar.firstChild) {
+      bar.innerHTML = html; cache.hotHtml = html;
       Array.prototype.forEach.call(
         bar.querySelectorAll("[data-equip-slot]"), function(el){
           el.onclick = function(){
@@ -5368,9 +5510,10 @@ function farmUpdateHud(){
       Array.prototype.forEach.call(bar.querySelectorAll("[data-hot]"),
         function(el){ el.onclick = function(){ toggleBagGrid(); }; });
     }
-    bar.style.display = "flex";
+    if (bar.style.display !== "flex") bar.style.display = "flex";
   }
 }
+
 /* ---- Bag box-grid + near-player Add Friend / Gift ----
    Icon-first, minimal text: upper row = inventory (tools + bought
    seeds), lower row = harvested crops. Tap a box to select, Equip
@@ -5609,37 +5752,53 @@ function stepGiftCollect(){
     }).then(function(){ delete giftClaiming[g.id]; });
   });
 }
+var _giftCols = null;
 function drawGiftDrops(){
   if (!giftDrops.length || !game) return;
+  if (!_giftCols) _giftCols = [hexCol("#db2777", 1), hexCol("#7c3aed", 1),
+    hexCol("#facc15", 1)];
   var bob = Math.sin((game.animClock || 0) * 3) * 0.08;
-  giftDrops.forEach(function(g){
-    if (Math.hypot(g.x - game.x, g.z - game.z) > drawDist()) return;
+  var range = drawDist(), range2 = range * range;
+  var spin = (game.animClock || 0) * 0.8;
+  for (var i = 0; i < giftDrops.length; i++) {
+    var g = giftDrops[i];
+    var dx = g.x - game.x, dz = g.z - game.z;
+    if (dx * dx + dz * dz > range2) continue;
     var mine = state.user && g.toUserId === state.user.id;
     var y = (g.y || 0) + 0.32 + bob;
     pushBox(g.x, y, g.z, 0.62, 0.5, 0.62,
-      hexCol(mine ? "#db2777" : "#7c3aed", 1), (game.animClock || 0) * 0.8, 0);
+      mine ? _giftCols[0] : _giftCols[1], spin, 0);
     pushBox(g.x, y + 0.28, g.z, 0.7, 0.12, 0.7,
-      hexCol("#facc15", 1), (game.animClock || 0) * 0.8, 0); // lid
+      _giftCols[2], spin, 0); // lid
     pushBox(g.x, y, g.z, 0.14, 0.54, 0.66,
-      hexCol("#facc15", 1), (game.animClock || 0) * 0.8, 0); // ribbon
-  });
+      _giftCols[2], spin, 0); // ribbon
+  }
 }
 function farmNearTarget(){
   if (!farmCfg || !game) return null;
-  var best = null;
-  function consider(kind, id, pt, radius){
-    if (!pt) return;
-    var d = Math.hypot(game.x - pt.x, game.z - pt.z);
-    if (d <= (radius || 3.5) && Math.abs(game.y - pt.y) <= 4.5 &&
-        (!best || d < best.dist - 0.001))
-      best = { kind:kind, id:id, point:pt, dist:d };
+  /* Plain loop + axis pre-reject (hypot only for plots already within
+     radius on both axes): same winner/tie-break as the closure scan. */
+  var best = null, gx = game.x, gy = game.y, gz = game.z;
+  var plots = farmOwnPlotsCached(); // own land only, cached list
+  for (var i = 0; i < plots.length; i++) {
+    var p = plots[i];
+    var dx = gx - p.x; if (dx > 2.1 || dx < -2.1) continue;
+    var dz = gz - p.z; if (dz > 2.1 || dz < -2.1) continue;
+    if (Math.abs(gy - p.y) > 4.5) continue;
+    var d = Math.hypot(dx, dz);
+    if (d <= 2.1 && (!best || d < best.dist - 0.001))
+      best = { kind:"plot", id:p.id, point:p, dist:d };
   }
-  farmCfg.plots.forEach(function(p){
-    if (farmCfg.multiplayer && p.land !== lobby.slot) return; // own land only
-    consider("plot", p.id, p, 2.1);
-  });
-  consider("shop", null, farmCfg.shop);
-  consider("market", null, farmCfg.market);
+  for (var s = 0; s < 2; s++) {
+    var pt = s ? farmCfg.market : farmCfg.shop;
+    if (!pt) continue;
+    var sx = gx - pt.x; if (sx > 3.5 || sx < -3.5) continue;
+    var sz = gz - pt.z; if (sz > 3.5 || sz < -3.5) continue;
+    if (Math.abs(gy - pt.y) > 4.5) continue;
+    var sd = Math.hypot(sx, sz);
+    if (sd <= 3.5 && (!best || sd < best.dist - 0.001))
+      best = { kind:s ? "market" : "shop", id:null, point:pt, dist:sd };
+  }
   return best;
 }
 function farmPromptLabel(near, now){
@@ -5647,55 +5806,81 @@ function farmPromptLabel(near, now){
   if (near.kind === "shop") return gvIcon("store") + " STORE";
   if (near.kind === "market") return gvIcon("basket") + " SELL STORE";
   if (!farmPlotUnlocked(farmState, farmCfg, near.id)) {
-    var pl = farmCfg.plots.filter(function(q){ return q.id === near.id; })[0];
+    var pl = farmPlotById()[near.id] || near.point;
     return gvIcon("coin") + " Unlock " + (pl && pl.groupPrice > 0 ? "12 plots" : "plot")
       + " · " + (pl ? (pl.groupPrice || pl.price) : 0);
   }
-  var ps = farmPlotState(farmState, near.id);
+  var ps = (farmState.plots && farmState.plots[near.id]) || _farmEmptyShared;
   var serverPlot = !!farmServerIdFor(near.id);
   if (ps.state === "empty")
     return serverPlot ? gvIcon("sprout") + " Plant Seed"
                       : gvIcon("hoe") + " Prepare Soil";
   if (ps.state === "prepared") return gvIcon("sprout") + " Plant Seed";
-  var crop = farmCrop(farmCfg, ps.cropId);
+  var crop = farmCropFast(ps.cropId);
   if (serverPlot && !ps.watered)
     return gvIcon("watering") + " Water Crop"; // server: water first
   if (farmReady(ps, crop, now)) return gvIcon("basket") + " Harvest";
   if (!ps.watered) return gvIcon("watering") + " Water Crop";
   return gvIcon("sprout") + " Growing " + Math.floor(farmProgress(ps, crop, now) * 100) + "%";
 }
+/* Cached farm DOM refs + last-written values: the prompt scan runs at
+   12.5 Hz, and getElementById + unconditional style/innerHTML writes
+   (innerHTML reads serialize the DOM) were pure per-scan waste.
+   Elements are static in the page; isConnected guards a rebuild. */
+var _farmPromptEls = null, _farmPromptLabel = null, _farmPlaceText = null;
 function farmUpdatePrompt(){
-  var btn = $("farmInteractBtn"); if (!btn) return;
-  var placeBar = $("farmPlaceBar");
-  if (placeBar) {
-    placeBar.classList.toggle("open",
-      !!farmDecorPlaceKind && !!farmCfg && !popupOpen);
-    var pb = $("farmPlaceBtn"), pdef = farmDecorDef(farmDecorPlaceKind);
-    if (pb && pdef) pb.textContent = pdef.icon + " Place here ×"
-      + (farmState.decorInv[farmDecorPlaceKind] || 0);
+  if (!_farmPromptEls || !_farmPromptEls.btn.isConnected) {
+    var b = $("farmInteractBtn"); if (!b) return;
+    _farmPromptEls = { btn:b, placeBar:$("farmPlaceBar"),
+      placeBtn:$("farmPlaceBtn") };
+    _farmPromptLabel = null; _farmPlaceText = null;
   }
-  btn.disabled = !!farmServer.busy;
+  var btn = _farmPromptEls.btn, placeBar = _farmPromptEls.placeBar;
+  if (placeBar) {
+    var placeOpen = !!farmDecorPlaceKind && !!farmCfg && !popupOpen;
+    if (placeBar.classList.contains("open") !== placeOpen)
+      placeBar.classList.toggle("open", placeOpen);
+    var pb = _farmPromptEls.placeBtn, pdef = farmDecorDef(farmDecorPlaceKind);
+    if (pb && pdef) {
+      var placeText = pdef.icon + " Place here ×"
+        + (farmState.decorInv[farmDecorPlaceKind] || 0);
+      if (placeText !== _farmPlaceText) {
+        pb.textContent = placeText; _farmPlaceText = placeText;
+      }
+    }
+  }
+  var busy = !!farmServer.busy;
+  if (btn.disabled !== busy) btn.disabled = busy;
   if (!farmCfg || !farmState || !game || popupOpen || game.won || game.lost) {
-    btn.style.display = "none"; farmNear = null; return;
+    if (btn.style.display !== "none") btn.style.display = "none";
+    farmNear = null; return;
   }
   // One toast when a crop becomes ready (incl. offline growth).
   if (state.currentScreen === "gameScreen") {
-    var now = Date.now(), newly = 0;
-    farmCfg.plots.forEach(function(p){
-      if (farmCfg.multiplayer && p.land !== lobby.slot) return;
-      var ps = farmPlotState(farmState, p.id);
-      if (ps.state === "planted" &&
-          farmReady(ps, farmCrop(farmCfg, ps.cropId), now) &&
-          !farmReadySeen[p.id]) { farmReadySeen[p.id] = true; newly++; }
-    });
-  if (newly) { toast(newly + " crop(s) ready to harvest!");
-    gvSfx("pop", {}); }
+    var now = Date.now(), newly = 0, plots = farmOwnPlotsCached();
+    var own = farmState.plots || {};
+    for (var i = 0; i < plots.length; i++) {
+      var p = plots[i];
+      if (farmReadySeen[p.id]) continue;
+      var ps = own[p.id];
+      if (ps && ps.state === "planted" &&
+          farmReady(ps, farmCropFast(ps.cropId), now)) {
+        farmReadySeen[p.id] = true; newly++;
+      }
+    }
+    if (newly) { toast(newly + " crop(s) ready to harvest!");
+      gvSfx("pop", {}); }
   }
   farmNear = farmNearTarget();
-  if (!farmNear) { btn.style.display = "none"; return; }
+  if (!farmNear) {
+    if (btn.style.display !== "none") btn.style.display = "none";
+    return;
+  }
   var label = farmPromptLabel(farmNear, Date.now());
-  if (btn.innerHTML !== label) btn.innerHTML = label;
-  btn.style.display = "block";
+  if (label !== _farmPromptLabel) {
+    btn.innerHTML = label; _farmPromptLabel = label;
+  }
+  if (btn.style.display !== "block") btn.style.display = "block";
 }
 /* Tutorial: sequential hints driven by the player's actions. Returns a
    toast message when this action advances the tutorial, else null. */
@@ -6406,7 +6591,7 @@ function gvCEvent(name, args){
   try {
     var fn=gvC.program.functions[name];
     var loc=new Array(Math.max(fn.locals,args.length)).fill(0);
-    args.forEach(function(v,i){loc[i]=v;});
+    for (var i=0;i<args.length;i++) loc[i]=args[i];
     gvCRunCode(fn.code, loc, 0);
   } catch(e){ toast("Game logic stopped: "+e.message); gvC.program=null; }
 }
@@ -6951,7 +7136,10 @@ function nearby(range){
 }
 function step(dt){
   if (game.won || game.lost) return;
-  gvCEvent("gv_on_update", [dt]);
+  /* Fast path: no C program / no gv_on_update handler (e.g. FarmVerse)
+     must not allocate an args array 60x/sec just to no-op. */
+  if (gvC.program && gvC.program.functions.gv_on_update)
+    gvCEvent("gv_on_update", [dt]);
   game.animClock += dt;
   game.invuln = Math.max(0, game.invuln - dt);
   game.teleCd = Math.max(0, game.teleCd - dt);
@@ -8263,10 +8451,10 @@ function drawFarm(){
       pushBox(p.x, topY + 0.125, p.z + i * 0.95 * pk, plotSize * 0.78, 0.05, 0.4 * pk + 0.08,
         hexCol(ps.watered ? "#33200e" : "#5f3a1c", 1), 0, 0); // furrows
     if (ps.state !== "planted") return;
-    var crop = farmCrop(farmCfg, ps.cropId);
+    var crop = farmCropFast(ps.cropId);
     if (!crop) return;
     lodScale = lodFor(p, Math.hypot(p.x - game.x, p.z - game.z));
-    var stage = farmStage(ps, crop, now);
+    var stage = farmStageFast(ps, crop, now);
     var h = heights[stage] * (0.55 + pk * 0.45) * (crop.premium ? 1.35 : 1)
       * (crop.shape === "tall" ? 1.3 : 1);
     var mut = ps.mutation;
@@ -8620,24 +8808,47 @@ function drawFarm(){
 var farmCache = null;
 function farmSig(){
   if (!farmCfg || !farmState) return "";
-  var now = Date.now(), parts = [];
-  farmCfg.plots.forEach(function(p){
-    var view = farmPlotView(p), ps = view.ps;
-    var stage = -1;
-    if (ps.state === "planted") {
-      var crop = farmCrop(farmCfg, ps.cropId);
-      stage = crop ? farmStage(ps, crop, now) : -1;
+  /* Exact same signature string as before, but allocation-light:
+     farmPlotView() allocated an object per plot and farmPlotUnlocked()
+     filtered all plots per own plot — O(plots^2) every 120 ms, a
+     visible hitch on big multiplayer farms. Inline view + indexes. */
+  var now = Date.now(), out = "", plots = farmCfg.plots;
+  var own = farmState.plots || {};
+  var tpl = farmTemplateUnlocked(), unlockedSet = farmUnlockedSet();
+  var cropIdx = farmCropIdx();
+  for (var i = 0; i < plots.length; i++) {
+    var p = plots[i], ps, unlocked;
+    if (!farmCfg.multiplayer || p.land == null || p.land === lobby.slot) {
+      ps = own[p.id] || _farmEmptyShared;
+      unlocked = tpl[i] || unlockedSet.has(p.id);
+    } else {
+      var land = farmRemote.lands[p.land];
+      if (!land) { ps = _farmEmptyShared; unlocked = !p.locked; }
+      else {
+        ps = land.plots[p.localId] || land.plots[p.worldId]
+          || land.plots[p.id] || _farmEmptyShared;
+        unlocked = !p.locked || ps._unlocked === true
+          || !!(land.unlocked && (land.unlocked[p.localId]
+            || land.unlocked[p.worldId] || land.unlocked[p.id]));
+      }
     }
-    parts.push(ps.state + (ps.watered ? "w" : "") + ":" + (ps.cropId || "")
-      + ":" + stage + ":" + (ps.mutation || "")
-      + ":" + (view.unlocked ? "u" : "L"));
-  });
-  parts.push("decor:" + (farmState.decorations || []).map(function(d){
-    return d.id + d.kind + d.x + "," + d.z + "," + d.land;
-  }).join(";"));
+    var stage = -1;
+    if (ps.state === "planted")
+      stage = farmStageFast(ps, cropIdx[ps.cropId], now);
+    out += (i ? "|" : "") + ps.state + (ps.watered ? "w" : "") + ":"
+      + (ps.cropId || "") + ":" + stage + ":" + (ps.mutation || "")
+      + ":" + (unlocked ? "u" : "L");
+  }
+  out += (plots.length ? "|" : "") + "decor:";
+  var decors = farmState.decorations || [];
+  for (var d = 0; d < decors.length; d++) {
+    var dec = decors[d];
+    out += (d ? ";" : "") + dec.id + dec.kind + dec.x + "," + dec.z
+      + "," + dec.land;
+  }
   if (typeof farmRemote !== "undefined")
-    parts.push("remote:" + farmRemoteSig());
-  return parts.join("|");
+    out += "|remote:" + farmRemoteSig();
+  return out;
 }
 var _farmSigAt = 0, _farmSigVal = "";
 function drawFarmCached(){
@@ -8830,13 +9041,13 @@ function drawCharacter(remote){
   if (heldItem && handR) {
     var hx = handR[0], hy2 = handR[1], hz = handR[2];
     if (heldItem.kind === "seed") {
-      var hc = farmCrop(farmCfg, heldItem.cropId);
+      var hc = farmCropFast(heldItem.cropId);
       cBox([hx, hy2 - 0.08, hz + 0.05], [0.2, 0.26, 0.12],
            hexCol("#d6a35c", 1), 0);                       // seed bag
       cSphere([hx, hy2 + 0.08, hz + 0.05], [0.09, 0.09, 0.09],
               hexCol(hc ? hc.color : "#22c55e", 1), 9);   // crop on bag
     } else if (heldItem.kind === "crop" || heldItem.kind === "mutation") {
-      var cc = farmCrop(farmCfg, heldItem.cropId);
+      var cc = farmCropFast(heldItem.cropId);
       var heldCol = heldItem.mutation === "golden" ? "#facc15"
         : heldItem.mutation === "diamond" ? "#22d3ee"
         : (cc ? cc.color : "#22c55e");
@@ -8942,48 +9153,68 @@ function lookAt(eye, center, up){
 /* Nameplates: HTML pills projected above OTHER players' heads only
    (never your own). Hidden behind camera / off-screen / far away. */
 var nameplateEls = {};
+var _nameplateLayer = null, _nameplateFrame = 0;
 function updateNameplates(mvp){
-  var layer = $("nameplates"); if (!layer) return;
-  var seen = {};
+  /* Per frame with up to 49 remotes: no Object.keys/seen-object
+     allocation (generation stamp on each element instead), cached
+     layer ref, and transform/fontSize/opacity/display are only
+     written when the computed value actually changes. */
+  _nameplateFrame++;
   if (game && !popupOpen && state.currentScreen === "gameScreen"
       && typeof lobby !== "undefined" && lobby.joined) {
-    Object.keys(lobby.members).forEach(function(id){
-      if (state.user && id === state.user.id) return; // never own name
+    if (!_nameplateLayer || !_nameplateLayer.isConnected) {
+      _nameplateLayer = $("nameplates");
+      if (!_nameplateLayer) return;
+    }
+    var layer = _nameplateLayer;
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var ownId = state.user ? state.user.id : null;
+    for (var id in lobby.members) {
+      if (id === ownId) continue; // never own name
       var r = lobby.members[id];
-      var dist = Math.hypot(r.rx - game.x, r.rz - game.z);
-      if (dist > 45) return;
+      var dx = r.rx - game.x, dz = r.rz - game.z;
+      if (dx * dx + dz * dz > 2025) continue; // dist > 45
       var x = r.rx, y = (r.ry || 0) + 2.25 - 0.58 * (r.sitT || 0)
         - 1.45 * (r.lieT || 0), z = r.rz;
       var cw = mvp[3] * x + mvp[7] * y + mvp[11] * z + mvp[15];
-      if (cw <= 0.1) return; // behind camera
+      if (cw <= 0.1) continue; // behind camera
       var cx = (mvp[0] * x + mvp[4] * y + mvp[8] * z + mvp[12]) / cw;
       var cy = (mvp[1] * x + mvp[5] * y + mvp[9] * z + mvp[13]) / cw;
-      if (cx < -1.05 || cx > 1.05 || cy < -1.05 || cy > 1.05) return;
-      seen[id] = true;
+      if (cx < -1.05 || cx > 1.05 || cy < -1.05 || cy > 1.05) continue;
       var el = nameplateEls[id];
       if (!el) {
         el = document.createElement("div");
         el.className = "nameplate";
+        el._npRaw = el; // sentinel: forces first label write
         layer.appendChild(el);
         nameplateEls[id] = el;
       }
-      var label = String(r.username || "Player").slice(0, 24);
-      if (el.textContent !== label) el.textContent = label;
-      el.style.transform = "translate(-50%,-100%) translate3d("
-        + ((cx * 0.5 + 0.5) * window.innerWidth) + "px,"
-        + ((0.5 - cy * 0.5) * window.innerHeight) + "px,0)";
-      el.style.fontSize = Math.max(10,
-        Math.min(13, 150 / Math.max(dist, 6))) + "px";
-      el.style.opacity = dist > 35 ? "0.55" : "1";
-      el.style.display = "block";
-    });
-  }
-  Object.keys(nameplateEls).forEach(function(id){
-    if (!seen[id]) {
-      nameplateEls[id].remove();
-      delete nameplateEls[id];
+      el._npSeen = _nameplateFrame;
+      if (el._npRaw !== r.username) {
+        el._npRaw = r.username;
+        var label = String(r.username || "Player").slice(0, 24);
+        if (el.textContent !== label) el.textContent = label;
+      }
+      var px = (cx * 0.5 + 0.5) * vw, py = (0.5 - cy * 0.5) * vh;
+      if (el._npX !== px || el._npY !== py) {
+        el._npX = px; el._npY = py;
+        el.style.transform = "translate(-50%,-100%) translate3d("
+          + px + "px," + py + "px,0)";
+      }
+      var dist = Math.hypot(dx, dz);
+      var fs = Math.max(10, Math.min(13, 150 / Math.max(dist, 6)));
+      if (el._npFs !== fs) { el._npFs = fs; el.style.fontSize = fs + "px"; }
+      var op = dist > 35 ? "0.55" : "1";
+      if (el._npOp !== op) { el._npOp = op; el.style.opacity = op; }
+      if (el.style.display !== "block") el.style.display = "block";
     }
-  });
+  }
+  for (var nid in nameplateEls) {
+    if (nameplateEls[nid]._npSeen !== _nameplateFrame) {
+      nameplateEls[nid].remove();
+      delete nameplateEls[nid];
+    }
+  }
 }
 function clearNameplates(){
   Object.keys(nameplateEls).forEach(function(id){
@@ -9106,12 +9337,15 @@ function drawInner(dt){
   lodScale = qualityProfile(gameSettings.quality).charSeg; // hero max detail (Ultra denser)
   drawCharacter();
   if (farmCfg && farmCfg.multiplayer) {
-    Object.keys(lobby.members).forEach(function(id){
-      if (state.user && id === state.user.id) return;
-      var r = lobby.members[id];
-      if (Math.hypot(r.rx - game.x, r.rz - game.z) > drawDist()) return;
+    var _range = drawDist(), _range2 = _range * _range;
+    var _own = state.user ? state.user.id : null;
+    for (var _rid in lobby.members) {
+      if (_rid === _own) continue;
+      var r = lobby.members[_rid];
+      var _rdx = r.rx - game.x, _rdz = r.rz - game.z;
+      if (_rdx * _rdx + _rdz * _rdz > _range2) continue;
       drawCharacter(r); // remote Boy/Girl (nameplate overlay above head)
-    });
+    }
   }
   lodScale = 1;
   if (typeof drawGiftDrops === "function") drawGiftDrops();
