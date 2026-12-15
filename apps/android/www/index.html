@@ -1459,11 +1459,35 @@ function downloadAndInstall(g, manifest, onProgress){
    farming game's own local currency/crops live in save.farm (game
    progress only — nothing is minted into the GV ledger). */
 var pendingSaveApply = null; // save to restore on next startGame(game, scene)
+/* Yield to the main thread between heavy chunks so Android never
+   shows the ANR "wait / close app" dialog during load/save work. */
+function gvYield(){
+  return new Promise(function(resolve){
+    if (window.scheduler && scheduler.yield) {
+      scheduler.yield().then(resolve, function(){ setTimeout(resolve, 0); });
+    } else setTimeout(resolve, 0);
+  });
+}
+function gvNowMs(){
+  return (window.performance && performance.now)
+    ? performance.now() : Date.now();
+}
+/* Parsed-save cache: farmSave/syncSave/recordProgress used to
+   JSON.parse + JSON.stringify the whole save (100+ plots, decor,
+   inventory) several times per farm action on the main thread.
+   All writes go through writeLocalSave, so the cache stays exact. */
+var _localSaveCache = {};
 function localSave(gameId){
-  try { return JSON.parse(localStorage.getItem("gv_save_" + gameId) || "null"); }
-  catch(e){ return null; }
+  if (Object.prototype.hasOwnProperty.call(_localSaveCache, gameId))
+    return _localSaveCache[gameId];
+  var save = null;
+  try { save = JSON.parse(localStorage.getItem("gv_save_" + gameId) || "null"); }
+  catch(e){ save = null; }
+  _localSaveCache[gameId] = save;
+  return save;
 }
 function writeLocalSave(gameId, save){
+  _localSaveCache[gameId] = save;
   try { localStorage.setItem("gv_save_" + gameId, JSON.stringify(save)); } catch(e) {}
 }
 function saveQueue(){
@@ -1478,7 +1502,26 @@ function dequeueSave(gameId){
   var q = saveQueue().filter(function(id){ return id !== gameId; });
   try { localStorage.setItem("gv_save_queue", JSON.stringify(q)); } catch(e) {}
 }
+var _syncSaveInFlight = {}, _syncSaveDirty = {};
 function syncSave(gameId){
+  if (_syncSaveInFlight[gameId]) {
+    /* Coalesce: one PUT at a time, re-run once if dirtied. */
+    _syncSaveDirty[gameId] = true;
+    return _syncSaveInFlight[gameId];
+  }
+  var run = syncSaveNow(gameId);
+  _syncSaveInFlight[gameId] = run;
+  var settle = function(){
+    delete _syncSaveInFlight[gameId];
+    if (_syncSaveDirty[gameId]) {
+      delete _syncSaveDirty[gameId];
+      syncSave(gameId);
+    }
+  };
+  run.then(settle, settle);
+  return run;
+}
+function syncSaveNow(gameId){
   var save = localSave(gameId);
   if (!save) { dequeueSave(gameId); return Promise.resolve(false); }
   if (!state.token || !navigator.onLine) { queueSave(gameId); return Promise.resolve(false); }
@@ -1497,7 +1540,7 @@ function syncSave(gameId){
           dequeueSave(gameId); return true;
         }
         save.cloudVersion = d.version; writeLocalSave(gameId, save);
-        return syncSave(gameId);
+        return syncSaveNow(gameId); // already inside the dedupe slot
       }).catch(function(){ queueSave(gameId); return false; });
     }
     queueSave(gameId); return false;
@@ -1548,6 +1591,9 @@ function launchInstalled(gameId){
   return readPkg(gameId, inst.version).then(function(text){
     if (!text || text.length > MAX_PACKAGE_BYTES)
       throw new Error("installed package is corrupted");
+    /* Yield so the loading UI paints before the big synchronous
+       JSON.parse + normalize (ANR guard on low-end phones). */
+    return gvYield().then(function(){
     var scene = JSON.parse(text);
     gvNormalizeScene(scene); // defaults/caps; throws only if unplayable
     var reg = installedRegistry();
@@ -1555,12 +1601,15 @@ function launchInstalled(gameId){
     try { var p = played(); if (p.indexOf(gameId) < 0) { p.push(gameId);
       localStorage.setItem("gv_played", JSON.stringify(p)); } } catch(e) {}
     return loadSaveForLaunch(gameId).then(function(save){
+      return gvYield().then(function(){
       pendingSaveApply = save;
       // startGame handles its own failures (toast + back to game page)
       // and returns false; that is HANDLED — returning true here stops
       // playGame from re-downloading the same crashing package in a loop.
       startGame({ id: gameId, title: inst.title, version: inst.version }, scene);
       return true;
+      });
+    });
     });
   }).catch(function(e){
     // Corrupted/missing payload only: clean re-download, registry honest.
@@ -3429,6 +3478,29 @@ function gvTeleportDest(target, checkpoints, spawn, objects){
    wall-clock time, so crops keep growing offline. */
 /* FARM-PURE-START */
 function farmLevel(xp){ return 1 + Math.floor(Math.max(0, gvNum(xp, 0)) / 100); }
+/* ONE level truth: XP lives in the save, level may also arrive from
+   the server state, and the two used to disagree (shop/HUD read
+   save XP, the server-plot seed panel read only the stale server
+   level, so seeds stayed locked after levelling up). Every unlock
+   check uses the MAX of xp-derived, saved and server level. */
+function farmEffectiveLevel(st, extraLevel){
+  var lvl = farmLevel(st ? st.xp : 0);
+  if (st && farmCount(st.level) > lvl) lvl = farmCount(st.level);
+  if (farmCount(extraLevel) > lvl) lvl = farmCount(extraLevel);
+  return Math.max(1, lvl);
+}
+/* Merge a level/xp report (save restore or server state) into st
+   without ever going backwards: level = max of all sources, and xp
+   is floored to that level so xp-derived checks agree everywhere. */
+function farmSyncLevel(st, level, xp){
+  if (!st) return 1;
+  if (xp != null && farmCount(xp) > farmCount(st.xp))
+    st.xp = farmCount(xp);
+  var lvl = farmEffectiveLevel(st, level);
+  if (st.xp < (lvl - 1) * 100) st.xp = (lvl - 1) * 100;
+  st.level = lvl;
+  return lvl;
+}
 function farmCount(v){ return Math.max(0, Math.floor(gvNum(v, 0))); }
 function farmPoint(p){
   if (!p || typeof p !== "object") return null;
@@ -3444,7 +3516,7 @@ function farmNormConfig(raw, objects){
     return null;
   }
   var seen = {}, plots = [];
-  (Array.isArray(raw.plots) ? raw.plots.slice(0, 500) : []).forEach(function(p, i){
+  (Array.isArray(raw.plots) ? raw.plots.slice(0, 4000) : []).forEach(function(p, i){
     p = (p && typeof p === "object") ? p : {};
     var id = String(p.id != null ? p.id : "plot" + i);
     if (seen[id]) return; seen[id] = true;
@@ -3453,11 +3525,19 @@ function farmNormConfig(raw, objects){
       land:(typeof p.land === "number" && isFinite(p.land)) ? Math.floor(p.land) : null,
       x:gvNum(p.x, 0), y:gvNum(p.y, 0), z:gvNum(p.z, 0),
       locked:!!p.locked, price:farmCount(p.price),
-      group:farmCount(p.group), groupPrice:farmCount(p.groupPrice) });
+      /* group:null = scene gave no group (single-plot sale). A real
+         group 0 stays 0; coercing absent -> 0 made every ungrouped
+         plot claim group 0 and buy the wrong server group. */
+      group:(p.group == null || !isFinite(Number(p.group)))
+        ? null : Math.floor(Number(p.group)),
+      groupPrice:farmCount(p.groupPrice) });
   });
   if (!plots.length) objs.forEach(function(o){
     if (o.type !== "plot" || seen[o.id]) return; seen[o.id] = true;
-    plots.push({ id:String(o.id), x:o.x, y:o.y - (o.sy || 0) / 2, z:o.z });
+    plots.push({ id:String(o.id), worldId:String(o.id),
+      localId:String(o.id), land:null,
+      x:o.x, y:o.y - (o.sy || 0) / 2, z:o.z,
+      locked:false, price:0, group:null, groupPrice:0 });
   });
   seen = {};
   var crops = [];
@@ -3567,8 +3647,13 @@ function farmNormState(raw, cfg){
     });
     st.held = (raw.held === 0 || raw.held === 1) && st.equip[raw.held]
       ? raw.held : null;
-    if (Array.isArray(raw.unlockedPlots))
-      st.unlockedPlots = raw.unlockedPlots.map(String);
+    if (Array.isArray(raw.unlockedPlots)) {
+      var seenUp = {};
+      st.unlockedPlots = raw.unlockedPlots.map(String)
+        .filter(function(id){
+          if (seenUp[id]) return false; seenUp[id] = true; return true; });
+    }
+    st.level = Math.max(1, farmCount(raw.level) || 1);
     st.saveDebt = isFinite(Number(raw.saveDebt))
       ? Math.round(Number(raw.saveDebt)) : 0;
     var sid = (raw.saveInvDelta && typeof raw.saveInvDelta === "object")
@@ -3623,7 +3708,7 @@ function farmNormState(raw, cfg){
         && st.plots[pl.id].state === "planted");
     }).map(function(pl){ return pl.id; }) : [];
   }
-  st.level = farmLevel(st.xp);
+  farmSyncLevel(st); // never drop a saved level below xp, or vice versa
   return st;
 }
 function farmPlotUnlocked(st, cfg, id){
@@ -3636,27 +3721,85 @@ function farmPlotUnlocked(st, cfg, id){
   return !!(st && Array.isArray(st.unlockedPlots)
     && st.unlockedPlots.indexOf(String(id)) >= 0);
 }
-function farmBuyPlot(st, cfg, id){
-  var pl = cfg ? cfg.plots.filter(function(q){ return q.id === String(id); })[0] : null;
-  if (!pl) return { ok:false, code:"no_plot" };
-  if (farmPlotUnlocked(st, cfg, id)) return { ok:false, code:"already_unlocked" };
-  /* Group unlock: plots sharing land+group (12 at a time) open
-     together for one group price. Old single-plot scenes keep
-     working: no groupPrice means buy just this plot. */
-  var price = pl.groupPrice > 0 ? pl.groupPrice : pl.price;
-  if (st.coins < price) return { ok:false, code:"no_coins", price:price };
-  st.coins -= price;
-  if (!Array.isArray(st.unlockedPlots)) st.unlockedPlots = [];
-  var opened = 0;
-  cfg.plots.forEach(function(q){
-    var sameGroup = pl.groupPrice > 0 && q.land === pl.land
-      && q.group === pl.group;
-    if ((sameGroup || q.id === pl.id)
-        && st.unlockedPlots.indexOf(q.id) < 0) {
-      st.unlockedPlots.push(q.id); opened++;
+/* Generic plot-group catalog from scene data ONLY (no hardcoded
+   plots-per-land or group size: 12/60 today, 100/land in lines of
+   10 next, anything later). Groups are keyed land+group and sorted
+   ascending, so unlock order runs from one side. Price is the
+   scene groupPrice, else the per-plot price repeated on the group
+   (the server's own rule); the max member price wins so a stray 0
+   on one plot can never undercharge. land=null means every land. */
+function farmPlotGroups(cfg, st, land){
+  var byKey = {}, out = [];
+  if (!cfg) return out;
+  var unlocked = {};
+  if (st && Array.isArray(st.unlockedPlots))
+    st.unlockedPlots.forEach(function(id){ unlocked[String(id)] = true; });
+  cfg.plots.forEach(function(pl){
+    if (pl.group == null) return;
+    if (land != null && pl.land !== land) return;
+    var key = (pl.land == null ? "" : pl.land) + "|" + pl.group;
+    var g = byKey[key];
+    if (!g) {
+      g = byKey[key] = { group:pl.group, land:pl.land, price:0,
+        count:0, unlockedCount:0, lockedCount:0, firstLockedId:null };
+      out.push(g);
+    }
+    var price = pl.groupPrice > 0 ? pl.groupPrice : pl.price;
+    if (price > g.price) g.price = price;
+    g.count++;
+    if (!pl.locked || unlocked[pl.id]) g.unlockedCount++;
+    else {
+      g.lockedCount++;
+      if (g.firstLockedId == null) g.firstLockedId = pl.id;
     }
   });
-  return { ok:true, price:price, opened:opened };
+  out.sort(function(a, b){
+    return ((a.land || 0) - (b.land || 0)) || (a.group - b.group); });
+  return out;
+}
+/* The next group that may be bought (lowest not-fully-unlocked),
+   or null when every group is open. */
+function farmNextPlotGroup(cfg, st, land){
+  var groups = farmPlotGroups(cfg, st, land);
+  for (var i = 0; i < groups.length; i++)
+    if (groups[i].lockedCount > 0) return groups[i];
+  return null;
+}
+function farmBuyPlot(st, cfg, id){
+  var pl = null;
+  if (cfg) for (var i = 0; i < cfg.plots.length; i++)
+    if (cfg.plots[i].id === String(id)) { pl = cfg.plots[i]; break; }
+  if (!pl) return { ok:false, code:"no_plot" };
+  if (farmPlotUnlocked(st, cfg, id))
+    return { ok:false, code:"already_unlocked" };
+  /* Group unlock: every plot sharing land+group opens together for
+     one group price, whatever the group size is. Ungrouped plots
+     keep the old single-plot sale. */
+  var price = pl.price, group = null;
+  if (pl.group != null) {
+    var groups = farmPlotGroups(cfg, st, pl.land);
+    for (var gi = 0; gi < groups.length; gi++)
+      if (groups[gi].group === pl.group) {
+        price = groups[gi].price; group = groups[gi]; break;
+      }
+  }
+  if (st.coins < price)
+    return { ok:false, code:"no_coins", price:price,
+             have:st.coins, group:pl.group };
+  st.coins -= price;
+  if (!Array.isArray(st.unlockedPlots)) st.unlockedPlots = [];
+  var have = {};
+  st.unlockedPlots.forEach(function(x){ have[String(x)] = true; });
+  var opened = 0;
+  cfg.plots.forEach(function(q){
+    var sameGroup = pl.group != null && q.land === pl.land
+      && q.group === pl.group;
+    if ((sameGroup || q.id === pl.id) && !have[q.id]) {
+      have[q.id] = true; st.unlockedPlots.push(q.id); opened++;
+    }
+  });
+  return { ok:true, price:price, opened:opened, group:pl.group,
+           count:group ? group.count : 1 };
 }
 function farmPlotState(st, id){
   return (st && st.plots && st.plots[id]) || farmEmptyPlot();
@@ -3697,9 +3840,9 @@ function farmRemainingSec(plot, crop, now){
   return Math.ceil(leftMs / (plot && plot.watered ? 1 : 0.5) / 1000);
 }
 function farmGainXp(st, amount){
-  var before = farmLevel(st.xp);
-  st.xp += Math.max(0, farmCount(amount));
-  st.level = farmLevel(st.xp);
+  var before = farmEffectiveLevel(st);
+  st.xp = farmCount(st.xp) + Math.max(0, farmCount(amount));
+  farmSyncLevel(st);
   return st.level > before ? st.level : 0; // new level, or 0
 }
 function farmPrepare(st, id, cfg){
@@ -3748,8 +3891,9 @@ function farmHarvest(st, cfg, id, now){
 function farmBuy(st, cfg, cropId){
   var crop = farmCrop(cfg, cropId);
   if (!crop) return { ok:false, code:"no_crop" };
-  if (farmLevel(st.xp) < crop.unlockLevel)
-    return { ok:false, code:"locked", crop:crop };
+  if (farmEffectiveLevel(st) < crop.unlockLevel)
+    return { ok:false, code:"locked", crop:crop,
+             level:farmEffectiveLevel(st) };
   if (st.coins < crop.seedPrice) return { ok:false, code:"no_coins", crop:crop };
   st.coins -= crop.seedPrice;
   st.seeds[crop.id] = (st.seeds[crop.id] || 0) + 1;
@@ -3862,7 +4006,9 @@ if (typeof window !== "undefined") window.__farmTest = {
   plotUnlocked:farmPlotUnlocked, setEquip:farmSetEquip,
   toggleHeld:farmToggleHeld, heldItem:farmHeldItem,
   ownedSeeds:farmOwnedSeeds, crop:farmCrop, plotState:farmPlotState,
-  itemCount:farmItemCount, itemAdd:farmItemAdd, itemRemove:farmItemRemove };
+  itemCount:farmItemCount, itemAdd:farmItemAdd, itemRemove:farmItemRemove,
+  effectiveLevel:farmEffectiveLevel, syncLevel:farmSyncLevel,
+  plotGroups:farmPlotGroups, nextPlotGroup:farmNextPlotGroup };
 function sceneObjects(){ return scene._objs || []; }
 /* Scene defaults/caps for NEW developer games: missing or malformed
    fields must degrade to safe defaults, never throw/NaN/OOM the app.
@@ -4357,7 +4503,26 @@ function lobbyStepRemotes(dt){
   }
 }
 var farmReadySeen = {}, farmHintShown = {};
+var _farmSaveQueued = false;
 function farmSave(flush){
+  if (!currentGame || !farmCfg || !farmState) return;
+  if (!flush) {
+    /* Coalesce bursts (server apply + action + HUD paths each call
+       farmSave) into ONE stringify+localStorage write on the next
+       task, off the input/render path. flush (leave/pagehide/
+       starter grant) still writes immediately. */
+    if (!_farmSaveQueued) {
+      _farmSaveQueued = true;
+      gvYield().then(function(){
+        _farmSaveQueued = false;
+        if (currentGame && farmCfg && farmState) farmSaveNow(false);
+      });
+    }
+    return;
+  }
+  farmSaveNow(true);
+}
+function farmSaveNow(flush){
   if (!currentGame || !farmCfg || !farmState) return;
   var prev = localSave(currentGame.id) || {};
   var save = { checkpoint:(typeof prev.checkpoint === "number" ? prev.checkpoint : -1),
@@ -4452,6 +4617,7 @@ function farmInit(saveFarm, fresh){
    harvest; ready time is server-set. */
 var farmServer = { mode:"save", gameId:null, busy:false,
   plotMap:{}, balance:null, inventory:{}, level:1, version:0,
+  unlockedGroups:[], plotGroups:[],
   lastError:"", daily:null, dailyChecked:false,
   decorUnsupported:false, plotBuyUnsupported:false, noteShown:false };
 function farmServerActive(){ return farmServer.mode === "server"; }
@@ -4521,10 +4687,27 @@ function farmServerApply(d){
   farmServer.inventory = (st.inventory && typeof st.inventory === "object")
     ? st.inventory : {};
   farmServer.level = Math.max(1, farmCount(st.level) || 1);
+  farmServer.unlockedGroups = Array.isArray(st.unlockedGroups)
+    ? st.unlockedGroups.map(function(g){ return Math.floor(Number(g)); })
+        .filter(function(g){ return isFinite(g); }) : [];
+  farmServer.plotGroups = Array.isArray(st.plotGroups)
+    ? st.plotGroups.filter(function(g){
+        return g && isFinite(Number(g.group)); }).map(function(g){
+        return { group:Math.floor(Number(g.group)),
+          price:farmCount(g.price), owned:!!g.owned,
+          purchasable:!!g.purchasable,
+          count:Array.isArray(g.plotIds) ? g.plotIds.length : 0 }; })
+    : [];
   farmServer.version = farmCount(d.version);
   farmServer.mode = "server";
   farmServer.lastError = "";
   if (!farmState) return true;
+  /* Level/xp merge BOTH ways, max wins: XP is earned save-side,
+     the server level may be stale (or ahead on another device).
+     Without this the seed panel stayed locked after levelling. */
+  farmSyncLevel(farmState, farmServer.level,
+    st.xp != null ? st.xp : null);
+  farmServer.level = farmEffectiveLevel(farmState, farmServer.level);
   /* Reconcile from server response only (+ save-side shadow ledger). */
   farmState.coins = Math.max(0, farmServer.balance
     - (Number(farmState.saveDebt) || 0));
@@ -4555,7 +4738,8 @@ function farmServerApply(d){
     if (!Array.isArray(farmState.unlockedPlots))
       farmState.unlockedPlots = [];
     farmOwnPlots().forEach(function(p){
-      if (st.unlockedGroups.indexOf(p.group) >= 0
+      if (p.group != null
+          && farmServer.unlockedGroups.indexOf(p.group) >= 0
           && farmState.unlockedPlots.indexOf(p.id) < 0)
         farmState.unlockedPlots.push(p.id);
     });
@@ -4689,12 +4873,16 @@ function farmServerErrorToast(res, fallback){
   var code = res && res.code;
   var msg = (res && res.error && res.error.message) || fallback
     || "Farm action failed";
-  if (code === "crop_locked")
-    msg = "That crop is locked on the server (server level "
-      + farmServer.level + ") — level is not server-modelled yet";
-  else if (code === "insufficient_balance")
+  if (code === "crop_locked") {
+    msg = "That crop needs a higher level — you are Lv "
+      + farmEffectiveLevel(farmState, farmServer.level)
+      + ". Syncing level…";
+    farmServerRefresh();
+  } else if (code === "insufficient_balance")
     msg = "Not enough " + (farmCfg ? farmCfg.currencyName : "coins")
-      + " on the server";
+      + ": server balance " + (farmServer.balance == null
+        ? "?" : farmServer.balance)
+      + ", you have " + (farmState ? farmState.coins : 0);
   else if (code === "not_ready")
     msg = "Not ready yet (server time)";
   else if (code === "not_watered")
@@ -4756,6 +4944,51 @@ function farmSellSplit(cropId, quantity, done){
     });
   } else savePart();
 }
+/* Next purchasable group on MY land, from scene group data; when
+   the server sends its catalog its price/order is authoritative. */
+var _nextGroupCache = null;
+function farmNextGroupInfo(){
+  if (!farmCfg || !farmState) return null;
+  /* Prompt scans call this at 12.5 Hz: cache until unlocks, land
+     or the server catalog actually change. */
+  var cacheKey = farmCfg;
+  var unlockedLen = Array.isArray(farmState.unlockedPlots)
+    ? farmState.unlockedPlots.length : 0;
+  if (_nextGroupCache && _nextGroupCache.cfg === cacheKey
+      && _nextGroupCache.slot === lobby.slot
+      && _nextGroupCache.unlockedLen === unlockedLen
+      && _nextGroupCache.catalog === farmServer.plotGroups
+      && _nextGroupCache.mode === farmServer.mode)
+    return _nextGroupCache.value;
+  var value = farmNextGroupInfoNow();
+  _nextGroupCache = { cfg:cacheKey, slot:lobby.slot,
+    unlockedLen:unlockedLen, catalog:farmServer.plotGroups,
+    mode:farmServer.mode, value:value };
+  return value;
+}
+function farmNextGroupInfoNow(){
+  var land = farmCfg.multiplayer ? lobby.slot : null;
+  var next = farmNextPlotGroup(farmCfg, farmState, land);
+  if (farmServerActive() && farmServer.plotGroups.length) {
+    var purchasable = null;
+    farmServer.plotGroups.forEach(function(g){
+      if (g.purchasable && !g.owned) purchasable = g; });
+    if (purchasable) {
+      var scene = farmPlotGroups(farmCfg, farmState, land)
+        .filter(function(g){ return g.group === purchasable.group; })[0];
+      return { group:purchasable.group,
+        land:scene ? scene.land : land,
+        price:purchasable.price,
+        count:scene ? scene.count : purchasable.count,
+        lockedCount:scene ? scene.lockedCount : purchasable.count,
+        firstLockedId:scene ? scene.firstLockedId : null,
+        server:true };
+    }
+    if (farmServer.plotGroups.every(function(g){ return g.owned; }))
+      return next; // server groups done; scene may model more
+  }
+  return next;
+}
 function farmSyncChipHtml(){
   if (!farmCfg) return "";
   if (farmServer.busy || farmServer.mode === "checking")
@@ -4784,7 +5017,7 @@ function farmModeNote(){
    parsed leniently (players|lands|remote|members, state|farm
    wrapper, plots map or array, decorations array or {placed}). */
 var farmRemote = { lands:{}, timer:0, inFlight:false, failures:0,
-  unsupported:false, gameId:null, lobbyId:null, gen:0, sig:"" };
+  unsupported:false, gameId:null, lobbyId:null, gen:0, sig:0 };
 function farmRemoteNormPlot(raw){
   raw = (raw && typeof raw === "object") ? raw : {};
   var status = String(raw.status || raw.state || "");
@@ -4862,13 +5095,13 @@ function farmRemoteApply(d){
     var st = (e.state && typeof e.state === "object") ? e.state
       : (e.farm && typeof e.farm === "object") ? e.farm : e;
     var plots = {}, plotsRaw = st.plots || e.plots || {};
-    if (Array.isArray(plotsRaw)) plotsRaw.slice(0, 500).forEach(function(pr){
+    if (Array.isArray(plotsRaw)) plotsRaw.slice(0, 4000).forEach(function(pr){
       if (pr && pr.id != null) plots[String(pr.id)] = farmRemoteNormPlot(pr);
       else if (pr && pr.plotId != null)
         plots[String(pr.plotId)] = farmRemoteNormPlot(pr);
     });
     else if (plotsRaw && typeof plotsRaw === "object")
-      Object.keys(plotsRaw).slice(0, 500).forEach(function(id){
+      Object.keys(plotsRaw).slice(0, 4000).forEach(function(id){
         plots[id] = farmRemoteNormPlot(plotsRaw[id]); });
     var unlocked = null, unRaw = st.unlockedPlots || e.unlockedPlots;
     Object.keys(plots).forEach(function(id){ plots[id]._unlocked = true; });
@@ -4880,7 +5113,7 @@ function farmRemoteApply(d){
     }
     if (Array.isArray(unRaw)) {
       unlocked = {};
-      unRaw.slice(0, 500).forEach(function(id){ unlocked[String(id)] = true; });
+      unRaw.slice(0, 4000).forEach(function(id){ unlocked[String(id)] = true; });
     }
     var decorRaw = st.decorations || e.decorations || [];
     if (decorRaw && !Array.isArray(decorRaw)) decorRaw = decorRaw.placed || [];
@@ -4985,52 +5218,102 @@ function farmPlotById(){
 }
 var _farmEmptyShared = { state:"empty", cropId:null, plantedAt:null,
   watered:false, wateredAt:null, mutation:null }; // read-only stand-in
+/* FNV-1a style mixing: signatures used to be multi-KB strings built
+   (with Object.keys().sort() per land) every 120 ms — pure GC churn
+   on the main thread. A numeric hash detects the same changes. */
+function gvHashMix(h, n){
+  h ^= (n | 0) + 0x9e3779b9 + ((h << 6) >>> 0) + (h >>> 2);
+  return h >>> 0;
+}
+function gvHashStr(h, str){
+  str = String(str == null ? "" : str);
+  for (var i = 0; i < str.length; i++)
+    h = gvHashMix(h, str.charCodeAt(i));
+  return gvHashMix(h, str.length);
+}
 function farmRemoteSig(){
-  /* Same string as before, built with plain loops: no parts array,
-     no per-plot closures (this runs inside farmSig every 120 ms). */
-  var now = Date.now(), out = "", first = true;
+  var now = Date.now(), h = 2166136261;
   var cropIdx = farmCropIdx();
-  var slots = Object.keys(farmRemote.lands).sort();
-  for (var s = 0; s < slots.length; s++) {
-    var slot = slots[s], land = farmRemote.lands[slot];
-    var ids = Object.keys(land.plots).sort();
-    for (var i = 0; i < ids.length; i++) {
-      var ps = land.plots[ids[i]], stage = -1;
+  for (var slot in farmRemote.lands) {
+    var land = farmRemote.lands[slot];
+    h = gvHashStr(h, slot);
+    for (var id in land.plots) {
+      var ps = land.plots[id], stage = -1;
       if (ps.state === "planted")
         stage = farmStageFast(ps, cropIdx[ps.cropId], now);
-      out += (first ? "" : "|") + slot + ":" + ids[i] + ":" + ps.state + ":"
-        + (ps.cropId || "") + ":" + stage + ":"
-        + (ps.watered ? "w" : "") + ":" + (ps._unlocked ? "u" : "");
-      first = false;
+      h = gvHashStr(h, id);
+      h = gvHashStr(h, ps.state);
+      h = gvHashStr(h, ps.cropId || "");
+      h = gvHashMix(h, stage + 2);
+      h = gvHashMix(h, (ps.watered ? 2 : 0) + (ps._unlocked ? 1 : 0));
     }
-    if (land.unlocked) {
-      out += (first ? "" : "|") + slot + ":unlocked:"
-        + Object.keys(land.unlocked).sort().join(",");
-      first = false;
-    }
+    if (land.unlocked)
+      for (var uid in land.unlocked) h = gvHashStr(h, "u" + uid);
     for (var d = 0; d < land.decorations.length; d++) {
       var dec = land.decorations[d];
-      out += (first ? "" : "|") + slot + ":decor:" + dec.id + dec.kind
-        + dec.x + "," + dec.z;
-      first = false;
+      h = gvHashStr(h, dec.id + dec.kind);
+      h = gvHashMix(h, Math.round(dec.x * 4));
+      h = gvHashMix(h, Math.round(dec.z * 4));
     }
   }
-  return out;
+  return h;
 }
 /* Effective plot view for rendering: own land from save/server
    state, other lands from the remote snapshot (or empty template). */
 function farmPlotView(p){
   if (!farmCfg.multiplayer || p.land == null || p.land === lobby.slot)
-    return { ps:farmPlotState(farmState, p.id),
-      unlocked:farmPlotUnlocked(farmState, farmCfg, p.id), remote:false };
+    return { ps:(farmState.plots && farmState.plots[p.id])
+        || _farmEmptyShared,
+      /* O(1): farmPlotUnlocked() scanned every plot for every plot
+         (O(plots^2) per cache rebuild). Ids are deduped in
+         farmNormConfig and own-land id is the localId, so the
+         template flag on p itself is exact. */
+      unlocked:!p.locked || farmUnlockedSet().has(p.id),
+      remote:false };
   var land = farmRemote.lands[p.land];
-  if (!land) return { ps:farmEmptyPlot(), unlocked:!p.locked, remote:true };
+  if (!land) return { ps:_farmEmptyShared, unlocked:!p.locked, remote:true };
   var ps = land.plots[p.localId] || land.plots[p.worldId]
-    || land.plots[p.id] || farmEmptyPlot();
+    || land.plots[p.id] || _farmEmptyShared;
   var unlocked = !p.locked || ps._unlocked === true
     || !!(land.unlocked && (land.unlocked[p.localId]
       || land.unlocked[p.worldId] || land.unlocked[p.id]));
   return { ps:ps, unlocked:unlocked, remote:true };
+}
+/* Plot scene-object index: drawFarm used to scan ALL scene objects
+   for EVERY plot to find its soil block — O(plots x objects) per
+   rebuild, the worst main-thread spike on big farms. Built once
+   per scene: by id, plus a 1-unit spatial hash for the <0.75
+   position match. */
+var _plotObjIdx = null, _plotObjScene = null;
+function farmPlotObject(p){
+  if (_plotObjScene !== scene) {
+    _plotObjScene = scene;
+    _plotObjIdx = { byId:Object.create(null), grid:Object.create(null) };
+    var objs = sceneObjects();
+    for (var i = 0; i < objs.length; i++) {
+      var o = objs[i];
+      if (o.type !== "plot") continue;
+      if (!(o.id in _plotObjIdx.byId)) _plotObjIdx.byId[o.id] = o;
+      var k = Math.floor(o.x) + "," + Math.floor(o.z);
+      (_plotObjIdx.grid[k] || (_plotObjIdx.grid[k] = [])).push(o);
+    }
+  }
+  var hit = _plotObjIdx.byId[p.id];
+  if (hit) return hit;
+  var cx = Math.floor(p.x), cz = Math.floor(p.z), best = null;
+  for (var gx = cx - 1; gx <= cx + 1; gx++)
+    for (var gz = cz - 1; gz <= cz + 1; gz++) {
+      var cell = _plotObjIdx.grid[gx + "," + gz];
+      if (!cell) continue;
+      for (var j = 0; j < cell.length; j++) {
+        var q = cell[j];
+        if (Math.abs(q.x - p.x) < 0.75 && Math.abs(q.z - p.z) < 0.75
+            && Math.hypot(q.x - p.x, q.z - p.z) < 0.75) {
+          if (!best) best = q;
+        }
+      }
+    }
+  return best;
 }
 function farmRemoteSchedule(ms){
   clearTimeout(farmRemote.timer);
@@ -5045,7 +5328,7 @@ function farmRemoteStart(){
       && (farmRemote.timer || farmRemote.inFlight
         || farmRemote.unsupported)) return;
   if (farmRemote.gameId !== currentGame.id) {
-    farmRemote.lands = {}; farmRemote.sig = "";
+    farmRemote.lands = {}; farmRemote.sig = 0;
     farmRemote.unsupported = false; farmRemote.failures = 0;
   }
   farmRemote.gameId = currentGame.id; farmRemote.lobbyId = lid;
@@ -5055,7 +5338,7 @@ function farmRemoteStart(){
 function farmRemoteStop(){
   clearTimeout(farmRemote.timer); farmRemote.timer = 0;
   farmRemote.gen++; farmRemote.inFlight = false;
-  farmRemote.lands = {}; farmRemote.sig = "";
+  farmRemote.lands = {}; farmRemote.sig = 0;
   farmRemote.gameId = null; farmRemote.lobbyId = null;
 }
 function farmRemoteTick(){
@@ -5466,7 +5749,7 @@ function farmUpdateHud(){
     _farmHudEls.coins.innerHTML = gvIcon("coin","sm") + " " + farmState.coins;
     cache.coins = farmState.coins;
   }
-  var lvl = farmLevel(farmState.xp);
+  var lvl = farmEffectiveLevel(farmState, farmServer.level);
   if (cache.level !== lvl && _farmHudEls.level) {
     _farmHudEls.level.innerHTML = gvIcon("trophy","sm") + " Lv " + lvl;
     cache.level = lvl;
@@ -5711,12 +5994,16 @@ function sendGift(it, target){
     toast("Gift dropped for " + target.username);
   }).catch(function(e){ toast(e.message); });
 }
+var _giftPollInFlight = false;
 function pollGiftDrops(){
   if (!currentGame || !farmCfg || !lobby.joined || !state.token
-      || state.currentScreen !== "gameScreen") return;
+      || state.currentScreen !== "gameScreen" || document.hidden
+      || _giftPollInFlight) return;
+  _giftPollInFlight = true;
   api("/api/games/" + encodeURIComponent(currentGame.id) + "/gifts")
   .then(function(d){ giftDrops = (d.gifts || []).slice(0, 50); })
-  .catch(function(){});
+  .catch(function(){})
+  .then(function(){ _giftPollInFlight = false; });
 }
 setInterval(pollGiftDrops, 3000);
 function giftItemLabel(item){
@@ -5809,8 +6096,12 @@ function farmPromptLabel(near, now){
   if (near.kind === "market") return gvIcon("basket") + " SELL STORE";
   if (!farmPlotUnlocked(farmState, farmCfg, near.id)) {
     var pl = farmPlotById()[near.id] || near.point;
-    return gvIcon("coin") + " Unlock " + (pl && pl.groupPrice > 0 ? "12 plots" : "plot")
-      + " · " + (pl ? (pl.groupPrice || pl.price) : 0);
+    var nextG = (pl && pl.group != null) ? farmNextGroupInfo() : null;
+    if (nextG) return gvIcon("coin") + " Unlock "
+      + (nextG.group === pl.group ? "" : "next ")
+      + nextG.lockedCount + (nextG.lockedCount === 1 ? " plot" : " plots")
+      + " · " + nextG.price;
+    return gvIcon("coin") + " Unlock plot · " + (pl ? pl.price : 0);
   }
   var ps = (farmState.plots && farmState.plots[near.id]) || _farmEmptyShared;
   var serverPlot = !!farmServerIdFor(near.id);
@@ -5931,54 +6222,122 @@ function farmInteract(){
   var now = Date.now(), ps = farmPlotState(farmState, near.id), r, tmsg;
   var at = { x:near.point.x, z:near.point.z };
   if (!farmPlotUnlocked(farmState, farmCfg, near.id)) {
-    var saveBuyPlot = function(){
+    /* Buy flow. Groups unlock in ascending order from one side
+       (server rule), so tapping ANY locked plot buys the NEXT
+       group — sending the tapped far group used to fail with
+       plot_group_locked despite having the coins. Balances: the
+       HUD shows effective coins (server balance - saveDebt);
+       save-side earnings can make that higher than the server
+       balance the server charges, which also failed "despite
+       coins". Both are checked up front and named in errors. */
+    var plDef = farmPlotById()[near.id] || near.point;
+    var nextG = (plDef && plDef.group != null)
+      ? farmNextGroupInfo() : null;
+    var targetId = (nextG && nextG.firstLockedId != null)
+      ? nextG.firstLockedId : near.id;
+    var price = nextG ? nextG.price : (plDef ? plDef.price : 0);
+    var curName = farmCfg.currencyName;
+    var saveBuyPlot = function(note){
       var beforeCoins = farmState.coins;
-      var sr = farmBuyPlot(farmState, farmCfg, near.id);
-      if (sr.ok) { farmSaveCoinDelta(beforeCoins); gvSfx("unlock", at);
-        toast((sr.opened > 1 ? sr.opened + " plots unlocked! " : "Plot unlocked! ")
-        + "-" + sr.price); farmAfterAction(); }
-      else { gvSfx("error", {}); toast("Need " + sr.price + " coins for this plot"); }
+      var sr = farmBuyPlot(farmState, farmCfg, targetId);
+      if (sr.ok) { farmSaveCoinDelta(beforeCoins);
+        gvDisposeFarmCache(); gvSfx("unlock", at);
+        toast((sr.opened > 1 ? sr.opened + " plots unlocked! "
+          : "Plot unlocked! ") + "-" + sr.price + " " + curName
+          + (note ? " " + note : "")); farmAfterAction(); }
+      else { gvSfx("error", {});
+        toast(sr.code === "already_unlocked"
+          ? "Those plots are already unlocked"
+          : "Need " + sr.price + " " + curName + " — you have "
+            + farmState.coins); }
     };
-    /* Synced: server charges + unlocks (buy_plot_group by group);
-       explicit "not modelled" rejection falls back to the save
-       flow, ambiguous failure never charges locally. */
-    if (farmServerActive() && !farmServer.plotBuyUnsupported) {
-      var plDef = farmCfg.plots.filter(function(q){
-        return q.id === near.id; })[0];
-      farmServerAction({ type:"buy_plot_group",
-        group:plDef ? plDef.group : 0 })
+    if (farmState.coins < price) {
+      gvSfx("error", {});
+      toast("Need " + price + " " + curName + " to unlock "
+        + (nextG ? nextG.lockedCount + " plots" : "this plot")
+        + " — you have " + farmState.coins);
+      return;
+    }
+    if (!nextG || !farmServerActive()
+        || farmServer.plotBuyUnsupported) { saveBuyPlot(); return; }
+    var serverBuy = function(){
+      farmServerAction({ type:"buy_plot_group", group:nextG.group })
       .then(function(res){
         if (res.ok) {
+          /* farmServerApply already unioned the server unlock;
+             make sure the whole group is open locally too. */
           if (!Array.isArray(farmState.unlockedPlots))
             farmState.unlockedPlots = [];
-          var opened = 0;
+          var have = {}, opened = 0;
+          farmState.unlockedPlots.forEach(function(x){ have[x] = true; });
           farmCfg.plots.forEach(function(q){
-            var sameGroup = plDef && plDef.groupPrice > 0
-              && q.land === plDef.land && q.group === plDef.group;
-            if ((sameGroup || q.id === near.id)
-                && farmState.unlockedPlots.indexOf(q.id) < 0) {
+            if (q.group === nextG.group && q.land === nextG.land
+                && !have[q.id]) {
+              have[q.id] = true;
               farmState.unlockedPlots.push(q.id); opened++;
             }
           });
           gvDisposeFarmCache(); gvSfx("unlock", at);
-          toast((opened > 1 ? opened + " plots unlocked! " : "Plot unlocked! ")
-            + "(server)"); farmAfterAction();
-        } else if (res.status === 404 || res.code === "invalid_action"
+          toast((nextG.lockedCount > 1
+            ? nextG.lockedCount + " plots unlocked! "
+            : "Plot unlocked! ") + "-" + price + " " + curName
+            + " (server)"); farmAfterAction();
+        } else if (res.code === "insufficient_balance") {
+          /* Effective coins cover it but the server balance does
+             not (save-side earnings): charge the save side via
+             saveDebt instead of blocking the player. The unlock
+             union in farmServerApply keeps it on reconcile. */
+          if (farmState.coins >= price)
+            saveBuyPlot("(save coins)");
+          else farmServerErrorToast(res);
+        } else if (res.code === "plot_group_owned") {
+          farmServerRefresh().then(function(){
+            toast("That plot group is already unlocked — synced");
+            farmAfterAction(); });
+        } else if (res.code === "plot_group_locked") {
+          farmServerRefresh().then(function(){
+            var n2 = farmNextGroupInfo();
+            toast("Unlock the next plots first"
+              + (n2 ? " — " + n2.lockedCount + " plots for "
+                + n2.price + " " + curName : ""));
+            gvSfx("error", {}); farmUpdatePrompt(); });
+        } else if (res.status === 404
+            || res.code === "invalid_action"
             || res.code === "unknown_plot"
+            || res.code === "unknown_plot_group"
             || res.code === "unknown_action"
             || res.code === "not_supported") {
           farmServer.plotBuyUnsupported = true;
           saveBuyPlot();
-        } else if (res.code === "insufficient_balance") {
-          farmServerErrorToast(res);
         } else {
-          toast("Could not confirm plot purchase — not charged locally");
+          toast("Plot purchase failed"
+            + (res.code ? " (" + res.code + ")" : "")
+            + " — not charged");
           gvSfx("error", {});
         }
       });
+    };
+    /* Known server balance short but effective coins enough:
+       refresh once (balance may be stale), then decide. */
+    if (farmServer.balance != null && farmServer.balance < price) {
+      toast("☁ Syncing balance…");
+      farmServerRefresh().then(function(){
+        if (!farmCfg || !farmState) return;
+        var n3 = farmNextGroupInfo();
+        if (n3) { nextG = n3; price = n3.price;
+          if (n3.firstLockedId != null) targetId = n3.firstLockedId; }
+        if (farmState.coins < price) {
+          toast("Need " + price + " " + curName
+            + " — you have " + farmState.coins);
+          gvSfx("error", {}); return;
+        }
+        if (farmServerActive() && farmServer.balance != null
+            && farmServer.balance >= price) serverBuy();
+        else saveBuyPlot("(save coins)");
+      });
       return;
     }
-    saveBuyPlot();
+    serverBuy();
     return;
   }
   var serverPlot = !!farmServerIdFor(near.id);
@@ -6077,7 +6436,7 @@ function farmCropRow(crop, rightHtml, sub){
 function renderFarmPanel(){
   if (!farmCfg || !farmState) return;
   var title = $("farmPanelTitle"), body = $("farmPanelBody"), cur = farmCfg.currencyName;
-  var lvl = farmLevel(farmState.xp), html = "";
+  var lvl = farmEffectiveLevel(farmState, farmServer.level), html = "";
   if (farmPanelMode === "daily") {
     title.innerHTML = "★ Daily Tasks";
     farmDailyFetchServer();
@@ -6192,9 +6551,9 @@ function renderFarmPanel(){
     title.innerHTML = gvIcon("sprout") + " Plant a Seed";
     if (farmServerIdFor(farmSeedPlotId)) {
       html = '<p class="farmSub">☁ Server plot — planting pays the '
-        + "seed price directly.</p>";
+        + "seed price directly · Lv " + lvl + ".</p>";
       html += farmCfg.crops.map(function(c){
-        var locked = c.unlockLevel > farmServer.level;
+        var locked = c.unlockLevel > lvl; // max(save xp, server) level
         var afford = farmState.coins >= c.seedPrice;
         return farmCropRow(c,
           '<button class="farmBtn" data-farm-plant="' + esc(c.id) + '"'
@@ -6249,8 +6608,9 @@ function renderFarmPanel(){
     var ownPlots = farmCfg.multiplayer
       ? farmCfg.plots.filter(function(pl){ return pl.land === lobby.slot; })
       : farmCfg.plots;
+    var unlockedSet = farmUnlockedSet();
     var unlockedCount = ownPlots.filter(function(pl){
-      return farmPlotUnlocked(farmState, farmCfg, pl.id); }).length;
+      return !pl.locked || unlockedSet.has(pl.id); }).length;
     var cropRows = farmCfg.crops.filter(function(c){ return farmState.cropsInv[c.id] > 0; })
       .map(function(c){ return farmCropRow(c, "<b>×" + farmState.cropsInv[c.id] + "</b>",
         "Harvested · Sells " + c.sellPrice + " " + esc(cur) + " each"); }).join("");
@@ -6819,7 +7179,10 @@ function voiceSpeakingLoop(){
   if (!voice.joined) return;
   var speaking = false;
   if (voice.analyser && !voice.muted) {
-    var buf = new Uint8Array(voice.analyser.fftSize);
+    if (!voice._speakBuf
+        || voice._speakBuf.length !== voice.analyser.fftSize)
+      voice._speakBuf = new Uint8Array(voice.analyser.fftSize);
+    var buf = voice._speakBuf;
     voice.analyser.getByteTimeDomainData(buf);
     var sum = 0;
     for (var i = 0; i < buf.length; i++) { var v = (buf[i] - 128) / 128; sum += v * v; }
@@ -8251,122 +8614,192 @@ function sceneCacheKey(){
     + (scene.platforms ? scene.platforms.length : 0) + ":"
     + (scene.objects ? scene.objects.length : 0);
 }
+/* Chunked static build: the whole scene's geometry used to build
+   in ONE frame on game enter (the classic ANR "wait/close" spike
+   on low-end phones). The job advances ~8 ms per frame through
+   platforms -> objects -> finish -> animated groups -> GPU upload;
+   frames/input stay responsive and the finished cache is identical
+   (full High detail, same chunks). Until it lands, draw() simply
+   has no static chunks yet. */
+var _staticBuildJob = null;
 function buildStaticCache(){
   if (!gl || !scene) return null;
   var key = sceneCacheKey();
   if (staticCache && staticCache.scene === scene
       && staticCache.key === key) return staticCache;
-  var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
-  if (staticCache) { staticCache.chunks.forEach(function(c){
-    if (c.buf) gl.deleteBuffer(c.buf); });
-    (staticCache.groups || []).forEach(function(g){
-      if (g.buf) gl.deleteBuffer(g.buf); }); }
-  var CELL = 32, map = {}, chunks = [];
-  var STATIC_MAX_FLOATS = 3000000, staticFloats = 0, staticTruncated = false;
+  var job = _staticBuildJob;
+  if (!job || job.scene !== scene || job.key !== key) {
+    if (job) { /* abandoned mid-build: free any uploaded buffers */
+      job.chunks.forEach(function(c){ if (c.buf) gl.deleteBuffer(c.buf); });
+      job.groupList.forEach(function(g){ if (g.buf) gl.deleteBuffer(g.buf); });
+    }
+    if (staticCache) { staticCache.chunks.forEach(function(c){
+      if (c.buf) gl.deleteBuffer(c.buf); });
+      (staticCache.groups || []).forEach(function(g){
+        if (g.buf) gl.deleteBuffer(g.buf); });
+      staticCache = null; }
+    job = _staticBuildJob = {
+      scene:scene, key:key, phase:0, idx:0, map:{}, chunks:[],
+      groups:{}, groupList:[], floats:0, truncated:false,
+      uploadIdx:0, groupUploadIdx:0, totalTris:0,
+      t0:gvNowMs() };
+  }
+  var CELL = 32, STATIC_MAX_FLOATS = 3000000;
   function chunkFor(x, z){
     var k = Math.floor(x / CELL) + "," + Math.floor(z / CELL);
-    if (!map[k]) { map[k] = { data:[], minX:1e9, maxX:-1e9, minY:1e9,
-      maxY:-1e9, minZ:1e9, maxZ:-1e9, buf:null, count:0 };
-      chunks.push(map[k]); }
-    return map[k];
+    if (!job.map[k]) { job.map[k] = { data:[], minX:1e9, maxX:-1e9,
+      minY:1e9, maxY:-1e9, minZ:1e9, maxZ:-1e9, buf:null, count:0,
+      cx:0, cy:0, cz:0, radius:0 };
+      job.chunks.push(job.map[k]); }
+    return job.map[k];
   }
   function addItem(x, y, z, hx, hy, hz, gen){
-    if (staticTruncated) return;
+    if (job.truncated) return;
     verts.length = 0; gen();
-    if (staticFloats + verts.length > STATIC_MAX_FLOATS) {
-      staticTruncated = true; verts.length = 0; return; // skip rest, stay alive
+    if (job.floats + verts.length > STATIC_MAX_FLOATS) {
+      job.truncated = true; verts.length = 0; return; // skip rest, stay alive
     }
-    staticFloats += verts.length;
+    job.floats += verts.length;
     var c = chunkFor(x, z);
     for (var i = 0; i < verts.length; i++) c.data.push(verts[i]);
     if (x - hx < c.minX) c.minX = x - hx; if (x + hx > c.maxX) c.maxX = x + hx;
     if (y - hy < c.minY) c.minY = y - hy; if (y + hy > c.maxY) c.maxY = y + hy;
     if (z - hz < c.minZ) c.minZ = z - hz; if (z + hz > c.maxZ) c.maxZ = z + hz;
   }
+  var savedVerts = verts, wasDyn = dynMode;
+  verts = []; dynMode = false;
   lodScale = 1; // static geometry always built at full detail
-  (scene.platforms || []).forEach(function(p){
-    addItem(p.x, p.y + p.h / 2, p.z, p.w / 2, p.h / 2, p.d / 2, function(){
-      curTex = gvTexId(p.texture);
-      // Thin path/decal platforms sit 3cm proud of the ground so their
-      // top face is never coplanar with it (kills Z-fighting flicker).
-      var lift = p.h <= 0.3 ? 0.03 : 0;
-      pushBox(p.x, p.y + p.h / 2 + lift, p.z, p.w, p.h, p.d, hexCol(p.color, 1), 0, 0);
-      curTex = 0;
-    });
-  });
-  sceneObjects().forEach(function(o){
-    if (!isStaticObj(o)) return;
-    if (!o._pos) o._pos = gvAnimPos(o, 0);
-    var hx = (Math.abs(Math.cos(o.rotY)) * o.sx + Math.abs(Math.sin(o.rotY)) * o.sz) / 2 + 0.6;
-    var hz = (Math.abs(Math.sin(o.rotY)) * o.sx + Math.abs(Math.cos(o.rotY)) * o.sz) / 2 + 0.6;
-    addItem(o.x, o.y, o.z, hx, o.sy / 2 + 0.6, hz, function(){ drawObject(o); });
-  });
-  var f = scene.finish;
-  if (f) addItem(f.x, f.y + f.h / 2, f.z, f.w / 2 + 0.4, f.h / 2 + 0.4, 0.6, function(){
-    var gold = hexCol("#ffd23f", 1); curTex = 0;
-    pushBox(f.x - f.w / 2, f.y + f.h / 2, f.z, 0.35, f.h, 0.35, gold, 0, 0);
-    pushBox(f.x + f.w / 2, f.y + f.h / 2, f.z, 0.35, f.h, 0.35, gold, 0, 0);
-    pushBox(f.x, f.y + f.h, f.z, f.w + 0.4, 0.5, 0.4, gold, 0, 0);
-  });
-  // Translation-only animated objects (bob/move/bounce flowers, clouds)
-  // sharing animation params are merged into ONE cached buffer per
-  // group and drawn with a uOffset uniform — no per-frame regeneration.
-  var groups = {}, groupList = [];
-  sceneObjects().forEach(function(o){
-    o._grouped = false;
-    if (o._collected || isStaticObj(o)) return;
-    var a = o.animation;
-    if (!a || o.type === "npc" || o.type === "enemy") return;
-    var kind = String(a.kind || "").toLowerCase();
-    if (kind !== "bob" && kind !== "move" && kind !== "bounce") return;
-    if (o.logic && o.logic.onTouch === "collect") return;
-    var gk = kind + "|" + (a.axis || "x") + "|" + a.distance + "|" + a.speed;
-    if (!groups[gk]) { groups[gk] = { data:[], sample:o, buf:null, count:0,
-      minX:1e9,maxX:-1e9,minY:1e9,maxY:-1e9,minZ:1e9,maxZ:-1e9 };
-      groupList.push(groups[gk]); }
-    var g = groups[gk];
-    o._grouped = true;
-    if (!o._pos) o._pos = gvAnimPos(o, 0);
-    var savedPos = o._pos;
-    o._pos = { x:o.x, y:o.y, z:o.z, rotY:o.rotY }; // base pose geometry
-    verts.length = 0; drawObject(o);
-    o._pos = savedPos;
-    if (staticFloats + verts.length > STATIC_MAX_FLOATS) {
-      staticTruncated = true; o._grouped = false; return;
+  var t0 = gvNowMs(), budget = function(){ return gvNowMs() - t0 >= 8; };
+  var platforms = scene.platforms || [], objs = sceneObjects();
+  if (job.phase === 0) {
+    while (job.idx < platforms.length) {
+      var p = platforms[job.idx++];
+      addItem(p.x, p.y + p.h / 2, p.z, p.w / 2, p.h / 2, p.d / 2,
+        (function(pp){ return function(){
+          curTex = gvTexId(pp.texture);
+          // Thin path/decal platforms sit 3cm proud of the ground so
+          // their top face is never coplanar (kills Z-fighting).
+          var lift = pp.h <= 0.3 ? 0.03 : 0;
+          pushBox(pp.x, pp.y + pp.h / 2 + lift, pp.z, pp.w, pp.h, pp.d,
+            hexCol(pp.color, 1), 0, 0);
+          curTex = 0;
+        }; })(p));
+      if (budget()) break;
     }
-    staticFloats += verts.length;
-    for (var i = 0; i < verts.length; i++) g.data.push(verts[i]);
-    g.minX = Math.min(g.minX, o.x - o.sx); g.maxX = Math.max(g.maxX, o.x + o.sx);
-    g.minY = Math.min(g.minY, o.y - o.sy); g.maxY = Math.max(g.maxY, o.y + o.sy);
-    g.minZ = Math.min(g.minZ, o.z - o.sz); g.maxZ = Math.max(g.maxZ, o.z + o.sz);
-  });
-  groupList.forEach(function(g){
-    g.cx = (g.minX+g.maxX)/2; g.cy = (g.minY+g.maxY)/2; g.cz = (g.minZ+g.maxZ)/2;
-    g.radius = Math.hypot(g.maxX-g.minX, g.maxY-g.minY, g.maxZ-g.minZ)/2 + 3;
-    g.count = g.data.length / 8;
-    g.buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, g.buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(g.data), gl.STATIC_DRAW);
-    g.data = null;
-  });
-  var totalTris = 0;
-  chunks.forEach(function(c){
-    c.cx = (c.minX + c.maxX) / 2; c.cy = (c.minY + c.maxY) / 2;
-    c.cz = (c.minZ + c.maxZ) / 2;
-    c.radius = Math.hypot(c.maxX - c.minX, c.maxY - c.minY, c.maxZ - c.minZ) / 2;
-    c.count = c.data.length / 8; totalTris += c.count / 3;
-    c.buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(c.data), gl.STATIC_DRAW);
-    c.data = null; // GPU copy only; frees JS heap
-  });
-  verts.length = 0;
-  if (staticTruncated)
+    if (job.idx >= platforms.length) { job.phase = 1; job.idx = 0; }
+  }
+  if (job.phase === 1 && !budget()) {
+    while (job.idx < objs.length) {
+      var o = objs[job.idx++];
+      if (!isStaticObj(o)) continue;
+      if (!o._pos) o._pos = gvAnimPos(o, 0);
+      var hx = (Math.abs(Math.cos(o.rotY)) * o.sx
+        + Math.abs(Math.sin(o.rotY)) * o.sz) / 2 + 0.6;
+      var hz = (Math.abs(Math.sin(o.rotY)) * o.sx
+        + Math.abs(Math.cos(o.rotY)) * o.sz) / 2 + 0.6;
+      addItem(o.x, o.y, o.z, hx, o.sy / 2 + 0.6, hz,
+        (function(oo){ return function(){ drawObject(oo); }; })(o));
+      if (budget()) break;
+    }
+    if (job.idx >= objs.length) { job.phase = 2; job.idx = 0; }
+  }
+  if (job.phase === 2 && !budget()) {
+    var f = scene.finish;
+    if (f) addItem(f.x, f.y + f.h / 2, f.z, f.w / 2 + 0.4, f.h / 2 + 0.4,
+      0.6, function(){
+        var gold = hexCol("#ffd23f", 1); curTex = 0;
+        pushBox(f.x - f.w / 2, f.y + f.h / 2, f.z, 0.35, f.h, 0.35, gold, 0, 0);
+        pushBox(f.x + f.w / 2, f.y + f.h / 2, f.z, 0.35, f.h, 0.35, gold, 0, 0);
+        pushBox(f.x, f.y + f.h, f.z, f.w + 0.4, 0.5, 0.4, gold, 0, 0);
+      });
+    job.phase = 3; job.idx = 0;
+  }
+  /* Translation-only animated objects sharing animation params are
+     merged into ONE cached buffer per group, drawn with a uOffset
+     uniform — no per-frame regeneration. */
+  if (job.phase === 3 && !budget()) {
+    while (job.idx < objs.length) {
+      var o2 = objs[job.idx++];
+      o2._grouped = false;
+      if (o2._collected || isStaticObj(o2)) continue;
+      var a2 = o2.animation;
+      if (!a2 || o2.type === "npc" || o2.type === "enemy") continue;
+      var kind = String(a2.kind || "").toLowerCase();
+      if (kind !== "bob" && kind !== "move" && kind !== "bounce") continue;
+      if (o2.logic && o2.logic.onTouch === "collect") continue;
+      var gk = kind + "|" + (a2.axis || "x") + "|" + a2.distance
+        + "|" + a2.speed;
+      if (!job.groups[gk]) { job.groups[gk] = { data:[], sample:o2,
+        buf:null, count:0, minX:1e9, maxX:-1e9, minY:1e9, maxY:-1e9,
+        minZ:1e9, maxZ:-1e9 };
+        job.groupList.push(job.groups[gk]); }
+      var g = job.groups[gk];
+      o2._grouped = true;
+      if (!o2._pos) o2._pos = gvAnimPos(o2, 0);
+      var savedPos = o2._pos;
+      o2._pos = { x:o2.x, y:o2.y, z:o2.z, rotY:o2.rotY }; // base pose
+      verts.length = 0; drawObject(o2);
+      o2._pos = savedPos;
+      if (job.floats + verts.length > STATIC_MAX_FLOATS) {
+        job.truncated = true; o2._grouped = false;
+      } else {
+        job.floats += verts.length;
+        for (var i2 = 0; i2 < verts.length; i2++) g.data.push(verts[i2]);
+        g.minX = Math.min(g.minX, o2.x - o2.sx);
+        g.maxX = Math.max(g.maxX, o2.x + o2.sx);
+        g.minY = Math.min(g.minY, o2.y - o2.sy);
+        g.maxY = Math.max(g.maxY, o2.y + o2.sy);
+        g.minZ = Math.min(g.minZ, o2.z - o2.sz);
+        g.maxZ = Math.max(g.maxZ, o2.z + o2.sz);
+      }
+      if (budget()) break;
+    }
+    if (job.idx >= objs.length) job.phase = 4;
+  }
+  if (job.phase === 4 && !budget()) {
+    while (job.groupUploadIdx < job.groupList.length) {
+      var g2 = job.groupList[job.groupUploadIdx++];
+      g2.cx = (g2.minX + g2.maxX) / 2; g2.cy = (g2.minY + g2.maxY) / 2;
+      g2.cz = (g2.minZ + g2.maxZ) / 2;
+      g2.radius = Math.hypot(g2.maxX - g2.minX, g2.maxY - g2.minY,
+        g2.maxZ - g2.minZ) / 2 + 3;
+      g2.count = g2.data.length / 8;
+      g2.buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, g2.buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(g2.data),
+        gl.STATIC_DRAW);
+      g2.data = null;
+      if (budget()) break;
+    }
+    if (job.groupUploadIdx >= job.groupList.length) job.phase = 5;
+  }
+  if (job.phase === 5 && !budget()) {
+    while (job.uploadIdx < job.chunks.length) {
+      var c2 = job.chunks[job.uploadIdx++];
+      c2.cx = (c2.minX + c2.maxX) / 2; c2.cy = (c2.minY + c2.maxY) / 2;
+      c2.cz = (c2.minZ + c2.maxZ) / 2;
+      c2.radius = Math.hypot(c2.maxX - c2.minX, c2.maxY - c2.minY,
+        c2.maxZ - c2.minZ) / 2;
+      c2.count = c2.data.length / 8; job.totalTris += c2.count / 3;
+      c2.buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, c2.buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(c2.data),
+        gl.STATIC_DRAW);
+      c2.data = null; // GPU copy only; frees JS heap
+      if (budget()) break;
+    }
+    if (job.uploadIdx >= job.chunks.length) job.phase = 6;
+  }
+  verts = savedVerts; dynMode = wasDyn;
+  if (job.phase < 6) return null; // still building; next frame continues
+  _staticBuildJob = null;
+  if (job.truncated)
     setTimeout(function(){ toast("Very large scene — some objects were skipped so the game can run safely."); }, 600);
-  staticCache = { key:key, scene:scene, chunks:chunks, tris:totalTris, groups:groupList };
-  renderStats.buildMs = Math.round(((window.performance && performance.now)
-    ? performance.now() : Date.now()) - t0);
-  renderStats.chunks = chunks.length; renderStats.staticTris = totalTris;
+  staticCache = { key:key, scene:scene, chunks:job.chunks,
+    tris:job.totalTris, groups:job.groupList };
+  renderStats.buildMs = Math.round(gvNowMs() - job.t0);
+  renderStats.chunks = job.chunks.length;
+  renderStats.staticTris = job.totalTris;
   return staticCache;
 }
 function frustumPlanes(m){ // Gribb-Hartmann from column-major MVP
@@ -8400,9 +8833,9 @@ function bindAttribs(){
 /* Dynamic farming visuals: soil state overlay + growing crops per plot,
    plus fallback shop/market structures when the scene gives farming
    coordinates but no shop/market objects. */
-function drawFarm(){
+function drawFarm(plotSlice, withDecor){
   if (!farmCfg || !farmState || !game) return;
-  drawFarmDecorations();
+  if (withDecor !== false) drawFarmDecorations();
   var range = drawDist(), now = Date.now(), objs = sceneObjects();
   function hasObjNear(type, pt){
     for (var i = 0; i < objs.length; i++)
@@ -8410,6 +8843,7 @@ function drawFarm(){
           Math.hypot(objs[i].x - pt.x, objs[i].z - pt.z) < 3) return true;
     return false;
   }
+  if (withDecor !== false)
   [["shop", farmCfg.shop, 6.4, 5.2, 6.4], ["market", farmCfg.market, 6.4, 5.2, 6.4]]
   .forEach(function(spec){
     var pt = spec[1];
@@ -8422,16 +8856,12 @@ function drawFarm(){
   curTex = 0;
   var offsets = [[0,0],[-0.95,-0.95],[0.95,-0.95],[-0.95,0.95],[0.95,0.95]];
   var heights = [0.3, 0.58, 0.88, 1.15, 1.28]; // by growth stage 0..4
-  farmCfg.plots.forEach(function(p){
+  (plotSlice || farmCfg.plots).forEach(function(p){
     if (Math.hypot(p.x - game.x, p.z - game.z) > range) return;
     var view = farmPlotView(p), ps = view.ps;
     var topY = p.y + 0.18, plotSize = 4;
-    for (var i = 0; i < objs.length; i++) {
-      var o = objs[i];
-      if (o.type === "plot" && (o.id === p.id ||
-          Math.hypot(o.x - p.x, o.z - p.z) < 0.75)) {
-        topY = o.y + o.sy / 2; plotSize = o.sx; break; }
-    }
+    var plotObj = farmPlotObject(p); // indexed, not a full scan
+    if (plotObj) { topY = plotObj.y + plotObj.sy / 2; plotSize = plotObj.sx; }
     var pk = plotSize / 4; // crop/soil scale follows plot size
     if (!view.unlocked) {
       // Locked land: pale untilled soil, crossed planks, price sign.
@@ -8813,23 +9243,28 @@ function drawFarm(){
 /* Farm crop/soil geometry only changes when a plot state, watering or
    growth stage changes, so it is cached in a GPU buffer and rebuilt
    only then — not regenerated every frame. Full detail preserved. */
-var farmCache = null;
+var farmCache = null, _farmBuildJob = null;
 function gvDisposeFarmCache(){ /* GPU buffer must be deleted, not just
    dropped: farmRemoteApply invalidates on every remote change, and
    leaked buffers accumulate until the GPU/context hangs. */
   if (farmCache && farmCache.buf && gl) { try { gl.deleteBuffer(farmCache.buf); } catch(e) {} }
-  farmCache = null; _farmSigVal = ""; _farmSigAt = 0;
+  farmCache = null; _farmBuildJob = null;
+  _farmSigVal = 0; _farmSigAt = 0;
 }
 function farmSig(){
-  if (!farmCfg || !farmState) return "";
-  /* Exact same signature string as before, but allocation-light:
-     farmPlotView() allocated an object per plot and farmPlotUnlocked()
-     filtered all plots per own plot — O(plots^2) every 120 ms, a
-     visible hitch on big multiplayer farms. Inline view + indexes. */
-  var now = Date.now(), out = "", plots = farmCfg.plots;
+  if (!farmCfg || !farmState) return 0;
+  /* Numeric hash (was a multi-KB string every 120 ms). Same change
+     detection: plot state/watered/crop/stage/mutation/unlocked,
+     decor, remote lands, plus a coarse player cell because the
+     build range-culls around the player. */
+  var now = Date.now(), h = 2166136261, plots = farmCfg.plots;
   var own = farmState.plots || {};
   var tpl = farmTemplateUnlocked(), unlockedSet = farmUnlockedSet();
   var cropIdx = farmCropIdx();
+  if (game) {
+    h = gvHashMix(h, Math.floor(game.x / 16));
+    h = gvHashMix(h, Math.floor(game.z / 16));
+  }
   for (var i = 0; i < plots.length; i++) {
     var p = plots[i], ps, unlocked;
     if (!farmCfg.multiplayer || p.land == null || p.land === lobby.slot) {
@@ -8849,54 +9284,86 @@ function farmSig(){
     var stage = -1;
     if (ps.state === "planted")
       stage = farmStageFast(ps, cropIdx[ps.cropId], now);
-    out += (i ? "|" : "") + ps.state + (ps.watered ? "w" : "") + ":"
-      + (ps.cropId || "") + ":" + stage + ":" + (ps.mutation || "")
-      + ":" + (unlocked ? "u" : "L");
+    h = gvHashStr(h, ps.state);
+    h = gvHashStr(h, ps.cropId || "");
+    h = gvHashMix(h, stage + 2);
+    h = gvHashStr(h, ps.mutation || "");
+    h = gvHashMix(h, (ps.watered ? 2 : 0) + (unlocked ? 1 : 0));
   }
-  out += (plots.length ? "|" : "") + "decor:";
   var decors = farmState.decorations || [];
   for (var d = 0; d < decors.length; d++) {
     var dec = decors[d];
-    out += (d ? ";" : "") + dec.id + dec.kind + dec.x + "," + dec.z
-      + "," + dec.land;
+    h = gvHashStr(h, dec.id + dec.kind);
+    h = gvHashMix(h, Math.round(dec.x * 4));
+    h = gvHashMix(h, Math.round(dec.z * 4));
+    h = gvHashMix(h, dec.land == null ? -1 : dec.land);
   }
   if (typeof farmRemote !== "undefined")
-    out += "|remote:" + farmRemoteSig();
-  return out;
+    h = gvHashMix(h, farmRemoteSig());
+  return h;
 }
-var _farmSigAt = 0, _farmSigVal = "";
+var _farmSigAt = 0, _farmSigVal = 0;
+/* Chunked farm-cache rebuild: geometry for hundreds of plots used
+   to regenerate in ONE frame whenever a stage/remote change landed
+   (ANR hitch). Now each frame builds plots for at most ~8 ms while
+   the previous cache keeps drawing at full quality; the finished
+   buffer swaps in atomically. First build (no cache yet) uses the
+   same slices, so entering the farm never blocks input either. */
+function farmBuildStep(sig){
+  if (!_farmBuildJob || _farmBuildJob.sig !== sig
+      || _farmBuildJob.scene !== scene)
+    _farmBuildJob = { sig:sig, scene:scene, idx:0, data:[],
+                      decorDone:false };
+  var job = _farmBuildJob, plots = farmCfg.plots;
+  var savedVerts = verts, wasDyn = dynMode;
+  verts = job.data; dynMode = false; // cache build uses array writer
+  var t0 = gvNowMs();
+  if (!job.decorDone) {
+    drawFarm([], true); // decorations + shop/market fallback only
+    job.decorDone = true;
+  }
+  while (job.idx < plots.length) {
+    var end = Math.min(plots.length, job.idx + 24);
+    drawFarm(plots.slice(job.idx, end), false);
+    job.idx = end;
+    if (gvNowMs() - t0 >= 8) break; // yield to input/render
+  }
+  job.data = verts; verts = savedVerts; dynMode = wasDyn;
+  if (job.idx < plots.length) return false; // more next frame
+  _farmBuildJob = null;
+  var data = job.data;
+  if (data.length > DYN_MAX_FLOATS)
+    data.length = Math.floor(DYN_MAX_FLOATS / 24) * 24;
+  var fdata = new Float32Array(data);
+  if (farmCache && farmCache.buf) gl.deleteBuffer(farmCache.buf);
+  var buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, fdata, gl.STATIC_DRAW);
+  var cx = 0, cz = 0;
+  for (var i = 0; i < plots.length; i++) { cx += plots[i].x; cz += plots[i].z; }
+  cx /= Math.max(1, plots.length); cz /= Math.max(1, plots.length);
+  var radius = 12;
+  for (var j = 0; j < plots.length; j++)
+    radius = Math.max(radius, Math.hypot(plots[j].x - cx, plots[j].z - cz) + 6);
+  farmCache = { sig:sig, scene:scene, buf:buf, count:fdata.length / 8,
+                cx:cx, cz:cz, radius:radius };
+  return true;
+}
 function drawFarmCached(){
   if (!farmCfg || !farmState || !game || !gl) return 0;
   var _nowMs = Date.now();
-  if (!farmCache || _nowMs - _farmSigAt >= 120) {
+  if (!farmCache || _nowMs - _farmSigAt >= 200) {
     _farmSigVal = farmSig(); _farmSigAt = _nowMs;
   }
   var sig = _farmSigVal;
   if (!farmCache || farmCache.sig !== sig || farmCache.scene !== scene) {
-    var saved = verts.slice();
-    var wasDyn = dynMode; dynMode = false; // cache build uses array writer
-    verts.length = 0;
-    drawFarm();
-    dynMode = wasDyn;
-    if (verts.length > DYN_MAX_FLOATS)
-      verts.length = Math.floor(DYN_MAX_FLOATS / 24) * 24;
-    var data = new Float32Array(verts);
-    verts.length = 0;
-    for (var i = 0; i < saved.length; i++) verts.push(saved[i]);
-    if (farmCache && farmCache.buf) gl.deleteBuffer(farmCache.buf);
-    var buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-    // bounds from plot positions for culling
-    var cx = 0, cz = 0;
-    farmCfg.plots.forEach(function(p){ cx += p.x; cz += p.z; });
-    cx /= Math.max(1, farmCfg.plots.length); cz /= Math.max(1, farmCfg.plots.length);
-    var radius = 12;
-    farmCfg.plots.forEach(function(p){
-      radius = Math.max(radius, Math.hypot(p.x - cx, p.z - cz) + 6); });
-    farmCache = { sig:sig, scene:scene, buf:buf, count:data.length / 8,
-                  cx:cx, cz:cz, radius:radius };
+    /* Share the per-frame build budget with the static-scene job:
+       while it runs and an old farm cache can draw, defer. */
+    if (!(farmCache && typeof _staticBuildJob !== "undefined"
+        && _staticBuildJob))
+      farmBuildStep(sig); // chunked; old cache (if any) draws below
   }
+  if (!farmCache) return 0;
   if (!farmCache.count) return 0;
   if (Math.hypot(farmCache.cx - game.x, farmCache.cz - game.z)
       > drawDist() + farmCache.radius) return 0;
@@ -9512,7 +9979,8 @@ cv.addEventListener("webglcontextrestored", function(){
   boardProg = null; boardBuf = null; boardTexCache = {};
   Object.keys(gvAssets.textures).forEach(function(k){
     gvAssets.textures[k].tex = null; });
-  staticCache = null; farmCache = null;      // GPU buffers are gone
+  staticCache = null; farmCache = null; _farmBuildJob = null;
+  if (typeof _staticBuildJob !== "undefined") _staticBuildJob = null; // GPU buffers are gone
   dynBuf = null; dynCap = 0;
  try { initGL(); resize(); toast("Graphics recovered"); }
  catch(e) { toast("Graphics recovery failed — please restart the game."); }
