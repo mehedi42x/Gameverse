@@ -39,9 +39,12 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const parts = stored.split("$");
   if (parts.length !== 4 || parts[0] !== "pbkdf2-sha256") return false;
   const iterations = Number(parts[1]);
-  if (!Number.isInteger(iterations) || iterations < 10_000) return false;
-  const salt = fromBase64(parts[2]);
-  const expected = fromBase64(parts[3]);
+  // Cap iterations/sizes: a malformed stored hash must not DoS verify.
+  if (!Number.isInteger(iterations) || iterations < 10_000 || iterations > 600_000) return false;
+  let salt: Uint8Array, expected: Uint8Array;
+  try { salt = fromBase64(parts[2]); expected = fromBase64(parts[3]); }
+  catch { return false; }
+  if (salt.length < 8 || salt.length > 64 || expected.length < 16 || expected.length > 64) return false;
   const key = await crypto.subtle.importKey(
     "raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"],
   );

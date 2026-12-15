@@ -19,6 +19,8 @@ import { RoomCore, decodeMove, encodePing, MSG_PING, MSG_PONG,
   MOVE_LIMITS } from "./room.ts";
 export { RoomCore } from "./room.ts";
 import { compileC, compileCpp, compileVisual, validateAsset, GV_HEADER } from "./clogic.ts";
+import { csrfBlocked, isAllowedOrigin, queryTokenAllowed, pruneRateBuckets } from "./security.ts";
+export { csrfBlocked, isAllowedOrigin, queryTokenAllowed } from "./security.ts";
 export { compileC, compileCpp, compileVisual, scanC, validateAsset, runC, GV_HEADER } from "./clogic.ts";
 
 export interface Env {
@@ -108,7 +110,9 @@ function extractToken(req: Request): string | null {
     .exec(req.headers.get("cookie") ?? "")?.[1];
   if (auth?.startsWith("Bearer ")) return auth.slice(7);
   if (cookieToken) return cookieToken;
-  try { return new URL(req.url).searchParams.get("token"); } catch { return null; }
+  try { const u = new URL(req.url);
+    return queryTokenAllowed(u.pathname) ? u.searchParams.get("token") : null;
+  } catch { return null; }
 }
 
 async function currentUser(req: Request, env: Env): Promise<UserRow | null> {
@@ -1385,12 +1389,19 @@ export default {
       "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
       vary: "origin",
     };
-    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    if (req.method === "OPTIONS") {
+      if (requestOrigin && !isAllowedOrigin(requestOrigin, env.ALLOWED_ORIGIN))
+        return new Response(null, { status: 403, headers: SECURITY_HEADERS });
+      return new Response(null, { status: 204, headers: cors });
+    }
     const reply = (r: Response) => {
       for (const [k, v] of Object.entries(cors)) r.headers.set(k, v);
       for (const [k, v] of Object.entries(SECURITY_HEADERS)) r.headers.set(k, v);
       return r;
     };
+    if (csrfBlocked(req, env.ALLOWED_ORIGIN))
+      return reply(fail(403, "Cross-site request blocked"));
+    pruneRateBuckets(rateBuckets);
     // Request-size + rate guards (anti-abuse / anti-DoS first line).
     const clen = Number(req.headers.get("content-length") ?? 0);
     if (clen > 3_000_000) return reply(fail(413, "Request body too large"));
@@ -1449,8 +1460,10 @@ export default {
                   p.display_name AS profile_display_name, p.bio AS profile_bio
            FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id WHERE u.email = ?`,
         ).bind(email).first<UserRow>();
-        const ok = user !== null && typeof b.password === "string"
-          && await verifyPassword(b.password, user.password_hash);
+        const DUMMY_HASH = "pbkdf2-sha256$100000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+        const pwOk = typeof b.password === "string"
+          && await verifyPassword(b.password, user?.password_hash ?? DUMMY_HASH);
+        const ok = user !== null && pwOk;
         await env.DB.prepare("INSERT INTO login_attempts (id, email, ip, success) VALUES (?, ?, ?, ?)")
           .bind(newId(), email, ip, ok ? 1 : 0).run();
         if (!ok || !user) return reply(fail(401, "Invalid email or password"));
