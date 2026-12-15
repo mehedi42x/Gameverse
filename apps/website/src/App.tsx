@@ -1359,6 +1359,9 @@ function ManageGame({ game, onChanged }: { game: ApiGame; onChanged: () => void 
         </select></label>
       <label>Max players (1-50)<input type="number" min={1} max={50} value={maxPlayers}
         onChange={(e) => setMaxPlayers(Number(e.target.value))} /></label>
+      <p className="muted">Lobby size is fully yours: 1 = solo lobbies, 6, 12,
+        up to 50. The backend creates, fills and merges lobbies at exactly
+        this size — no fixed platform lobby size.</p>
       <label>Thumbnail URL (https, empty = none)<input value={thumbnailUrl}
         placeholder="https://…" onChange={(e) => setThumbnailUrl(e.target.value)} /></label>
       {error && <p className="error">{error}</p>}

@@ -46,8 +46,13 @@ interface FarmingCrop {
 }
 interface FarmingConfig {
   enabled: boolean; currencyName: string; startingCoins: number;
-  plots: Array<{ id: string; x: number; y: number; z: number }>;
+  plots: Array<{ id: string; x: number; y: number; z: number;
+    land?: number; localId?: string; locked?: boolean; price?: number }>;
   shop: Point; market: Point; crops: FarmingCrop[];
+  /** Developer-controlled lobby size (1-50); FarmVerse uses 6. */
+  multiplayer?: { enabled: boolean; maxPlayers: number;
+    lands?: number; plotsPerLand?: number };
+  ownerName?: string;
 }
 interface Scene {
   format: "3d"; version: 4; spawn: Point; platforms: Platform[];
@@ -293,7 +298,11 @@ function normalizeFarming(raw: unknown): FarmingConfig | undefined {
     let id = typeof q.id === "string" && q.id ? q.id : `plot-${i + 1}`;
     if (seenPlots.has(id)) id = `${id}-${i + 1}`;
     seenPlots.add(id);
-    return { id, ...pt(q) };
+    return { id, ...pt(q),
+      ...(typeof q.land === "number" ? { land: Math.max(0, Math.min(49, Math.round(q.land))) } : {}),
+      ...(typeof q.localId === "string" && q.localId ? { localId: q.localId } : {}),
+      ...(typeof q.locked === "boolean" ? { locked: q.locked } : {}),
+      ...(typeof q.price === "number" ? { price: Math.max(0, Math.round(q.price)) } : {}) };
   });
   const seenCrops = new Set<string>();
   const crops: FarmingCrop[] = [];
@@ -313,11 +322,22 @@ function normalizeFarming(raw: unknown): FarmingConfig | undefined {
       color: hex(q.color, "#22c55e"),
       unlockLevel: Math.min(99, Math.max(1, Math.round(num(q.unlockLevel, 1)))) });
   });
+  const mp = (o.multiplayer ?? null) as Record<string, unknown> | null;
   return { enabled: typeof o.enabled === "boolean" ? o.enabled : true,
     currencyName: typeof o.currencyName === "string" && o.currencyName.trim()
       ? o.currencyName.slice(0, 32) : "Farm Coins",
     startingCoins: Math.min(100000, Math.max(0, Math.round(num(o.startingCoins, 500)))),
-    plots, shop: pt(o.shop), market: pt(o.market), crops };
+    plots, shop: pt(o.shop), market: pt(o.market), crops,
+    ...(mp ? { multiplayer: {
+      enabled: typeof mp.enabled === "boolean" ? mp.enabled : true,
+      maxPlayers: Math.max(1, Math.min(50, Math.round(num(mp.maxPlayers, 6)))),
+      ...(typeof mp.lands === "number"
+        ? { lands: Math.max(1, Math.min(50, Math.round(mp.lands))) } : {}),
+      ...(typeof mp.plotsPerLand === "number"
+        ? { plotsPerLand: Math.max(1, Math.min(64, Math.round(mp.plotsPerLand))) } : {}),
+    } } : {}),
+    ...(typeof o.ownerName === "string" && o.ownerName
+      ? { ownerName: o.ownerName.slice(0, 64) } : {}) };
 }
 function normalize(raw: unknown): Scene | null {
   if (!raw || typeof raw !== "object") return null;
@@ -497,6 +517,7 @@ function Studio() {
   const [sel, setSel] = useState<Sel>(null);
   const [snap, setSnap] = useState(true);
   const [version, setVersion] = useState("1.0.0");
+  const [lobbySize, setLobbySize] = useState(20);
   const [notice, setNotice] = useState(""); const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
@@ -552,6 +573,7 @@ function Studio() {
     if (!gameId) return;
     const g = games.find((x) => x.id === gameId);
     setVersion(nextVersion(g?.current_version));
+    setLobbySize(Math.max(1, Math.min(50, g?.max_players ?? 20)));
     undoRef.current = []; redoRef.current = [];
     const saved = localStorage.getItem(`gv_studio_${gameId}`);
     if (saved) {
@@ -1069,10 +1091,17 @@ function Studio() {
     if (errors.length) { setError(errors.join(" ")); return; }
     setBusy(true); setError(""); setNotice("");
     try {
-      const manifest = { title: game.title, version, maxPlayers: game.max_players,
+      const size = Math.max(1, Math.min(50, Math.round(lobbySize) || 1));
+      if (size !== game.max_players)
+        await api.updateGame(game.id, { maxPlayers: size });
+      const manifest = { title: game.title, version, maxPlayers: size,
         characterSystem: { protected: true, characters: ["boy", "girl"],
           movement: "platform-controlled", animation: "platform-controlled" } };
-      const r = await api.deployVersion(game.id, version, manifest, serialize(scene));
+      const out = serialize(scene);
+      if (out.farming) out.farming = { ...out.farming,
+        multiplayer: { enabled: true, ...out.farming.multiplayer,
+          maxPlayers: size } };
+      const r = await api.deployVersion(game.id, version, manifest, out);
       if (publish) await api.publishVersion(game.id, r.version.id);
       setNotice(publish ? `Version ${version} deployed + published (scene v4)! Players get it in the app.`
         : `Version ${version} deployed (scene v4, in review). Publish from Developer dashboard.`);
@@ -1171,6 +1200,10 @@ function Studio() {
         <label className="filebtn">Import<input type="file" accept=".json" hidden
           onChange={(e) => importJson(e.target.files?.[0])} /></label>
         <span className="spacer" />
+        <label title="Players per lobby — your choice, 1 (solo) to 50. Backend fills/merges lobbies at this size.">
+          Lobby size (1-50) <input className="ver" type="number" min={1} max={50}
+            value={lobbySize}
+            onChange={(e) => setLobbySize(Number(e.target.value))} /></label>
         <label>Version <input className="ver" value={version} onChange={(e) => setVersion(e.target.value)} /></label>
         <button disabled={busy || !game} onClick={() => deploy(false)}>Deploy</button>
         <button className="primary" disabled={busy || !game} onClick={() => deploy(true)}>
