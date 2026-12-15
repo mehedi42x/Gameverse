@@ -335,8 +335,22 @@ function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]; }); }
 function toast(msg){ var t=$("toast"); t.textContent=msg; t.style.display="block";
   clearTimeout(t._h); t._h=setTimeout(function(){t.style.display="none";},3200); }
+function setOrientation(mode){
+  // App screens portrait; gameplay landscape (user requirement).
+  var target = mode === "landscape" ? "landscape" : "portrait";
+  try {
+    var so = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.ScreenOrientation;
+    if (so && so.lock) { var r = so.lock({ orientation: target }); if (r && r.catch) r.catch(function(){}); return; }
+  } catch(e) {}
+  try {
+    if (screen.orientation && screen.orientation.lock) {
+      var p2 = screen.orientation.lock(target); if (p2 && p2.catch) p2.catch(function(){});
+    }
+  } catch(e) {}
+}
 function show(id){
   state.currentScreen = id;
+  setOrientation(id === "gameScreen" ? "landscape" : "portrait");
   Array.prototype.forEach.call(document.querySelectorAll(".screen"), function(s){
     s.classList.toggle("active", s.id === id); });
   $("bottomNav").classList.toggle("show", NAV_SCREENS.indexOf(id) >= 0);
@@ -762,11 +776,13 @@ function startGame(gameInfo, sceneData){
   game = newGame(); respawn();
   $("winOverlay").style.display = "none";
   $("hint").style.display = "block";
+  setOrientation("landscape");
   show("gameScreen"); resize(); initGL();
+  setTimeout(resize, 350); setTimeout(resize, 800);
   cancelAnimationFrame(raf); lastTs = 0;
   raf = requestAnimationFrame(frame);
 }
-function stopGame(){ cancelAnimationFrame(raf); }
+function stopGame(){ cancelAnimationFrame(raf); setOrientation("portrait"); }
 function resize(){
   var dpr = Math.min(window.devicePixelRatio || 1, 2);
   cv.width = Math.floor(window.innerWidth * dpr);
@@ -1159,8 +1175,10 @@ document.addEventListener("keyup", function(e){
 
 $("restartBtn").onclick = function(){ startGame(); };
 $("againBtn").onclick = function(){ startGame(); };
+$("leaveBtn").onclick = function(){ stopGame(); enterHome(); };
 $("backBtn").onclick = function(){ stopGame(); enterHome(); };
 $("winHomeBtn").onclick = function(){ stopGame(); enterHome(); };
+setOrientation("portrait");
 show("splashScreen");
 setTimeout(function(){
   if (state.token) {
