@@ -1,5 +1,8 @@
 name: C++ Engine
 on: [push]
+permissions:
+  contents: read
+
 jobs:
   cpp:
     runs-on: ubuntu-latest

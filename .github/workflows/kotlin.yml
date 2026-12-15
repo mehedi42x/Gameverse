@@ -1,5 +1,8 @@
 name: Kotlin Android (migration)
 on: [push, pull_request]
+permissions:
+  contents: read
+
 jobs:
   kotlin:
     runs-on: ubuntu-latest

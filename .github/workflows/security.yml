@@ -1,5 +1,8 @@
 name: Security
 on: [push, pull_request]
+permissions:
+  contents: read
+
 jobs:
   cpp-sanitizers:
     runs-on: ubuntu-latest

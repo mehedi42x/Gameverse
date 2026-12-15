@@ -98,6 +98,13 @@ jobs:
                   "            </intent-filter>\n"
               )
               s = s.replace("        </activity>", intent + "        </activity>", 1)
+          # Security: no backup of tokens/saves, no cleartext, deep link host-locked.
+          s = re.sub(r'android:allowBackup="[^"]*"', 'android:allowBackup="false"', s)
+          if 'allowBackup' not in s: s=s.replace('<application','<application android:allowBackup="false"',1)
+          s = re.sub(r'android:usesCleartextTraffic="[^"]*"', 'android:usesCleartextTraffic="false"', s)
+          if 'usesCleartextTraffic' not in s: s=s.replace('<application','<application android:usesCleartextTraffic="false"',1)
+          s=s.replace('<data android:scheme="gameverse" />','<data android:scheme="gameverse" android:host="game" />')
+          assert 'allowBackup="false"' in s and 'usesCleartextTraffic="false"' in s
           p.write_text(s)
           print(p.read_text())
           PY
