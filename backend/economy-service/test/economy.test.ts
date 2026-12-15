@@ -220,3 +220,19 @@ test("velocity fraud flag: 11th rapid conversion rate-limited and flagged", asyn
   await assert.rejects(svc.convertGvToG(player, "gameA", String(pkg.id), "vel-11"), /Too many/);
   assert.ok(store.rows("economy_fraud_flags").some((f) => f.flag_type === "velocity"));
 });
+
+test("own shop items + payout accounts listing and validation", async () => {
+  const { svc } = await setup();
+  const item = await svc.createShopItem(dev, "gameA", { name: "Hat", priceCurrency: "GV", priceAmount: 5 });
+  assert.equal(item.approval_status, "pending");
+  assert.equal((await svc.listOwnShopItems(dev, "gameA")).length, 1);
+  await assert.rejects(svc.listOwnShopItems(otherDev, "gameA"), /Only the game's developer/);
+  await assert.rejects(svc.createShopItem(dev, "gameA", { name: "", priceCurrency: "GV", priceAmount: 5 }), /name/);
+  await assert.rejects(
+    svc.createShopItem(dev, "gameA", { name: "X", priceCurrency: "USD" as never, priceAmount: 5 }), /GV or G/);
+  const acct = await svc.addPayoutAccount(dev, "bank", "ref-9", false);
+  assert.equal(acct.verified, 0);
+  assert.equal((await svc.listPayoutAccounts(dev)).length, 1);
+  assert.equal((await svc.listPayoutAccounts(otherDev)).length, 0);
+  await assert.rejects(svc.addPayoutAccount(dev, "", "", false), /required/);
+});
