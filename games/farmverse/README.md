@@ -1,5 +1,12 @@
 # FarmVerse
 
+**v2.6.0 — ANR/seed/plot fixes + 10-line layout:** 100 plots/land in
+10 lines (5+5 across the small road), unlock one line of 10 at a time
+from the gate side (free, 1500, 5000, 12000, 25000, 40000, 65000,
+100000, 150000, 220000); house sideways, door facing the small road;
+chunked geometry builds (ANR fix); level/XP sync so seeds unlock on
+level up; plot-buy balance/order fixes. See docs/FARMVERSE_V260_FIXES.md.
+
 **v2.5.0 — Studio C++20 logic:** `farmverse.cpp` (`#include
 "gv/sdk.hpp"`, `gv::sdk::` capability API, `extern "C"` events)
 encodes the exact farming rules from `scene.json`: all 28 crops

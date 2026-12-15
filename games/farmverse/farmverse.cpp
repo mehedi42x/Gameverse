@@ -64,10 +64,10 @@ constexpr int STARTING_COINS = 500;
 constexpr int CROP_COUNT = 28;
 constexpr int LAND_COUNT = 6;
 constexpr int MAX_PLAYERS = 6;
-constexpr int PLOTS_PER_LAND = 60;
-constexpr int OPEN_PLOTS_PER_LAND = 12;
-constexpr int PLOT_GROUP_SIZE = 12;
-constexpr int PLOT_GROUP_COUNT = 5;
+constexpr int PLOTS_PER_LAND = 100;
+constexpr int OPEN_PLOTS_PER_LAND = 10;
+constexpr int PLOT_GROUP_SIZE = 10;
+constexpr int PLOT_GROUP_COUNT = 10;
 constexpr int XP_PER_LEVEL = 100;
 constexpr int XP_PLANT = 2;
 constexpr int XP_HARVEST = 10;
@@ -369,15 +369,21 @@ int mutation_from_roll(int roll_permille) {
   return MUTATION_NONE;
 }
 
-// Plot groups per land: group 0 is the first 12 plots, already
-// open; groups 1..4 unlock 12 plots each for the price below.
-// Returns -1 for a group outside 0..4.
+// Plot groups per land: 10 lines, group 0 is the first line of
+// 10 plots (5+5 across the small road), already open; groups
+// 1..9 unlock one line of 10 each, from the gate side outward.
+// Returns -1 for a group outside 0..9.
 int plot_group_price(int group) {
   if (group == 0) return 0;
   if (group == 1) return 1500;
   if (group == 2) return 5000;
   if (group == 3) return 12000;
   if (group == 4) return 25000;
+  if (group == 5) return 40000;
+  if (group == 6) return 65000;
+  if (group == 7) return 100000;
+  if (group == 8) return 150000;
+  if (group == 9) return 220000;
   return -1;
 }
 int plot_group_of(int plot_index) {
@@ -463,7 +469,7 @@ int xp_for_action(int action) {
 extern "C" void gv_on_start() {
   if (welcomed != 0) return;
   welcomed = 1;
-  gv::sdk::message("Welcome to FarmVerse! You start with 500 Farm Coins and 12 open plots. Buy seeds at the STORE, sell crops at the SELL STORE.");
+  gv::sdk::message("Welcome to FarmVerse! You start with 500 Farm Coins and 10 open plots. Buy seeds at the STORE, sell crops at the SELL STORE.");
 }
 
 // Per-frame event: near-zero cost by design. One counter increment
