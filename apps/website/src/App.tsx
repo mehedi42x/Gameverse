@@ -462,6 +462,30 @@ function DeployForm({ game, onPublished }: { game: ApiGame; onPublished: () => v
     } catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
   };
+  const rollback = async (v: ApiVersion) => {
+    if (!window.confirm(
+      `Roll back “${game.title}” to version ${v.version}? ` +
+      "The currently published version will be superseded and players " +
+      "will get this version on their next update check.")) return;
+    setError(""); setNotice(""); setBusy(true);
+    try {
+      await api.rollbackVersion(game.id, v.id);
+      setNotice(`Rolled back to version ${v.version} — it is now the live version.`);
+      await refresh(); onPublished();
+    } catch (err) { setError((err as Error).message); }
+    finally { setBusy(false); }
+  };
+  // Package metadata from the hybrid local runtime (shown when the
+  // backend has computed it for the version).
+  const packageInfo = (v: ApiVersion): string => {
+    const parts: string[] = [];
+    if (v.package_size != null) parts.push(`${(v.package_size / 1024).toFixed(1)} KB`);
+    if (v.content_hash) parts.push(`#${v.content_hash.slice(0, 12)}`);
+    if (v.offline_supported != null)
+      parts.push(v.offline_supported ? "offline" : "online-only");
+    if (v.engine_version) parts.push(`engine ${v.engine_version}`);
+    return parts.length ? ` · ${parts.join(" · ")}` : "";
+  };
 
   return (
     <div>
@@ -484,8 +508,12 @@ function DeployForm({ game, onPublished }: { game: ApiGame; onPublished: () => v
         <>
           <h4>Versions</h4>
           {versions.map((v) => (
-            <p key={v.id} className="muted">v{v.version} · {v.status}{" "}
-              {v.status !== "published" && (
+            <p key={v.id} className="muted">v{v.version} · {v.status}
+              {packageInfo(v)}{" "}
+              {v.status === "superseded" ? (
+                <button className="btn small" disabled={busy}
+                  onClick={() => rollback(v)}>Rollback</button>
+              ) : v.status !== "published" && (
                 <button className="btn small" disabled={busy}
                   onClick={() => publish(v)}>Publish</button>
               )}

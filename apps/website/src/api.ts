@@ -9,6 +9,10 @@ export interface ApiUser {
 export interface ApiVersion {
   id: string; game_id: string; version: string; status: string;
   created_at?: string; published_at?: string | null;
+  // Hybrid local runtime package metadata (present once the backend
+  // computes it at deploy/publish time; older versions may omit these).
+  content_hash?: string | null; package_size?: number | null;
+  offline_supported?: boolean | number | null; engine_version?: string | null;
 }
 
 export interface ApiGame {
@@ -74,6 +78,13 @@ export const api = {
   publishVersion: (gameId: string, versionId: string) =>
     call<{ game: { id: string; status: string }; version: ApiVersion }>(
       `/api/developer/games/${gameId}/publish`,
+      { method: "POST", body: JSON.stringify({ versionId }) }),
+  // Roll the live game back to an earlier published/superseded version.
+  // Owner-only on the backend; the app picks the change up via the
+  // package manifest endpoint on next update check.
+  rollbackVersion: (gameId: string, versionId: string) =>
+    call<{ ok: boolean; game?: { id: string; status: string }; version?: ApiVersion }>(
+      `/api/developer/games/${gameId}/rollback`,
       { method: "POST", body: JSON.stringify({ versionId }) }),
   updateGame: (gameId: string, patch: {
     title?: string; description?: string; category?: string;
