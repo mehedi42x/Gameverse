@@ -121,6 +121,7 @@ input:focus{border-color:var(--vio)}
 #micBtn.speaking{box-shadow:0 0 0 4px rgba(74,222,128,.55),0 8px 26px rgba(0,0,0,.4)}
 #voiceStatus{display:none!important;position:fixed;top:calc(74px + env(safe-area-inset-top));left:calc(14px + env(safe-area-inset-left));z-index:8;max-width:46vw;background:rgba(13,7,38,.55);backdrop-filter:blur(10px);border:1px solid rgba(168,85,247,.4);border-radius:999px;padding:5px 12px;color:#e9d5ff;font-size:11.5px;font-weight:700;pointer-events:none;display:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #gameSettingsBtn{right:calc(10px + env(safe-area-inset-right))}
+#fpsBadge{position:fixed;top:calc(14px + env(safe-area-inset-top));right:calc(52px + env(safe-area-inset-right));z-index:8;background:rgba(23,16,56,.55);backdrop-filter:blur(10px);border:1.5px solid rgba(196,181,253,.55);border-radius:999px;padding:5px 10px;color:#fff;font-size:12px;font-weight:800;pointer-events:none;display:none;box-shadow:0 8px 26px rgba(0,0,0,.4)}
 #chatDot{position:absolute;top:5px;right:6px;width:13px;height:13px;border-radius:50%;background:#f43f5e;border:2.5px solid #fff;display:none;box-shadow:0 0 12px rgba(244,63,94,.9)}
 .gamePopup{position:fixed;inset:0;z-index:20;display:none;background:rgba(5,2,20,.38)}
 #profilerOverlay{position:fixed;left:10px;top:64px;z-index:15;display:none;background:rgba(5,8,20,.72);color:#a5f3fc;border:1px solid rgba(34,211,238,.45);border-radius:12px;padding:9px 11px;font:11px/1.55 ui-monospace,Menlo,monospace;white-space:pre;pointer-events:none;max-width:78vw}
@@ -470,12 +471,12 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 </section>
 
 <section id="detailsScreen" class="screen">
- <button class="iconBtn" data-go="discoverScreen" style="position:relative;z-index:3"><img src="assets/icons/back.png" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button>
+ <button class="iconBtn" data-go="discoverScreen" style="position:relative;z-index:3"><img src="assets/icons/back.webp" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button>
  <div id="detailsBody" style="margin-top:14px"></div>
 </section>
 
 <section id="myGamesScreen" class="screen">
- <div class="topbar"><button class="iconBtn" data-go="homeScreen"><img src="assets/icons/back.png" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button><h1 style="flex:1;font-size:24px">My Games</h1><button class="iconBtn" data-go="discoverScreen">＋</button></div>
+ <div class="topbar"><button class="iconBtn" data-go="homeScreen"><img src="assets/icons/back.webp" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button><h1 style="flex:1;font-size:24px">My Games</h1><button class="iconBtn" data-go="discoverScreen">＋</button></div>
  <div class="tabs" id="myGamesTabs"></div>
  <div id="myGamesList"></div>
  <div class="card"><div style="display:flex;justify-content:space-between"><b>Storage Used</b><span class="small" id="storageText">—</span></div>
@@ -515,7 +516,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 </section>
 
 <section id="economyScreen" class="screen">
- <div class="topbar"><button class="iconBtn" data-go="profileScreen"><img src="assets/icons/back.png" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button><h1 style="flex:1;font-size:24px">GV Economy</h1><button class="iconBtn" id="buyGvTop">＋</button></div>
+ <div class="topbar"><button class="iconBtn" data-go="profileScreen"><img src="assets/icons/back.webp" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button><h1 style="flex:1;font-size:24px">GV Economy</h1><button class="iconBtn" id="buyGvTop">＋</button></div>
  <div class="walletCard">
   <div class="walletTop"><img class="coinImg lg" src="assets/gv-coin.webp" alt="GV Coin" /><div class="grow">
   <div class="small" style="color:#e9d5ff;font-weight:800;letter-spacing:1.5px">GLOBAL WALLET</div>
@@ -529,13 +530,13 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 </section>
 
 <section id="inventoryScreen" class="screen">
- <div class="topbar"><button class="iconBtn" data-go="profileScreen"><img src="assets/icons/back.png" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button><h1 style="flex:1;font-size:24px">Inventory</h1></div>
+ <div class="topbar"><button class="iconBtn" data-go="profileScreen"><img src="assets/icons/back.webp" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button><h1 style="flex:1;font-size:24px">Inventory</h1></div>
  <div class="tabs" id="invTabs"></div>
  <div class="card"><div class="empty"><div class="big"><img class="gvIcon xl" src="assets/icons/bag.png" alt="" /></div><b style="color:#fff">Inventory is empty</b><br/>Items and rewards you earn in games will appear here.</div></div>
 </section>
 
 <section id="notifScreen" class="screen">
- <div class="topbar"><button class="iconBtn" data-go="homeScreen"><img src="assets/icons/back.png" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button><h1 style="flex:1;font-size:24px">Notifications</h1><button class="iconBtn" id="notifRefresh" aria-label="Refresh notifications">↻</button></div>
+ <div class="topbar"><button class="iconBtn" data-go="homeScreen"><img src="assets/icons/back.webp" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button><h1 style="flex:1;font-size:24px">Notifications</h1><button class="iconBtn" id="notifRefresh" aria-label="Refresh notifications">↻</button></div>
  <button class="btn outline" id="notifReadAll" style="display:none;margin-top:0">Mark all read</button>
  <div id="notifErr" class="err"></div>
  <div class="card" id="notifList" style="padding:6px 18px"><div class="empty">Loading notifications…</div></div>
@@ -543,7 +544,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 </section>
 
 <section id="settingsScreen" class="screen">
- <div class="topbar"><button class="iconBtn" data-go="profileScreen"><img src="assets/icons/back.png" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button><h1 style="flex:1;font-size:24px">Settings</h1></div>
+ <div class="topbar"><button class="iconBtn" data-go="profileScreen"><img src="assets/icons/back.webp" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button><h1 style="flex:1;font-size:24px">Settings</h1></div>
  <div class="card" style="padding:6px 18px" id="settingsRows"></div>
  <div id="settingsDetail"></div>
 </section>
@@ -563,6 +564,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
  <button class="hudIconBtn" id="speakerBtn" aria-label="Mute incoming voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="#fff" stroke="none"/><path d="M16 9c1.2 1.8 1.2 4.2 0 6M18.5 6.5c2.6 3.4 2.6 7.6 0 11"/></svg></button>
  <div id="voiceStatus"></div>
  <div id="hudCenter"><span id="hudTime">0.0s</span><span class="sep">|</span><span id="hudCp">Checkpoint 0/0</span><span id="hudScoreWrap" style="display:none"><span class="sep">|</span> <span id="hudScore"></span></span><span id="hudLivesWrap" style="display:none"><span class="sep">|</span> <span id="hudLives"></span></span></div>
+ <span id="fpsBadge" aria-hidden="true">-- FPS</span>
  <button class="hudIconBtn" id="gameSettingsBtn" aria-label="Open settings"><img src="assets/icons/settings.png" alt="" /></button>
  <div id="farmHud">
   <span class="farmChip" id="farmCoinsChip"><img class="gvIcon sm" src="assets/icons/coin.png" alt="" /> 0</span>
@@ -584,13 +586,14 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
   <div class="chatRow"><input id="chatInput" placeholder="Type a message…" maxlength="120" /><button id="chatSend">Send</button></div>
  </div></div>
  <div class="gamePopup" id="settingsPopup"><div class="panel">
-  <div class="pHead"><h3><img class="gvIcon " src="assets/icons/settings.png" alt="" /> Settings</h3><span class="setHeadBtns"><button class="leaveBtn" id="leaveBtn" aria-label="Leave game" title="Leave game"><img src="assets/icons/leave.png" alt="" /></button><button class="popClose" id="settingsClose" aria-label="Close settings">✕</button></span></div>
+  <div class="pHead"><h3><img class="gvIcon " src="assets/icons/settings.png" alt="" /> Settings</h3><span class="setHeadBtns"><button class="leaveBtn" id="leaveBtn" aria-label="Leave game" title="Leave game"><img src="assets/icons/leave.webp" alt="" /></button><button class="popClose" id="settingsClose" aria-label="Close settings">✕</button></span></div>
   <div class="setRow"><span>Graphics</span><select id="qualitySel"><option value="low">Low</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
   <div class="setRow"><span>Camera zoom</span><span style="display:flex;align-items:center;gap:8px"><input type="range" id="zoomRange" min="50" max="200" step="5" /><b id="zoomVal" style="min-width:44px;text-align:right">100%</b></span></div>
   <div class="setRow"><span>Camera follow</span><button class="setSwitch" id="autoCamToggle" aria-label="Toggle camera follow"></button></div>
   <div class="setRow"><span>Sound</span><button class="setSwitch" id="soundToggle" aria-label="Toggle sound"></button></div>
   <div class="setRow"><span>Volume</span><span style="display:flex;align-items:center;gap:8px"><input type="range" id="volumeRange" min="0" max="100" step="5" /><b id="volumeVal" style="min-width:44px;text-align:right">80%</b></span></div>
   <div class="setRow"><span>Voice mic</span><button class="setSwitch" id="voiceToggle" aria-label="Toggle voice mic"></button></div>
+  <div class="setRow"><span>Show FPS</span><button class="setSwitch" id="fpsToggle" aria-label="Toggle FPS counter"></button></div>
   <div class="setRow"><span>Controls</span><button class="setBtn ghost" id="editButtonsBtn" style="width:auto;margin:0;padding:10px 16px">Edit buttons</button></div>
   <button class="setBtn ghost" id="restartBtn">↻ Restart</button>
  </div></div>
@@ -601,7 +604,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
  <div id="joyBase"><div id="joyKnob"></div></div>
  <button id="farmInteractBtn" aria-label="Interact"></button>
  <div id="btnEditOverlay"><div id="btnEditHint">Drag buttons · tap to select</div><div id="btnEditBar"><span id="btnEditName">Jump</span><input type="range" id="btnSizeRange" min="70" max="140" step="5" value="100" aria-label="Button size" /><b id="btnSizeVal">100%</b><label><input type="checkbox" id="btnSizeAll" /> All</label><button class="ghost" id="btnResetBtn">Reset</button><button id="btnDoneBtn">Done</button></div></div>
- <div class="touch"><div class="poseRow"><button class="poseBtn" id="btnSit" aria-label="Sit"><img src="assets/icons/sit.png" alt="" /></button><button class="poseBtn" id="btnLie" aria-label="Lie down"><img src="assets/icons/lie.png" alt="" /></button></div><button id="btnJump">⬆</button></div>
+ <div class="touch"><div class="poseRow"><button class="poseBtn" id="btnSit" aria-label="Sit"><img src="assets/icons/sit.webp" alt="" /></button><button class="poseBtn" id="btnLie" aria-label="Lie down"><img src="assets/icons/lie.webp" alt="" /></button></div><button id="btnJump">⬆</button></div>
  <div id="winOverlay"><div class="box">
   <div class="big" id="winTitle"><img class="gvIcon " src="assets/icons/trophy.png" alt="" /> Finished!</div><p class="muted" id="winText"></p>
   <button id="againBtn" class="btn">Play again</button>
@@ -2402,6 +2405,21 @@ function syncGameSettingsUI(){
   if (vt) vt.classList.toggle("on",
     typeof voice !== "undefined" && voice.joined && !voice.muted);
   var qs = $("qualitySel"); if (qs) qs.value = gameSettings.quality;
+  var ft = $("fpsToggle");
+  if (ft) ft.classList.toggle("on", gameSettings.showFps === true);
+  syncFpsBadge();
+}
+var _fpsBadgeEl = null, _fpsBadgeTxt = "";
+function syncFpsBadge(){
+  if (!_fpsBadgeEl) _fpsBadgeEl = $("fpsBadge");
+  if (!_fpsBadgeEl) return;
+  var on = gameSettings.showFps === true;
+  var disp = on ? "block" : "none";
+  if (_fpsBadgeEl.style.display !== disp) _fpsBadgeEl.style.display = disp;
+  if (on) {
+    var txt = (perfStats && perfStats.fps ? perfStats.fps : "--") + " FPS";
+    if (_fpsBadgeTxt !== txt) { _fpsBadgeTxt = txt; _fpsBadgeEl.textContent = txt; }
+  }
 }
 function openPopup(id){
   closePopups();
@@ -2462,6 +2480,10 @@ if ($("volumeRange")) $("volumeRange").oninput = function(){
   saveGameSettings();
   if (typeof gvAudioApplySettings === "function") gvAudioApplySettings();
 };
+on("fpsToggle", function(){
+  gameSettings.showFps = gameSettings.showFps !== true;
+  saveGameSettings(); syncGameSettingsUI();
+});
 on("voiceToggle", function(){
   if (typeof voice === "undefined" || voice.joining) return;
   if (!voice.joined) voiceJoin();
@@ -2624,7 +2646,7 @@ var resetJoystick = null; /* installed by the controls block below */
 var cam = { yaw:0, pitch:0.32, dist:9.5, x:0, y:0, z:0, init:false };
 var P = { walk:4.2, sprint:6, grav:18, jump:6.57, half:0.35, height:1.8 };
 var frameDt = 0.016, popupOpen = false;
-var gameSettings = { sens:1, music:true, sound:true, volume:0.8, quality:"high", invert:false, autoQuality:true, zoomPct:100, profiler:false, autoCam:false, autoCamV:2 };
+var gameSettings = { sens:1, music:true, sound:true, volume:0.8, quality:"high", invert:false, autoQuality:true, zoomPct:100, profiler:false, autoCam:false, autoCamV:2, showFps:false };
 try { var _gs = JSON.parse(localStorage.getItem("gv_game_settings") || "{}");
   for (var _k in gameSettings) if (_gs[_k] !== undefined) gameSettings[_k] = _gs[_k];
   if (_gs.autoCamV !== 2) { gameSettings.autoCam = false; gameSettings.autoCamV = 2; }
@@ -2826,6 +2848,9 @@ function gvAudioPlayBuffer(buffer, opts){
 }
 /* Procedural background music: soft pentatonic plucks + pad root,
    scheduled ahead in small slices. Gameplay screen only. */
+var GV_SCALE_FARM = [262, 294, 330, 392, 440, 523],
+    GV_SCALE_GAME = [220, 262, 294, 330, 392, 440],
+    GV_MUSIC_SEQ = [0, 2, 4, 3, 5, 4, 2, 1, 0, 2, 3, 2, 4, 3, 2, 1];
 function gvAudioMusicStart(){
   if (gvAudio.musicTimer || !gvAudio.ctx) return;
   gvAudio.musicNextAt = gvAudio.ctx.currentTime + 0.1;
@@ -2839,12 +2864,11 @@ function gvAudioMusicStart(){
       return;
     }
     var farm = (typeof farmCfg !== "undefined" && farmCfg);
-    var scale = farm ? [262, 294, 330, 392, 440, 523]
-                     : [220, 262, 294, 330, 392, 440];
+    var scale = farm ? GV_SCALE_FARM : GV_SCALE_GAME;
     var stepDur = farm ? 0.62 : 0.46;
     while (gvAudio.musicNextAt < gvAudio.ctx.currentTime + 0.7) {
       var at = gvAudio.musicNextAt, s = gvAudio.musicStep++;
-      var seq = [0, 2, 4, 3, 5, 4, 2, 1, 0, 2, 3, 2, 4, 3, 2, 1];
+      var seq = GV_MUSIC_SEQ;
       var note = scale[seq[s % seq.length] % scale.length];
       if (!gvAudio.musicOut) { gvAudio.musicOut = gvAudio.ctx.createGain();
         gvAudio.musicOut.connect(gvAudio.musicBus); }
@@ -3207,9 +3231,11 @@ if (typeof window !== "undefined") window.__gvAssets = gvAssetsSummary;
 /* Draw uploaded textures on referencing objects (front + back quad,
    slightly proud of the face) and a small placeholder marker for
    loaded models. Reuses the board textured-quad program. */
+var _boardQuad = new Float32Array(30); // reused textured-quad scratch
 function drawAssetTextures(mvp){
   if (!boardProg || !game) return 0;
-  var objs = sceneObjects(), calls = 0, drawn = 0;
+  var objs = scene._assetObjs || sceneObjects(), calls = 0, drawn = 0;
+  if (!objs.length) return 0;
   var anyTex = false;
   for (var i = 0; i < objs.length && drawn < 64; i++) {
     var o = objs[i];
@@ -3238,21 +3264,20 @@ function drawAssetTextures(mvp){
     gl.bindBuffer(gl.ARRAY_BUFFER, boardBuf);
     gl.vertexAttribPointer(boardLoc.pos, 3, gl.FLOAT, false, 20, 0);
     gl.vertexAttribPointer(boardLoc.uv, 2, gl.FLOAT, false, 20, 12);
-    [1, -1].forEach(function(side){
+    for (var side = 1; side >= -1; side -= 2) {
       var off = (o.sz / 2 + 0.03) * side;
       var cx = pos.x + fx * off, cz = pos.z + fz * off;
-      var qx = rx * side, qz = rz * side, cy = pos.y;
-      var quad = new Float32Array([
-        cx - qx*hw, cy - hh, cz - qz*hw, 0, 0,
-        cx + qx*hw, cy - hh, cz + qz*hw, 1, 0,
-        cx + qx*hw, cy + hh, cz + qz*hw, 1, 1,
-        cx - qx*hw, cy - hh, cz - qz*hw, 0, 0,
-        cx + qx*hw, cy + hh, cz + qz*hw, 1, 1,
-        cx - qx*hw, cy + hh, cz - qz*hw, 0, 1 ]);
-      gl.bufferData(gl.ARRAY_BUFFER, quad, gl.DYNAMIC_DRAW);
+      var qx = rx * side, qz = rz * side, cy = pos.y, q = _boardQuad;
+      q[0]=cx-qx*hw; q[1]=cy-hh; q[2]=cz-qz*hw; q[3]=0; q[4]=0;
+      q[5]=cx+qx*hw; q[6]=cy-hh; q[7]=cz+qz*hw; q[8]=1; q[9]=0;
+      q[10]=cx+qx*hw; q[11]=cy+hh; q[12]=cz+qz*hw; q[13]=1; q[14]=1;
+      q[15]=cx-qx*hw; q[16]=cy-hh; q[17]=cz-qz*hw; q[18]=0; q[19]=0;
+      q[20]=cx+qx*hw; q[21]=cy+hh; q[22]=cz+qz*hw; q[23]=1; q[24]=1;
+      q[25]=cx-qx*hw; q[26]=cy+hh; q[27]=cz-qz*hw; q[28]=0; q[29]=1;
+      gl.bufferData(gl.ARRAY_BUFFER, q, gl.DYNAMIC_DRAW);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       calls++;
-    });
+    }
     drawn++;
   }
   if (anyTex) {
@@ -3291,8 +3316,13 @@ function buildSpatialHash(items, cell, boundsOf){
   }
   return { cell:cell, map:map, big:big, stamp:new Int32Array(items.length), qid:0 };
 }
+function _numAsc(a, b){ return a - b; }
 function spatialQuery(hash, cx, cz, range){
-  var out = [], cell = hash.cell, qid = ++hash.qid;
+  /* Reused output array (callers consume it immediately): no alloc
+     or sort-closure per physics step. */
+  var out = hash._out || (hash._out = []);
+  out.length = 0;
+  var cell = hash.cell, qid = ++hash.qid;
   var x0 = Math.floor((cx - range) / cell), x1 = Math.floor((cx + range) / cell);
   var z0 = Math.floor((cz - range) / cell), z1 = Math.floor((cz + range) / cell);
   for (var gx = x0; gx <= x1; gx++) for (var gz = z0; gz <= z1; gz++) {
@@ -3307,7 +3337,7 @@ function spatialQuery(hash, cx, cz, range){
     var b = hash.big[j];
     if (hash.stamp[b] !== qid) { hash.stamp[b] = qid; out.push(b); }
   }
-  out.sort(function(a, b2){ return a - b2; }); // preserve scan order
+  out.sort(_numAsc); // preserve scan order
   return out;
 }
 /* ENGINE-PURE-END */
@@ -3412,10 +3442,14 @@ function gvNormObj(o, i){
     _collected:false, _inside:false, _pos:null, _rot:0, _prevPos:null,
     _delta:{x:0,y:0,z:0} };
 }
-function gvAnimPos(o, t){ // animated center + facing at time t (seconds)
+function gvAnimPos(o, t){
+  return gvAnimPosInto(o, t, { x:0, y:0, z:0, rotY:0 });
+}
+function gvAnimPosInto(o, t, out){ // animated center + facing, no alloc
   var x = o.x, y = o.y, z = o.z, rot = o.rotY, a = o.animation;
   if (a) {
-    var kind = String(a.kind || "none").toLowerCase();
+    var kind = o._animKind
+      || String(a.kind || "none").toLowerCase();
     // spin speed = deg/sec; bob/move/bounce speed = units/sec (peak
     // velocity of the sine), distance = amplitude in units.
     var dist = gvNum(a.distance, kind === "bob" ? 0.35 : kind === "bounce" ? 0.8 : 2);
@@ -3434,7 +3468,8 @@ function gvAnimPos(o, t){ // animated center + facing at time t (seconds)
       }
     }
   }
-  return { x:x, y:y, z:z, rotY:rot };
+  out.x = x; out.y = y; out.z = z; out.rotY = rot;
+  return out;
 }
 function gvAabb(o, pos){ // axis-aligned bounds (rotY approximated by footprint)
   var c = Math.abs(Math.cos(pos.rotY)), sn = Math.abs(Math.sin(pos.rotY));
@@ -4114,6 +4149,35 @@ function prepareSceneRuntime(){ // (re)build v4 runtime state; safe on restart
     .map(function(c){ return gvPoint(c, 0, 1, 0); });
   scene.spawn = gvPoint(scene.spawn, 0, 2, 0);
   scene._objs = (Array.isArray(scene.objects) ? scene.objects : []).map(gvNormObj);
+  /* Perf: classify objects ONCE here. The frame loop used to re-run
+     String(...).toLowerCase() + regex + full scans over every object
+     every frame (902 objects in FarmVerse). */
+  scene._logicObjs = []; scene._boards = []; scene._assetObjs = [];
+  scene._objIdxAll = [];
+  for (var _oi = 0; _oi < scene._objs.length; _oi++) {
+    var _o = scene._objs[_oi];
+    scene._objIdxAll.push(_oi);
+    var _ak = _o.animation
+      ? String(_o.animation.kind || "none").toLowerCase() : "none";
+    _o._animKind = _ak;
+    _o._animated = _ak !== "none";
+    _o._keeper = _o.type === "npc" && /keeper/i.test(_o.id);
+    _o._staticBase = _o.type !== "npc" && _o.type !== "enemy"
+      && !_o._animated
+      && !(_o.logic && _o.logic.onTouch === "collect");
+    _o._texId = gvTexId(_o.texture);
+    if (_o.logic) {
+      _o._act = String(_o.logic.onTouch || "none").toLowerCase();
+      scene._logicObjs.push(_o);
+    }
+    if (_o.type === "sign") {
+      var _bm = /^board-land-(\d+)$/.exec(_o.id);
+      if (_bm) { _o._boardSlot = Number(_bm[1]); scene._boards.push(_o); }
+    }
+    if (_o.textureAssetId || _o.assetId || _o.modelAssetId)
+      scene._assetObjs.push(_o);
+  }
+  scene._platIdxAll = scene.platforms.map(function(_, i){ return i; });
   scene._triggers = (Array.isArray(scene.triggers) ? scene.triggers : []).map(function(t){
     t = (t && typeof t === "object") ? t : {};
     return { x:gvNum(t.x,0), y:gvNum(t.y,0), z:gvNum(t.z,0),
@@ -4177,11 +4241,14 @@ function updateObjStates(){ // animated pos/rot + per-frame delta (for carrying)
   var objs = sceneObjects();
   for (var i = 0; i < objs.length; i++) {
     var o = objs[i];
-    var animated = o.animation
-      && String(o.animation.kind || "none").toLowerCase() !== "none";
-    var keeper = o.type === "npc" && /keeper/i.test(o.id);
+    var animated = o._animated != null ? o._animated
+      : (o.animation
+        && String(o.animation.kind || "none").toLowerCase() !== "none");
+    var keeper = o._keeper != null ? o._keeper
+      : (o.type === "npc" && /keeper/i.test(o.id));
     if (!animated && !keeper && o._pos) continue; // static: no alloc/work
-    var pos = gvAnimPos(o, game ? game.animClock : 0);
+    if (!o._pos) o._pos = { x:0, y:0, z:0, rotY:0 };
+    var pos = gvAnimPosInto(o, game ? game.animClock : 0, o._pos);
     if (keeper && game)
       pos.rotY = Math.atan2(game.x - pos.x, game.z - pos.z);
     if (!o._delta) o._delta = { x:0, y:0, z:0 };
@@ -4189,30 +4256,52 @@ function updateObjStates(){ // animated pos/rot + per-frame delta (for carrying)
       o._delta.x = pos.x - o._pos.x; o._delta.y = pos.y - o._pos.y;
       o._delta.z = pos.z - o._pos.z;
     }
-    o._pos = pos; o._rot = pos.rotY;
+    o._rot = pos.rotY;
   }
 }
+var _hudEls = null, _hudCache = {};
 function updateHud(){
+  /* Called every physics step (60 Hz): cache elements and only write
+     DOM when the displayed value actually changes (timer text only
+     changes 10x/sec; score/lives/checkpoint rarely). */
   if (!game || !scene) return;
-  var r = scene._rules, left = gvTimeLeft(r, game.time);
-  var ht = $("hudTime");
+  if (!_hudEls) _hudEls = { time:$("hudTime"), cp:$("hudCp"),
+    sw:$("hudScoreWrap"), score:$("hudScore"),
+    lw:$("hudLivesWrap"), lives:$("hudLives") };
+  var r = scene._rules, left = gvTimeLeft(r, game.time), c = _hudCache;
+  var timeTxt, timeCol;
   if (left != null) {
-    ht.textContent = "" + Math.max(0, Math.ceil(left)) + "s";
-    ht.style.color = left <= 10 ? "#fda4af" : "";
-  } else { ht.textContent = game.time.toFixed(1) + "s"; ht.style.color = ""; }
+    timeTxt = "" + Math.max(0, Math.ceil(left)) + "s";
+    timeCol = left <= 10 ? "#fda4af" : "";
+  } else { timeTxt = game.time.toFixed(1) + "s"; timeCol = ""; }
+  if (c.time !== timeTxt) { c.time = timeTxt; _hudEls.time.textContent = timeTxt; }
+  if (c.timeCol !== timeCol) { c.timeCol = timeCol; _hudEls.time.style.color = timeCol; }
   var cps = checkpoints();
-  // No game title inside gameplay (owner request): checkpoints/falls only.
-  $("hudCp").textContent = (cps.length
+  var cpTxt = (cps.length
       ? "Checkpoint " + Math.max(game.cp + 1, 0) + "/" + cps.length : "") +
-    (game.falls ? (cps.length ? " · " : "") + "Falls " + game.falls : "");
-  var sw = $("hudScoreWrap"), lw = $("hudLivesWrap");
-  if (sw) { sw.style.display = game.showScore ? "" : "none";
-    $("hudScore").innerHTML = gvIcon("trophy","sm") + " " + game.score +
-      (r && r.winCondition === "reach_score" && r.scoreTarget ? "/" + r.scoreTarget
-       : scene._collectTotal ? " · " + game.collected + "/" + scene._collectTotal : ""); }
-  if (lw) { lw.style.display = game.showLives ? "" : "none";
-    var hearts = ""; for (var i = 0; i < Math.min(5, game.lives); i++) hearts += "♥";
-    $("hudLives").textContent = (hearts || "♡") + (game.lives > 5 ? "×" + game.lives : ""); }
+    (game.falls ? (cps.length ? " \u00b7 " : "") + "Falls " + game.falls : "");
+  if (c.cp !== cpTxt) { c.cp = cpTxt; _hudEls.cp.textContent = cpTxt; }
+  if (_hudEls.sw) {
+    var swD = game.showScore ? "" : "none";
+    if (c.swD !== swD) { c.swD = swD; _hudEls.sw.style.display = swD; }
+    if (game.showScore) {
+      var scTxt = game.score + "|" + game.collected;
+      if (c.sc !== scTxt) { c.sc = scTxt;
+        _hudEls.score.innerHTML = gvIcon("trophy","sm") + " " + game.score +
+          (r && r.winCondition === "reach_score" && r.scoreTarget ? "/" + r.scoreTarget
+           : scene._collectTotal ? " \u00b7 " + game.collected + "/" + scene._collectTotal : ""); }
+    }
+  }
+  if (_hudEls.lw) {
+    var lwD = game.showLives ? "" : "none";
+    if (c.lwD !== lwD) { c.lwD = lwD; _hudEls.lw.style.display = lwD; }
+    if (game.showLives && c.lives !== game.lives) {
+      c.lives = game.lives;
+      var hearts = ""; for (var i = 0; i < Math.min(5, game.lives); i++) hearts += "\u2665";
+      _hudEls.lives.textContent = (hearts || "\u2661")
+        + (game.lives > 5 ? "\u00d7" + game.lives : "");
+    }
+  }
 }
 /* ---- Farming runtime UI: HUD, interact prompt, shop/market/bag ----
    Engine-owned controls only; panels pause like chat/settings popups. */
@@ -5642,9 +5731,10 @@ function farmDecorRemove(id){
   gvSfx("pop", {});
   farmSave(); farmUpdateHud(); renderFarmPanel();
 }
-function drawFarmDecorations(){
+function drawFarmDecorations(rangeOverride){
   if (!farmCfg || !farmState || !game) return;
-  var range = drawDist(), range2 = range * range;
+  var range = rangeOverride != null ? rangeOverride : drawDist(),
+      range2 = range * range;
   /* Direct loops in the same order (own land, then remote lands):
      no filter/concat/keys allocations on cache rebuild. */
   var items = farmState.decorations || [];
@@ -5666,8 +5756,7 @@ function drawFarmDecorations(){
     var def = farmDecorDef(d.kind);
     if (!def) continue; // was a forEach-callback return: skip this item
     var y = typeof d.y === "number" ? d.y : 0;
-    CT = { x:d.x, y:y, z:d.z, yaw:d.rot || 0,
-      cos:Math.cos(d.rot || 0), sin:Math.sin(d.rot || 0), sx:1, sy:1 };
+    setCT(d.x, y, d.z, d.rot || 0, 1, 1, 0);
     var col = fixedCol(def.color);
     switch (d.kind) {
       case "flower-bed":
@@ -6882,17 +6971,25 @@ function doAction(action, opts, src, obj){
   updateHud();
 }
 function stepObjectLogic(){
-  var objs = sceneObjects(), pa = gvPlayerAabb(game, P.half, P.height);
+  /* Only logic-bearing objects (precomputed list), scalar overlap:
+     was a full 902-object scan + 2 AABB allocations per physics step. */
+  var objs = scene._logicObjs || sceneObjects();
+  var pMinX = game.x - P.half, pMaxX = game.x + P.half;
+  var pMinY = game.y, pMaxY = game.y + P.height;
+  var pMinZ = game.z - P.half, pMaxZ = game.z + P.half;
   for (var i = 0; i < objs.length; i++) {
     var o = objs[i];
     if (o._collected || !o.logic) { o._inside = false; continue; }
-    if (Math.abs(o._pos.x - game.x) > 6 || Math.abs(o._pos.z - game.z) > 6) {
+    if (!o._pos || Math.abs(o._pos.x - game.x) > 6
+        || Math.abs(o._pos.z - game.z) > 6) {
       o._inside = false; continue;
     }
-    var touching = gvOverlap(pa, gvAabb(o, o._pos), 0.18);
-    var act = String(o.logic.onTouch || "none").toLowerCase();
-    // Damage re-fires while touching (gated by invulnerability);
-    // everything else fires on enter only, so teleports/messages don't loop.
+    var c = Math.abs(Math.cos(o._pos.rotY)), sn = Math.abs(Math.sin(o._pos.rotY));
+    var hx = (c * o.sx + sn * o.sz) / 2, hz = (sn * o.sx + c * o.sz) / 2;
+    var touching = pMinX - 0.18 < o._pos.x + hx && pMaxX + 0.18 > o._pos.x - hx
+      && pMinY - 0.18 < o._pos.y + o.sy / 2 && pMaxY + 0.18 > o._pos.y - o.sy / 2
+      && pMinZ - 0.18 < o._pos.z + hz && pMaxZ + 0.18 > o._pos.z - hz;
+    var act = o._act || String(o.logic.onTouch || "none").toLowerCase();
     if (touching && act !== "none" && (act === "damage" || !o._inside))
       doAction(act, o.logic, o._pos, o);
     o._inside = touching;
@@ -7533,12 +7630,14 @@ function overlapXZ(p, x, z){
   return x + P.half > p.x - p.w / 2 && x - P.half < p.x + p.w / 2
       && z + P.half > p.z - p.d / 2 && z - P.half < p.z + p.d / 2;
 }
+var _nearbyOut = [];
 function nearby(range){
   // Spatial-hash broadphase + the exact same centre-distance filter
   // (and index order) as the old full scan over all platforms.
-  var out = [], idxs = scene._platHash
+  var out = _nearbyOut; out.length = 0;
+  var idxs = scene._platHash
     ? spatialQuery(scene._platHash, game.x, game.z, range)
-    : scene.platforms.map(function(_, i){ return i; });
+    : (scene._platIdxAll || scene.platforms.map(function(_, i){ return i; }));
   for (var n = 0; n < idxs.length; n++) {
     var p = scene.platforms[idxs[n]];
     // Distance to the platform's AABB (0 when standing on it), NOT to
@@ -7626,15 +7725,18 @@ function step(dt){
   var _objs = sceneObjects();
   var _solidIdx = scene._solidHash
     ? spatialQuery(scene._solidHash, game.x, game.z, 42)
-    : _objs.map(function(_, i){ return i; });
+    : (scene._objIdxAll || _objs.map(function(_, i){ return i; }));
   for (var oi2 = 0; oi2 < _solidIdx.length; oi2++) {
     var so = _objs[_solidIdx[oi2]];
     if (!so.solid || so._collected) continue;
     if (Math.abs(so._pos.x - game.x) > 40 || Math.abs(so._pos.z - game.z) > 40) continue;
-    var bb = gvAabb(so, so._pos);
+    var _bc = Math.abs(Math.cos(so._pos.rotY)),
+        _bs = Math.abs(Math.sin(so._pos.rotY));
     if (!so._plat) so._plat = { x:0, z:0, y:0, w:0, d:0, h:0, _obj:so };
-    so._plat.x = so._pos.x; so._plat.z = so._pos.z; so._plat.y = bb.minY;
-    so._plat.w = bb.maxX - bb.minX; so._plat.d = bb.maxZ - bb.minZ;
+    so._plat.x = so._pos.x; so._plat.z = so._pos.z;
+    so._plat.y = so._pos.y - so.sy / 2;
+    so._plat.w = _bc * so.sx + _bs * so.sz;
+    so._plat.d = _bs * so.sx + _bc * so.sz;
     so._plat.h = so.sy;
     plats.push(so._plat);
   }
@@ -7883,51 +7985,47 @@ function initBoardGL(shaderFn){
 }
 function drawBoards(mvp){
   if (!boardProg || !farmCfg || !farmCfg.multiplayer) return 0;
-  var calls = 0;
+  var boards = scene._boards;
+  if (!boards || !boards.length) return 0;
+  var calls = 0, range = drawDist();
   gl.useProgram(boardProg);
   gl.uniformMatrix4fv(boardLoc.mvp, false, mvp);
   gl.uniform1i(boardLoc.tex, 0);
   gl.activeTexture(gl.TEXTURE0);
   gl.enableVertexAttribArray(boardLoc.pos);
   gl.enableVertexAttribArray(boardLoc.uv);
-  sceneObjects().forEach(function(o){
-    var m = /^board-land-(\d+)$/.exec(o.id);
-    if (!m || o.type !== "sign") return;
-    if (Math.hypot(o.x - game.x, o.z - game.z) > drawDist()) return;
-    var name = lobbyOwnerName(Number(m[1]));
+  gl.bindBuffer(gl.ARRAY_BUFFER, boardBuf);
+  gl.vertexAttribPointer(boardLoc.pos, 3, gl.FLOAT, false, 20, 0);
+  gl.vertexAttribPointer(boardLoc.uv, 2, gl.FLOAT, false, 20, 12);
+  for (var bi = 0; bi < boards.length; bi++) {
+    var o = boards[bi];
+    var bdx = o.x - game.x, bdz = o.z - game.z;
+    if (bdx * bdx + bdz * bdz > range * range) continue;
+    var name = lobbyOwnerName(o._boardSlot);
     var yaw = o.rotY, fx = Math.sin(yaw), fz = Math.cos(yaw);
-    /* Screen-right for a viewer in front of the board: camera right
-       = up x (eye-centre) = up x f = (fz, 0, -fx) = (cos, 0, -sin).
-       Texture u must increase toward screen-right or the name reads
-       mirrored (engine local +x maps to (-cos, sin) = screen-LEFT,
-       which is why the previous "fix" still showed mirrored text). */
+    /* Screen-right for a viewer in front of the board (see git history:
+       texture u must increase toward screen-right or name mirrors). */
     var rx = Math.cos(yaw), rz = -Math.sin(yaw);
     var hw = o.sx * 0.42, hh = o.sy * 0.235;
     var cy = o.y + o.sy * 0.24;
     var bTex = boardTexture(name);
-    if (!bTex) return;
+    if (!bTex) continue;
     gl.bindTexture(gl.TEXTURE_2D, bTex);
-    gl.bindBuffer(gl.ARRAY_BUFFER, boardBuf);
-    gl.vertexAttribPointer(boardLoc.pos, 3, gl.FLOAT, false, 20, 0);
-    gl.vertexAttribPointer(boardLoc.uv, 2, gl.FLOAT, false, 20, 12);
-    /* Name on BOTH faces, clear of the panel surface (no z-fight,
-       no floating quad): front, then back with right reversed. */
-    [1, -1].forEach(function(side){
-      var off = Math.max(0.22, o.sz * 0.3 + 0.12) * side; // clear of cream plate
+    for (var side = 1; side >= -1; side -= 2) {
+      var off = Math.max(0.22, o.sz * 0.3 + 0.12) * side;
       var cx = o.x + fx * off, cz = o.z + fz * off;
-      var qx = rx * side, qz = rz * side;
-      var quad = new Float32Array([
-        cx - qx*hw, cy - hh, cz - qz*hw, 0, 1,
-        cx + qx*hw, cy - hh, cz + qz*hw, 1, 1,
-        cx + qx*hw, cy + hh, cz + qz*hw, 1, 0,
-        cx - qx*hw, cy - hh, cz - qz*hw, 0, 1,
-        cx + qx*hw, cy + hh, cz + qz*hw, 1, 0,
-        cx - qx*hw, cy + hh, cz - qz*hw, 0, 0 ]);
-      gl.bufferData(gl.ARRAY_BUFFER, quad, gl.DYNAMIC_DRAW);
+      var qx = rx * side, qz = rz * side, q = _boardQuad;
+      q[0]=cx-qx*hw; q[1]=cy-hh; q[2]=cz-qz*hw; q[3]=0; q[4]=1;
+      q[5]=cx+qx*hw; q[6]=cy-hh; q[7]=cz+qz*hw; q[8]=1; q[9]=1;
+      q[10]=cx+qx*hw; q[11]=cy+hh; q[12]=cz+qz*hw; q[13]=1; q[14]=0;
+      q[15]=cx-qx*hw; q[16]=cy-hh; q[17]=cz-qz*hw; q[18]=0; q[19]=1;
+      q[20]=cx+qx*hw; q[21]=cy+hh; q[22]=cz+qz*hw; q[23]=1; q[24]=0;
+      q[25]=cx-qx*hw; q[26]=cy+hh; q[27]=cz-qz*hw; q[28]=0; q[29]=0;
+      gl.bufferData(gl.ARRAY_BUFFER, q, gl.DYNAMIC_DRAW);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       calls++;
-    });
-  });
+    }
+  }
   gl.disableVertexAttribArray(boardLoc.uv);
   gl.useProgram(glProg);
   return calls;
@@ -7937,9 +8035,12 @@ function initGL(){
   detectDeviceCaps();
   var vs = "attribute vec3 aPos; attribute vec4 aCol; attribute float aTex;"
     + "uniform mat4 uMVP; uniform vec3 uOffset;"
+    + "uniform vec2 uRot; uniform vec3 uPivot;"
     + "varying vec4 vCol; varying float vDepth;"
     + "varying vec3 vPos; varying float vTex;"
-    + "void main(){ vec3 wp = aPos + uOffset;"
+    + "void main(){ vec3 lp = aPos - uPivot;"
+    + " vec3 wp = uPivot + vec3(lp.x*uRot.x + lp.z*uRot.y, lp.y,"
+    + " -lp.x*uRot.y + lp.z*uRot.x) + uOffset;"
     + " vec4 p = uMVP * vec4(wp,1.0); gl_Position = p;"
     + " vCol = aCol; vDepth = p.w; vPos = wp; vTex = aTex; }";
   // Procedural textures (v4): pattern from world position, no image files.
@@ -8037,6 +8138,8 @@ function initGL(){
   glLoc.time = gl.getUniformLocation(glProg, "uTime");
   glLoc.mvp = gl.getUniformLocation(glProg, "uMVP");
   glLoc.offset = gl.getUniformLocation(glProg, "uOffset");
+  glLoc.rot = gl.getUniformLocation(glProg, "uRot");
+  glLoc.pivot = gl.getUniformLocation(glProg, "uPivot");
   glLoc.fog = gl.getUniformLocation(glProg, "uFog");
   glLoc.fogRange = gl.getUniformLocation(glProg, "uFogRange");
   glLoc.camPos = gl.getUniformLocation(glProg, "uCamPos");
@@ -8049,6 +8152,8 @@ function initGL(){
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 }
 var _hexCache = {};
+var _colWhite = [1,1,1,1], _colGold = [1,0.8235,0.2471,1],
+    _colGrey = [0.5451,0.5765,0.7216,1];
 function hexCol(hex, shade, alpha){
   var key = hex + "|" + shade + "|" + alpha;
   var hit = _hexCache[key];
@@ -8060,7 +8165,20 @@ function hexCol(hex, shade, alpha){
   _hexCache[key] = out;
   return out;
 }
-var verts = [];
+/* Cache-build geometry writer: preallocated typed array with a
+   cursor (the old JS array + push(24 numbers/tri) + copy loop was a
+   major GC/CPU cost when merging 900+ static objects and farm plots).
+   Jobs swap buildData/buildN in and out; dynMode writes dynData. */
+var buildData = new Float32Array(1 << 20), buildN = 0;
+var BUILD_MAX_FLOATS = 3000000;
+function buildEnsure(n){
+  if (buildN + n <= buildData.length) return true;
+  if (buildN + n > BUILD_MAX_FLOATS) return false;
+  var nd = new Float32Array(Math.min(BUILD_MAX_FLOATS,
+    Math.max(buildData.length * 2, buildN + n)));
+  nd.set(buildData.subarray(0, buildN)); buildData = nd;
+  return true;
+}
 var curTex = 0; // current procedural texture id (0 = plain)
 var lodScale = 1; // 1 = full detail (nearby); lower only for far dynamic objects
 /* Dynamic geometry writer: preallocated typed array, zero per-frame
@@ -8110,12 +8228,17 @@ function pushBox(cx, cy, cz, sx, sy, sz, color, yaw, pitch, pivotY){
     for (var vi = 0; vi < 6; vi++) {
       var idx = _boxFaces[fi*4 + _boxOrder[vi]] * 3;
       if (dynMode) {
-        if (!dynEnsure(8)) continue;
+        if (dynN + 8 > dynData.length && !dynGrow(dynN + 8)) continue;
         dynData[dynN++] = _boxPts[idx]; dynData[dynN++] = _boxPts[idx+1];
         dynData[dynN++] = _boxPts[idx+2]; dynData[dynN++] = r;
         dynData[dynN++] = g; dynData[dynN++] = b; dynData[dynN++] = a;
         dynData[dynN++] = curTex;
-      } else verts.push(_boxPts[idx], _boxPts[idx+1], _boxPts[idx+2], r, g, b, a, curTex);
+      } else if (buildN + 8 <= buildData.length || buildEnsure(8)) {
+        buildData[buildN++] = _boxPts[idx]; buildData[buildN++] = _boxPts[idx+1];
+        buildData[buildN++] = _boxPts[idx+2]; buildData[buildN++] = r;
+        buildData[buildN++] = g; buildData[buildN++] = b;
+        buildData[buildN++] = a; buildData[buildN++] = curTex;
+      }
     }
   }
 }
@@ -8123,7 +8246,15 @@ function pushBox(cx, cy, cz, sx, sy, sz, color, yaw, pitch, pivotY){
    Built in code from lit spheres/capsules/cylinders/cones/frustums —
    no external model files. Platform-controlled movement/animation.
    Local space: +Z = facing, +X = character right, Y up from feet. */
-var CT = null; // current character transform
+var CT = { x:0, y:0, z:0, yaw:0, cos:1, sin:0, sx:1, sy:1, lieT:0 };
+/* One reused transform object (was a fresh object per object drawn). */
+function setCT(x, y, z, yaw, sx, sy, lieT){
+  CT.x = x; CT.y = y; CT.z = z; CT.yaw = yaw;
+  CT.cos = Math.cos(yaw); CT.sin = Math.sin(yaw);
+  CT.sx = sx == null ? 1 : sx; CT.sy = sy == null ? 1 : sy;
+  CT.lieT = lieT || 0;
+  return CT;
+}
 /* Lie-down pose: rotate the whole local body onto its back (head goes
    to -Z, face/front turns up), blended by CT.lieT 0..1. */
 function poseYZ(y, z){
@@ -8157,7 +8288,7 @@ function pushTriS(ax, ay, az, bx, by, bz, cx, cy, cz, color){
   var r = Math.min(1, color[0]*sh), g = Math.min(1, color[1]*sh),
       b = Math.min(1, color[2]*sh), a = color[3];
   if (dynMode) {
-    if (!dynEnsure(24)) return;
+    if (dynN + 24 > dynData.length && !dynGrow(dynN + 24)) return;
     dynData[dynN++]=ax; dynData[dynN++]=ay; dynData[dynN++]=az;
     dynData[dynN++]=r; dynData[dynN++]=g; dynData[dynN++]=b;
     dynData[dynN++]=a; dynData[dynN++]=curTex;
@@ -8167,8 +8298,17 @@ function pushTriS(ax, ay, az, bx, by, bz, cx, cy, cz, color){
     dynData[dynN++]=cx; dynData[dynN++]=cy; dynData[dynN++]=cz;
     dynData[dynN++]=r; dynData[dynN++]=g; dynData[dynN++]=b;
     dynData[dynN++]=a; dynData[dynN++]=curTex;
-  } else verts.push(ax,ay,az,r,g,b,a,curTex, bx,by,bz,r,g,b,a,curTex,
-             cx,cy,cz,r,g,b,a,curTex);
+  } else if (buildN + 24 <= buildData.length || buildEnsure(24)) {
+    buildData[buildN++]=ax; buildData[buildN++]=ay; buildData[buildN++]=az;
+    buildData[buildN++]=r; buildData[buildN++]=g; buildData[buildN++]=b;
+    buildData[buildN++]=a; buildData[buildN++]=curTex;
+    buildData[buildN++]=bx; buildData[buildN++]=by; buildData[buildN++]=bz;
+    buildData[buildN++]=r; buildData[buildN++]=g; buildData[buildN++]=b;
+    buildData[buildN++]=a; buildData[buildN++]=curTex;
+    buildData[buildN++]=cx; buildData[buildN++]=cy; buildData[buildN++]=cz;
+    buildData[buildN++]=r; buildData[buildN++]=g; buildData[buildN++]=b;
+    buildData[buildN++]=a; buildData[buildN++]=curTex;
+  }
 }
 function pushTriW(a, b, c, color){
   pushTriS(a[0],a[1],a[2], b[0],b[1],b[2], c[0],c[1],c[2], color);
@@ -8176,9 +8316,10 @@ function pushTriW(a, b, c, color){
 function triLocal(ax,ay,az, bx,by,bz, cx,cy,cz, color){
   // local -> world via CT, scalar (lie pose folds Y/Z first)
   if (CT.lieT) {
-    var pa = poseYZ(ay, az); ay = pa[0]; az = pa[1];
-    var pb = poseYZ(by, bz); by = pb[0]; bz = pb[1];
-    var pc = poseYZ(cy, cz); cy = pc[0]; cz = pc[1];
+    var lt = CT.lieT, ty;
+    ty = ay + (0.34 + az * 0.85 - ay) * lt; az = az + (0.1 - ay - az) * lt; ay = ty;
+    ty = by + (0.34 + bz * 0.85 - by) * lt; bz = bz + (0.1 - by - bz) * lt; by = ty;
+    ty = cy + (0.34 + cz * 0.85 - cy) * lt; cz = cz + (0.1 - cy - cz) * lt; cy = ty;
   }
   var lax = ax*CT.sx, laz = az*CT.sx, lbx = bx*CT.sx, lbz = bz*CT.sx,
       lcx = cx*CT.sx, lcz = cz*CT.sx;
@@ -8196,21 +8337,57 @@ function quadLocal(ax,ay,az, bx,by,bz, cx,cy,cz, dx,dy,dz, color){
 function cQuad(a, b, c, d, color){ // local-space quad a-b-c-d
   quadLocal(a[0],a[1],a[2], b[0],b[1],b[2], c[0],c[1],c[2], d[0],d[1],d[2], color);
 }
+/* Cached sin/cos tables per segment count: character/NPC/crop
+   geometry regenerates every frame and was recomputing the same
+   trig for every vertex of every sphere/cylinder/cone. */
+var _trigCache = {};
+function trigTable(seg){
+  var t = _trigCache[seg];
+  if (!t) {
+    t = { s:new Float64Array(seg + 1), c:new Float64Array(seg + 1) };
+    for (var j = 0; j <= seg; j++) {
+      var a = Math.PI * 2 * j / seg;
+      t.s[j] = Math.sin(a); t.c[j] = Math.cos(a);
+    }
+    _trigCache[seg] = t;
+  }
+  return t;
+}
+/* Reused ring point buffers (world space) for sphere/cylinder. */
+var _ringA = new Float64Array(3 * 160), _ringB = new Float64Array(3 * 160);
+function localPtW(x, y, z, out, off){ // local -> world via CT, scalar
+  if (CT.lieT) { var p = poseYZ(y, z); y = p[0]; z = p[1]; }
+  var lx = x * CT.sx, lz = z * CT.sx;
+  out[off]     = CT.x + (-lx * CT.cos + lz * CT.sin);
+  out[off + 1] = CT.y + y * CT.sy;
+  out[off + 2] = CT.z + (lx * CT.sin + lz * CT.cos);
+}
 function cSphere(c, r, color, seg){
   seg = lodSeg(seg || 12);
   var rows = Math.max(5, Math.round(seg * 0.65));
+  var tt = trigTable(seg);
+  /* Ring points computed once and shared by adjacent quads (the old
+     builder transformed every corner 4x). Same vertices, same order,
+     same shading -- only less repeated math. */
   for (var i = 0; i < rows; i++) {
     var phi0 = Math.PI * i / rows, phi1 = Math.PI * (i + 1) / rows;
     var sp0 = Math.sin(phi0), cp0 = Math.cos(phi0);
     var sp1 = Math.sin(phi1), cp1 = Math.cos(phi1);
-    for (var j = 0; j < seg; j++) {
-      var t0 = Math.PI * 2 * j / seg, t1 = Math.PI * 2 * (j + 1) / seg;
-      var s0 = Math.sin(t0), c0 = Math.cos(t0), s1 = Math.sin(t1), c1 = Math.cos(t1);
-      quadLocal(
-        c[0]+r[0]*sp0*s0, c[1]+r[1]*cp0, c[2]+r[2]*sp0*c0,
-        c[0]+r[0]*sp0*s1, c[1]+r[1]*cp0, c[2]+r[2]*sp0*c1,
-        c[0]+r[0]*sp1*s1, c[1]+r[1]*cp1, c[2]+r[2]*sp1*c1,
-        c[0]+r[0]*sp1*s0, c[1]+r[1]*cp1, c[2]+r[2]*sp1*c0, color);
+    var y0 = c[1] + r[1] * cp0, y1 = c[1] + r[1] * cp1;
+    for (var j = 0; j <= seg; j++) {
+      localPtW(c[0] + r[0] * sp0 * tt.s[j], y0, c[2] + r[2] * sp0 * tt.c[j],
+               _ringA, j * 3);
+      localPtW(c[0] + r[0] * sp1 * tt.s[j], y1, c[2] + r[2] * sp1 * tt.c[j],
+               _ringB, j * 3);
+    }
+    for (var k = 0; k < seg; k++) {
+      var a3 = k * 3, b3 = (k + 1) * 3;
+      pushTriS(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
+               _ringA[b3], _ringA[b3+1], _ringA[b3+2],
+               _ringB[b3], _ringB[b3+1], _ringB[b3+2], color);
+      pushTriS(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
+               _ringB[b3], _ringB[b3+1], _ringB[b3+2],
+               _ringB[a3], _ringB[a3+1], _ringB[a3+2], color);
     }
   }
 }
@@ -8223,15 +8400,21 @@ function cSeg(a, b, r, color, seg){ // cylinder between local points
   var ux = axy*0-axz*ry, uy = axz*rx-axx*0, uz = axx*ry-axy*rx;
   var ul = Math.sqrt(ux*ux+uy*uy+uz*uz) || 1; ux/=ul; uy/=ul; uz/=ul;
   var vx = axy*uz-axz*uy, vy = axz*ux-axx*uz, vz = axx*uy-axy*ux;
-  for (var j = 0; j < seg; j++) {
-    var t0 = Math.PI*2*j/seg, t1 = Math.PI*2*(j+1)/seg;
-    var co0 = Math.cos(t0)*r, si0 = Math.sin(t0)*r;
-    var co1 = Math.cos(t1)*r, si1 = Math.sin(t1)*r;
-    quadLocal(
-      a[0]+ux*co0+vx*si0, a[1]+uy*co0+vy*si0, a[2]+uz*co0+vz*si0,
-      a[0]+ux*co1+vx*si1, a[1]+uy*co1+vy*si1, a[2]+uz*co1+vz*si1,
-      b[0]+ux*co1+vx*si1, b[1]+uy*co1+vy*si1, b[2]+uz*co1+vz*si1,
-      b[0]+ux*co0+vx*si0, b[1]+uy*co0+vy*si0, b[2]+uz*co0+vz*si0, color);
+  var tt = trigTable(seg);
+  for (var j = 0; j <= seg; j++) {
+    var co = tt.c[j]*r, si = tt.s[j]*r;
+    var ox = ux*co+vx*si, oy = uy*co+vy*si, oz = uz*co+vz*si;
+    localPtW(a[0]+ox, a[1]+oy, a[2]+oz, _ringA, j * 3);
+    localPtW(b[0]+ox, b[1]+oy, b[2]+oz, _ringB, j * 3);
+  }
+  for (var k = 0; k < seg; k++) {
+    var a3 = k * 3, b3 = (k + 1) * 3;
+    pushTriS(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
+             _ringA[b3], _ringA[b3+1], _ringA[b3+2],
+             _ringB[b3], _ringB[b3+1], _ringB[b3+2], color);
+    pushTriS(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
+             _ringB[b3], _ringB[b3+1], _ringB[b3+2],
+             _ringB[a3], _ringB[a3+1], _ringB[a3+2], color);
   }
 }
 function cCapsule(a, b, r, color){
@@ -8240,31 +8423,38 @@ function cCapsule(a, b, r, color){
   cSphere(b, [r,r,r], color, 8);
 }
 function cCone(base, apex, r, color){ // cone from base center to apex point
-  var seg = lodSeg(10), ax = [apex[0]-base[0], apex[1]-base[1], apex[2]-base[2]];
-  var al = Math.hypot(ax[0],ax[1],ax[2]) || 1;
-  ax = [ax[0]/al, ax[1]/al, ax[2]/al];
-  var ref = Math.abs(ax[1]) > 0.9 ? [1,0,0] : [0,1,0];
-  var u = [ax[1]*ref[2]-ax[2]*ref[1], ax[2]*ref[0]-ax[0]*ref[2], ax[0]*ref[1]-ax[1]*ref[0]];
-  var ul = Math.hypot(u[0],u[1],u[2]) || 1; u = [u[0]/ul,u[1]/ul,u[2]/ul];
-  var v = [ax[1]*u[2]-ax[2]*u[1], ax[2]*u[0]-ax[0]*u[2], ax[0]*u[1]-ax[1]*u[0]];
-  function ring(j){
-    var t = Math.PI*2*j/seg, co = Math.cos(t)*r, si = Math.sin(t)*r;
-    return [base[0]+u[0]*co+v[0]*si, base[1]+u[1]*co+v[1]*si, base[2]+u[2]*co+v[2]*si];
+  var seg = lodSeg(10);
+  var ax = apex[0]-base[0], ay = apex[1]-base[1], az = apex[2]-base[2];
+  var al = Math.hypot(ax, ay, az) || 1; ax/=al; ay/=al; az/=al;
+  var refx = Math.abs(ay) > 0.9 ? 1 : 0, refy = Math.abs(ay) > 0.9 ? 0 : 1;
+  var ux = ay*0-az*refy, uy = az*refx-ax*0, uz = ax*refy-ay*refx;
+  var ul = Math.hypot(ux, uy, uz) || 1; ux/=ul; uy/=ul; uz/=ul;
+  var vx = ay*uz-az*uy, vy = az*ux-ax*uz, vz = ax*uy-ay*ux;
+  var tt = trigTable(seg);
+  for (var j = 0; j <= seg; j++) {
+    var co = tt.c[j]*r, si = tt.s[j]*r;
+    _ringA[j*3]   = base[0] + ux*co + vx*si;
+    _ringA[j*3+1] = base[1] + uy*co + vy*si;
+    _ringA[j*3+2] = base[2] + uz*co + vz*si;
   }
-  for (var j = 0; j < seg; j++) {
-    var A=cPt(ring(j)), B=cPt(ring(j+1)), C=cPt(apex), O=cPt(base);
-    pushTriW(A,B,C,color); pushTriW(B,A,O,color);
+  for (var k = 0; k < seg; k++) {
+    var a3 = k * 3, b3 = (k + 1) * 3;
+    triLocal(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
+             _ringA[b3], _ringA[b3+1], _ringA[b3+2],
+             apex[0], apex[1], apex[2], color);
+    triLocal(_ringA[b3], _ringA[b3+1], _ringA[b3+2],
+             _ringA[a3], _ringA[a3+1], _ringA[a3+2],
+             base[0], base[1], base[2], color);
   }
 }
 function cFrustum(cx, cz, yBot, yTop, rBot, rTop, color){ // elliptical skirt/torso
-  var seg = lodSeg(14);
-  function ring(y, r, j){
-    var t = Math.PI*2*j/seg;
-    return [cx + r[0]*Math.sin(t), y, cz + r[1]*Math.cos(t)];
+  var seg = lodSeg(14), tt = trigTable(seg);
+  for (var j = 0; j < seg; j++) {
+    quadLocal(cx + rBot[0]*tt.s[j],   yBot, cz + rBot[1]*tt.c[j],
+              cx + rBot[0]*tt.s[j+1], yBot, cz + rBot[1]*tt.c[j+1],
+              cx + rTop[0]*tt.s[j+1], yTop, cz + rTop[1]*tt.c[j+1],
+              cx + rTop[0]*tt.s[j],   yTop, cz + rTop[1]*tt.c[j], color);
   }
-  for (var j = 0; j < seg; j++)
-    cQuad(ring(yBot,rBot,j), ring(yBot,rBot,j+1),
-          ring(yTop,rTop,j+1), ring(yTop,rTop,j), color);
   cSphere([cx,yTop,cz], [rTop[0],0.05,rTop[1]], color, 12);
 }
 function cRing(c, R, tube, color, tilt){ // hairband / collar (beaded torus)
@@ -8288,34 +8478,40 @@ function joint(pivot, len, angle){ // limb endpoint, angle from hanging down
    Local: +Z facing, Y up, origin at object center. Reuses the character
    primitive builders (cSphere/cSeg/cCapsule/cCone/cBox) via CT. */
 function objCol(o, dflt, shade){
-  var c = gvHexRgb(o.color != null ? o.color : dflt, gvHexRgb(dflt));
   shade = shade == null ? 1 : shade;
+  if (!Array.isArray(o.color))
+    return hexCol(o.color != null ? o.color : dflt, shade);
+  var c = gvHexRgb(o.color, gvHexRgb(dflt));
   return [Math.min(1,c[0]*shade), Math.min(1,c[1]*shade), Math.min(1,c[2]*shade), 1];
 }
 function fixedCol(hex, shade){ return hexCol(hex, shade == null ? 1 : shade); }
 function oBox(x,y,z,sx,sy,sz,color,pitch){ cBox([x,y,z],[sx,sy,sz],color,pitch||0); }
 function oSph(x,y,z,rx,ry,rz,color,seg){ cSphere([x,y,z],[rx,ry,rz],color,seg||11); }
 function oCyl(x,y,z,rx,rz,h,color){ // elliptical cylinder, capped
-  var seg = lodSeg(12);
+  var seg = lodSeg(12), tt = trigTable(seg);
   for (var j = 0; j < seg; j++) {
-    var t0 = Math.PI*2*j/seg, t1 = Math.PI*2*(j+1)/seg;
-    quadLocal(x+rx*Math.sin(t0), y-h/2, z+rz*Math.cos(t0),
-              x+rx*Math.sin(t1), y-h/2, z+rz*Math.cos(t1),
-              x+rx*Math.sin(t1), y+h/2, z+rz*Math.cos(t1),
-              x+rx*Math.sin(t0), y+h/2, z+rz*Math.cos(t0), color);
+    quadLocal(x+rx*tt.s[j],   y-h/2, z+rz*tt.c[j],
+              x+rx*tt.s[j+1], y-h/2, z+rz*tt.c[j+1],
+              x+rx*tt.s[j+1], y+h/2, z+rz*tt.c[j+1],
+              x+rx*tt.s[j],   y+h/2, z+rz*tt.c[j], color);
   }
-  oSph(x, y+h/2, z, rx, Math.min(0.04,h*0.1), rz, color, seg);
-  oSph(x, y-h/2, z, rx, Math.min(0.04,h*0.1), rz, color, seg);
+  for (var k = 0; k < seg; k++) { // cap discs (was 2 flattened spheres)
+    triLocal(x, y+h/2, z,
+             x+rx*tt.s[k], y+h/2, z+rz*tt.c[k],
+             x+rx*tt.s[k+1], y+h/2, z+rz*tt.c[k+1], color);
+    triLocal(x, y-h/2, z,
+             x+rx*tt.s[k+1], y-h/2, z+rz*tt.c[k+1],
+             x+rx*tt.s[k], y-h/2, z+rz*tt.c[k], color);
+  }
 }
 function oCone(x,y,z,rx,rz,h,color){ // elliptical cone, apex up
-  var seg = lodSeg(12);
+  var seg = lodSeg(12), tt = trigTable(seg);
   for (var j = 0; j < seg; j++) {
-    var t0 = Math.PI*2*j/seg, t1 = Math.PI*2*(j+1)/seg;
-    triLocal(x+rx*Math.sin(t0), y-h/2, z+rz*Math.cos(t0),
-             x+rx*Math.sin(t1), y-h/2, z+rz*Math.cos(t1),
+    triLocal(x+rx*tt.s[j],   y-h/2, z+rz*tt.c[j],
+             x+rx*tt.s[j+1], y-h/2, z+rz*tt.c[j+1],
              x, y+h/2, z, color);
-    triLocal(x+rx*Math.sin(t1), y-h/2, z+rz*Math.cos(t1),
-             x+rx*Math.sin(t0), y-h/2, z+rz*Math.cos(t0),
+    triLocal(x+rx*tt.s[j+1], y-h/2, z+rz*tt.c[j+1],
+             x+rx*tt.s[j],   y-h/2, z+rz*tt.c[j],
              x, y-h/2, z, color);
   }
 }
@@ -8373,14 +8569,16 @@ function drawFigure(o, enemy){ // npc / enemy: simple cartoon figure (not Boy/Gi
 }
 function drawObject(o){
   var pos = o._pos || gvAnimPos(o, game ? game.animClock : 0);
-  CT = { x:pos.x, y:pos.y, z:pos.z, yaw:pos.rotY,
-         cos:Math.cos(pos.rotY), sin:Math.sin(pos.rotY), sx:1, sy:1 };
-  curTex = gvTexId(o.texture);
+  setCT(pos.x, pos.y, pos.z, pos.rotY, 1, 1, 0);
+  curTex = o._texId != null ? o._texId : gvTexId(o.texture);
   if (!curTex && o.type === "coin") curTex = 9;  // emissive gold
   if (!curTex && o.type === "star") curTex = 10; // emissive star
   var sx=o.sx, sy=o.sy, sz=o.sz, main, i;
   switch (o.type) {
-    case "sphere": oSph(0,0,0, sx/2, sy/2, sz/2, objCol(o,"#a855f7"), 14); break;
+    case "sphere": {
+      var _sd = Math.max(sx, sy, sz);
+      oSph(0,0,0, sx/2, sy/2, sz/2, objCol(o,"#a855f7"),
+        _sd <= 0.7 ? 10 : _sd <= 1.5 ? 12 : 14); break; }
     case "cylinder": oCyl(0,0,0, sx/2, sz/2, sy, objCol(o,"#38bdf8")); break;
     case "cone": oCone(0,0,0, sx/2, sz/2, sy, objCol(o,"#f97316")); break;
     case "tree": {
@@ -8616,10 +8814,11 @@ function drawObject(o){
 }
 function isStaticObj(o){
   if (o._collected) return false;
-  if (o.type === "npc" || o.type === "enemy") return false; // may face/patrol
+  if (o._staticBase != null) return o._staticBase;
+  if (o.type === "npc" || o.type === "enemy") return false;
   var a = o.animation;
   if (a && String(a.kind || "none").toLowerCase() !== "none") return false;
-  if (o.logic && o.logic.onTouch === "collect") return false; // can vanish
+  if (o.logic && o.logic.onTouch === "collect") return false;
   return true;
 }
 function lodFor(o, dist){ // hysteresis bands: no visible popping
@@ -8630,7 +8829,34 @@ function lodFor(o, dist){ // hysteresis bands: no visible popping
   else if (dist < 60 * ds) next = 0.75;
   o._lod = next; return next;
 }
-function drawObjects(){ // dynamic objects only; static ones are in chunk buffers
+/* NPC/enemy figures: geometry built ONCE into a GPU buffer (local
+   space); per frame only offset+rotation uniforms change. They used
+   to regenerate ~2.5k tris each per frame on the CPU. */
+var _npcDraws = [], _geoBufRegistry = [];
+function npcGeoBuffer(o){
+  if (o._geoBuf) return o._geoBuf;
+  var savedData = buildData, savedN = buildN, wasDyn = dynMode;
+  var savedPos = o._pos, savedLod = lodScale;
+  buildData = new Float32Array(1 << 18); buildN = 0; dynMode = false;
+  lodScale = 1; // full detail, built once
+  o._pos = { x:0, y:0, z:0, rotY:0 };
+  drawObject(o);
+  o._pos = savedPos; lodScale = savedLod;
+  var buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, buildData.subarray(0, buildN),
+    gl.STATIC_DRAW);
+  o._geoBuf = buf; o._geoCount = buildN / 8;
+  _geoBufRegistry.push(buf);
+  buildData = savedData; buildN = savedN; dynMode = wasDyn;
+  return buf;
+}
+function disposeGeoBuffers(){
+  if (gl) for (var i = 0; i < _geoBufRegistry.length; i++)
+    try { gl.deleteBuffer(_geoBufRegistry[i]); } catch(e) {}
+  _geoBufRegistry.length = 0;
+}
+function drawObjects(){ // dynamic objects only; static ones are in the merged mesh
   var objs = sceneObjects(), range = drawDist();
   for (var i = 0; i < objs.length; i++) {
     var o = objs[i];
@@ -8640,6 +8866,9 @@ function drawObjects(){ // dynamic objects only; static ones are in chunk buffer
     var _d2 = _dx * _dx + _dz * _dz;
     if (_d2 > range * range) continue;
     var dist = Math.sqrt(_d2);
+    if (o.type === "npc" || o.type === "enemy") {
+      npcGeoBuffer(o); _npcDraws.push(o); continue;
+    }
     lodScale = lodFor(o, dist); // nearby = maximum detail
     drawObject(o);
   }
@@ -8652,6 +8881,7 @@ function drawObjects(){ // dynamic objects only; static ones are in chunk buffer
    frustum+distance test chunks and generate dynamic geometry
    (animated objects, crops, checkpoints, character). */
 var staticCache = null, dynBuf = null, dynArr = null, dynCap = 0;
+var _groupPos = { x:0, y:0, z:0, rotY:0 };
 var renderStats = { drawCalls:0, tris:0, staticTris:0, dynTris:0,
                     chunks:0, chunksDrawn:0, buildMs:0 };
 function sceneCacheKey(){
@@ -8671,114 +8901,147 @@ function sceneCacheKey(){
    has no static chunks yet. */
 var _staticBuildJob = null;
 function buildStaticCache(){
+  /* ONE merged static mesh per scene: every static platform/object/
+     finish gate is generated ONCE into a single typed array, uploaded
+     ONCE to a single GPU buffer, and the JS copy is then freed (GPU
+     holds the only copy -- RAM does not fill with duplicates). After
+     that, per frame only the camera matrix changes; nothing reloads
+     or rebuilds. Geometry is sorted into spatial ranges inside the
+     one buffer so off-screen ranges can be culled; when (nearly) the
+     whole map is in view it draws as a single draw call. Build is
+     chunked ~8 ms/frame so entering a game never ANRs. */
   if (!gl || !scene) return null;
   var key = sceneCacheKey();
   if (staticCache && staticCache.scene === scene
       && staticCache.key === key) return staticCache;
   var job = _staticBuildJob;
   if (!job || job.scene !== scene || job.key !== key) {
-    if (job) { /* abandoned mid-build: free any uploaded buffers */
-      job.chunks.forEach(function(c){ if (c.buf) gl.deleteBuffer(c.buf); });
-      job.groupList.forEach(function(g){ if (g.buf) gl.deleteBuffer(g.buf); });
-    }
-    if (staticCache) { staticCache.chunks.forEach(function(c){
-      if (c.buf) gl.deleteBuffer(c.buf); });
+    if (staticCache) { // free previous scene's GPU buffers
+      if (staticCache.buf) gl.deleteBuffer(staticCache.buf);
       (staticCache.groups || []).forEach(function(g){
         if (g.buf) gl.deleteBuffer(g.buf); });
-      staticCache = null; }
+      staticCache = null;
+    }
+    disposeGeoBuffers();
     job = _staticBuildJob = {
-      scene:scene, key:key, phase:0, idx:0, map:{}, chunks:[],
-      groups:{}, groupList:[], floats:0, truncated:false,
-      uploadIdx:0, groupUploadIdx:0, totalTris:0,
-      t0:gvNowMs() };
+      scene:scene, key:key, phase:0, idx:0, items:null, ranges:[],
+      data:new Float32Array(1 << 20), n:0, truncated:false,
+      groups:{}, groupList:[], totalTris:0, t0:gvNowMs(),
+      minX:1e9, maxX:-1e9, minY:1e9, maxY:-1e9, minZ:1e9, maxZ:-1e9 };
   }
   var CELL = 32, STATIC_MAX_FLOATS = 3000000;
-  function chunkFor(x, z){
-    var k = Math.floor(x / CELL) + "," + Math.floor(z / CELL);
-    if (!job.map[k]) { job.map[k] = { data:[], minX:1e9, maxX:-1e9,
-      minY:1e9, maxY:-1e9, minZ:1e9, maxZ:-1e9, buf:null, count:0,
-      cx:0, cy:0, cz:0, radius:0 };
-      job.chunks.push(job.map[k]); }
-    return job.map[k];
-  }
-  function addItem(x, y, z, hx, hy, hz, gen){
-    if (job.truncated) return;
-    verts.length = 0; gen();
-    if (job.floats + verts.length > STATIC_MAX_FLOATS) {
-      job.truncated = true; verts.length = 0; return; // skip rest, stay alive
-    }
-    job.floats += verts.length;
-    var c = chunkFor(x, z);
-    for (var i = 0; i < verts.length; i++) c.data.push(verts[i]);
-    if (x - hx < c.minX) c.minX = x - hx; if (x + hx > c.maxX) c.maxX = x + hx;
-    if (y - hy < c.minY) c.minY = y - hy; if (y + hy > c.maxY) c.maxY = y + hy;
-    if (z - hz < c.minZ) c.minZ = z - hz; if (z + hz > c.maxZ) c.maxZ = z + hz;
-  }
-  var savedVerts = verts, wasDyn = dynMode;
-  verts = []; dynMode = false;
+  var savedData = buildData, savedN = buildN, wasDyn = dynMode;
+  buildData = job.data; buildN = job.n; dynMode = false;
   lodScale = 1; // static geometry always built at full detail
-  var t0 = gvNowMs(), budget = function(){ return gvNowMs() - t0 >= 8; };
+  var t0 = gvNowMs();
+  function budget(){ return gvNowMs() - t0 >= 8; }
   var platforms = scene.platforms || [], objs = sceneObjects();
-  if (job.phase === 0) {
-    while (job.idx < platforms.length) {
-      var p = platforms[job.idx++];
-      addItem(p.x, p.y + p.h / 2, p.z, p.w / 2, p.h / 2, p.d / 2,
-        (function(pp){ return function(){
-          curTex = gvTexId(pp.texture);
-          // Thin path/decal platforms sit 3cm proud of the ground so
-          // their top face is never coplanar (kills Z-fighting).
-          var lift = pp.h <= 0.3 ? 0.03 : 0;
-          pushBox(pp.x, pp.y + pp.h / 2 + lift, pp.z, pp.w, pp.h, pp.d,
-            hexCol(pp.color, 1), 0, 0);
-          curTex = 0;
-        }; })(p));
-      if (budget()) break;
+  if (job.phase === 0) { // collect + sort static items by spatial cell
+    var items = [];
+    for (var pi = 0; pi < platforms.length; pi++) {
+      var pp = platforms[pi];
+      items.push({ kind:0, ref:pp, cx:pp.x, cz:pp.z,
+        hx:pp.w / 2, hy:pp.h / 2, hz:pp.d / 2, cy:pp.y + pp.h / 2 });
     }
-    if (job.idx >= platforms.length) { job.phase = 1; job.idx = 0; }
-  }
-  if (job.phase === 1 && !budget()) {
-    while (job.idx < objs.length) {
-      var o = objs[job.idx++];
-      if (!isStaticObj(o)) continue;
-      if (!o._pos) o._pos = gvAnimPos(o, 0);
-      var hx = (Math.abs(Math.cos(o.rotY)) * o.sx
-        + Math.abs(Math.sin(o.rotY)) * o.sz) / 2 + 0.6;
-      var hz = (Math.abs(Math.sin(o.rotY)) * o.sx
-        + Math.abs(Math.cos(o.rotY)) * o.sz) / 2 + 0.6;
-      addItem(o.x, o.y, o.z, hx, o.sy / 2 + 0.6, hz,
-        (function(oo){ return function(){ drawObject(oo); }; })(o));
-      if (budget()) break;
+    for (var oi = 0; oi < objs.length; oi++) {
+      var oo = objs[oi];
+      if (!isStaticObj(oo)) continue;
+      if (!oo._pos) oo._pos = gvAnimPos(oo, 0);
+      items.push({ kind:1, ref:oo, cx:oo.x, cz:oo.z,
+        hx:(Math.abs(Math.cos(oo.rotY)) * oo.sx
+          + Math.abs(Math.sin(oo.rotY)) * oo.sz) / 2 + 0.6,
+        hy:oo.sy / 2 + 0.6,
+        hz:(Math.abs(Math.sin(oo.rotY)) * oo.sx
+          + Math.abs(Math.cos(oo.rotY)) * oo.sz) / 2 + 0.6,
+        cy:oo.y });
     }
-    if (job.idx >= objs.length) { job.phase = 2; job.idx = 0; }
+    if (scene.finish) {
+      var f0 = scene.finish;
+      items.push({ kind:2, ref:f0, cx:f0.x, cz:f0.z,
+        hx:f0.w / 2 + 0.4, hy:f0.h / 2 + 0.4, hz:0.6, cy:f0.y + f0.h / 2 });
+    }
+    for (var ii = 0; ii < items.length; ii++) {
+      items[ii].cellX = Math.floor(items[ii].cx / CELL);
+      items[ii].cellZ = Math.floor(items[ii].cz / CELL);
+    }
+    items.sort(function(a, b){
+      return (a.cellX - b.cellX) || (a.cellZ - b.cellZ); });
+    job.items = items; job.phase = 1; job.idx = 0;
   }
-  if (job.phase === 2 && !budget()) {
-    var f = scene.finish;
-    if (f) addItem(f.x, f.y + f.h / 2, f.z, f.w / 2 + 0.4, f.h / 2 + 0.4,
-      0.6, function(){
-        var gold = hexCol("#ffd23f", 1); curTex = 0;
+  if (job.phase === 1) { // generate merged geometry, range per cell
+    while (job.idx < job.items.length) {
+      var it = job.items[job.idx++];
+      var range = job.ranges[job.ranges.length - 1];
+      if (!range || range.cellX !== it.cellX || range.cellZ !== it.cellZ) {
+        range = { cellX:it.cellX, cellZ:it.cellZ, start:buildN / 8, count:0,
+          minX:1e9, maxX:-1e9, minY:1e9, maxY:-1e9, minZ:1e9, maxZ:-1e9,
+          cx:0, cy:0, cz:0, radius:0 };
+        job.ranges.push(range);
+      }
+      var before = buildN;
+      if (it.kind === 0) {
+        var p = it.ref;
+        curTex = gvTexId(p.texture);
+        var lift = p.h <= 0.3 ? 0.03 : 0;
+        pushBox(p.x, p.y + p.h / 2 + lift, p.z, p.w, p.h, p.d,
+          hexCol(p.color, 1), 0, 0);
+        curTex = 0;
+      } else if (it.kind === 1) {
+        drawObject(it.ref);
+      } else {
+        var f = it.ref, gold = hexCol("#ffd23f", 1); curTex = 0;
         pushBox(f.x - f.w / 2, f.y + f.h / 2, f.z, 0.35, f.h, 0.35, gold, 0, 0);
         pushBox(f.x + f.w / 2, f.y + f.h / 2, f.z, 0.35, f.h, 0.35, gold, 0, 0);
         pushBox(f.x, f.y + f.h, f.z, f.w + 0.4, 0.5, 0.4, gold, 0, 0);
-      });
-    job.phase = 3; job.idx = 0;
+      }
+      if (buildN > STATIC_MAX_FLOATS) { // cap: drop this item, stay alive
+        buildN = before; job.truncated = true;
+      } else {
+        range.count += (buildN - before) / 8;
+        if (it.cx - it.hx < range.minX) range.minX = it.cx - it.hx;
+        if (it.cx + it.hx > range.maxX) range.maxX = it.cx + it.hx;
+        if (it.cy - it.hy < range.minY) range.minY = it.cy - it.hy;
+        if (it.cy + it.hy > range.maxY) range.maxY = it.cy + it.hy;
+        if (it.cz - it.hz < range.minZ) range.minZ = it.cz - it.hz;
+        if (it.cz + it.hz > range.maxZ) range.maxZ = it.cz + it.hz;
+      }
+      if (budget()) break;
+    }
+    if (job.idx >= job.items.length) {
+      job.items = null; job.phase = 2; job.idx = 0;
+      for (var ri = 0; ri < job.ranges.length; ri++) {
+        var r = job.ranges[ri];
+        r.cx = (r.minX + r.maxX) / 2; r.cy = (r.minY + r.maxY) / 2;
+        r.cz = (r.minZ + r.maxZ) / 2;
+        r.radius = Math.hypot(r.maxX - r.minX, r.maxY - r.minY,
+          r.maxZ - r.minZ) / 2;
+        if (r.minX < job.minX) job.minX = r.minX;
+        if (r.maxX > job.maxX) job.maxX = r.maxX;
+        if (r.minY < job.minY) job.minY = r.minY;
+        if (r.maxY > job.maxY) job.maxY = r.maxY;
+        if (r.minZ < job.minZ) job.minZ = r.minZ;
+        if (r.maxZ > job.maxZ) job.maxZ = r.maxZ;
+      }
+    }
   }
   /* Translation-only animated objects sharing animation params are
      merged into ONE cached buffer per group, drawn with a uOffset
-     uniform — no per-frame regeneration. */
-  if (job.phase === 3 && !budget()) {
+     uniform -- no per-frame regeneration. */
+  if (job.phase === 2 && !budget()) {
     while (job.idx < objs.length) {
       var o2 = objs[job.idx++];
       o2._grouped = false;
       if (o2._collected || isStaticObj(o2)) continue;
       var a2 = o2.animation;
       if (!a2 || o2.type === "npc" || o2.type === "enemy") continue;
-      var kind = String(a2.kind || "").toLowerCase();
+      var kind = o2._animKind || String(a2.kind || "").toLowerCase();
       if (kind !== "bob" && kind !== "move" && kind !== "bounce") continue;
       if (o2.logic && o2.logic.onTouch === "collect") continue;
       var gk = kind + "|" + (a2.axis || "x") + "|" + a2.distance
         + "|" + a2.speed;
-      if (!job.groups[gk]) { job.groups[gk] = { data:[], sample:o2,
-        buf:null, count:0, minX:1e9, maxX:-1e9, minY:1e9, maxY:-1e9,
+      if (!job.groups[gk]) { job.groups[gk] = {
+        data:new Float32Array(1 << 15), n:0, sample:o2, buf:null,
+        count:0, minX:1e9, maxX:-1e9, minY:1e9, maxY:-1e9,
         minZ:1e9, maxZ:-1e9 };
         job.groupList.push(job.groups[gk]); }
       var g = job.groups[gk];
@@ -8786,13 +9049,15 @@ function buildStaticCache(){
       if (!o2._pos) o2._pos = gvAnimPos(o2, 0);
       var savedPos = o2._pos;
       o2._pos = { x:o2.x, y:o2.y, z:o2.z, rotY:o2.rotY }; // base pose
-      verts.length = 0; drawObject(o2);
+      var mainData = buildData, mainN = buildN;
+      buildData = g.data; buildN = g.n;
+      drawObject(o2);
+      g.data = buildData; g.n = buildN;
+      buildData = mainData; buildN = mainN;
       o2._pos = savedPos;
-      if (job.floats + verts.length > STATIC_MAX_FLOATS) {
+      if (buildN + g.n > STATIC_MAX_FLOATS) {
         job.truncated = true; o2._grouped = false;
       } else {
-        job.floats += verts.length;
-        for (var i2 = 0; i2 < verts.length; i2++) g.data.push(verts[i2]);
         g.minX = Math.min(g.minX, o2.x - o2.sx);
         g.maxX = Math.max(g.maxX, o2.x + o2.sx);
         g.minY = Math.min(g.minY, o2.y - o2.sy);
@@ -8802,70 +9067,64 @@ function buildStaticCache(){
       }
       if (budget()) break;
     }
-    if (job.idx >= objs.length) job.phase = 4;
+    if (job.idx >= objs.length) job.phase = 3;
   }
-  if (job.phase === 4 && !budget()) {
-    while (job.groupUploadIdx < job.groupList.length) {
-      var g2 = job.groupList[job.groupUploadIdx++];
+  if (job.phase === 3) { // single upload; JS copies freed afterwards
+    var buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, buildData.subarray(0, buildN),
+      gl.STATIC_DRAW);
+    var count = buildN / 8;
+    job.totalTris = count / 3;
+    for (var gi = 0; gi < job.groupList.length; gi++) {
+      var g2 = job.groupList[gi];
       g2.cx = (g2.minX + g2.maxX) / 2; g2.cy = (g2.minY + g2.maxY) / 2;
       g2.cz = (g2.minZ + g2.maxZ) / 2;
       g2.radius = Math.hypot(g2.maxX - g2.minX, g2.maxY - g2.minY,
         g2.maxZ - g2.minZ) / 2 + 3;
-      g2.count = g2.data.length / 8;
+      g2.count = g2.n / 8;
       g2.buf = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, g2.buf);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(g2.data),
+      gl.bufferData(gl.ARRAY_BUFFER, g2.data.subarray(0, g2.n),
         gl.STATIC_DRAW);
-      g2.data = null;
-      if (budget()) break;
+      g2.data = null; // GPU copy only
     }
-    if (job.groupUploadIdx >= job.groupList.length) job.phase = 5;
+    staticCache = { key:key, scene:scene, buf:buf, count:count,
+      ranges:job.ranges, tris:job.totalTris, groups:job.groupList,
+      cx:(job.minX + job.maxX) / 2, cy:(job.minY + job.maxY) / 2,
+      cz:(job.minZ + job.maxZ) / 2,
+      radius:Math.hypot(job.maxX - job.minX, job.maxY - job.minY,
+        job.maxZ - job.minZ) / 2 };
+    renderStats.buildMs = Math.round(gvNowMs() - job.t0);
+    renderStats.chunks = job.ranges.length;
+    renderStats.staticTris = job.totalTris;
+    if (job.truncated)
+      setTimeout(function(){ toast("Very large scene \u2014 some objects were skipped so the game can run safely."); }, 600);
+    _staticBuildJob = null;
+    buildData = savedData; buildN = savedN; dynMode = wasDyn;
+    return staticCache;
   }
-  if (job.phase === 5 && !budget()) {
-    while (job.uploadIdx < job.chunks.length) {
-      var c2 = job.chunks[job.uploadIdx++];
-      c2.cx = (c2.minX + c2.maxX) / 2; c2.cy = (c2.minY + c2.maxY) / 2;
-      c2.cz = (c2.minZ + c2.maxZ) / 2;
-      c2.radius = Math.hypot(c2.maxX - c2.minX, c2.maxY - c2.minY,
-        c2.maxZ - c2.minZ) / 2;
-      c2.count = c2.data.length / 8; job.totalTris += c2.count / 3;
-      c2.buf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, c2.buf);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(c2.data),
-        gl.STATIC_DRAW);
-      c2.data = null; // GPU copy only; frees JS heap
-      if (budget()) break;
-    }
-    if (job.uploadIdx >= job.chunks.length) job.phase = 6;
-  }
-  verts = savedVerts; dynMode = wasDyn;
-  if (job.phase < 6) return null; // still building; next frame continues
-  _staticBuildJob = null;
-  if (job.truncated)
-    setTimeout(function(){ toast("Very large scene — some objects were skipped so the game can run safely."); }, 600);
-  staticCache = { key:key, scene:scene, chunks:job.chunks,
-    tris:job.totalTris, groups:job.groupList };
-  renderStats.buildMs = Math.round(gvNowMs() - job.t0);
-  renderStats.chunks = job.chunks.length;
-  renderStats.staticTris = job.totalTris;
-  return staticCache;
+  job.data = buildData; job.n = buildN;
+  buildData = savedData; buildN = savedN; dynMode = wasDyn;
+  return null; // still building; next frame continues
 }
+var _frustum = new Float64Array(24); // reused, no per-frame arrays
 function frustumPlanes(m){ // Gribb-Hartmann from column-major MVP
-  var rows = [[m[0],m[4],m[8],m[12]],[m[1],m[5],m[9],m[13]],
-              [m[2],m[6],m[10],m[14]],[m[3],m[7],m[11],m[15]]];
-  var planes = [];
-  [[3,0,1],[3,0,-1],[3,1,1],[3,1,-1],[3,2,1],[3,2,-1]].forEach(function(spec){
-    var a = rows[spec[0]], b = rows[spec[1]], sgn = spec[2];
-    var pl = [a[0]+sgn*b[0], a[1]+sgn*b[1], a[2]+sgn*b[2], a[3]+sgn*b[3]];
-    var l = Math.hypot(pl[0], pl[1], pl[2]) || 1;
-    planes.push([pl[0]/l, pl[1]/l, pl[2]/l, pl[3]/l]);
-  });
-  return planes;
+  for (var i = 0; i < 6; i++) {
+    var row = i >> 1, sgn = (i & 1) ? -1 : 1, o = i * 4;
+    var a = m[3] + sgn * m[row], b = m[7] + sgn * m[4 + row];
+    var c = m[11] + sgn * m[8 + row], d = m[15] + sgn * m[12 + row];
+    var l = Math.hypot(a, b, c) || 1;
+    _frustum[o] = a / l; _frustum[o+1] = b / l;
+    _frustum[o+2] = c / l; _frustum[o+3] = d / l;
+  }
+  return _frustum;
 }
 function sphereVisible(planes, x, y, z, r){
   for (var i = 0; i < 6; i++) {
-    var pl = planes[i];
-    if (pl[0]*x + pl[1]*y + pl[2]*z + pl[3] < -r) return false;
+    var o = i * 4;
+    if (planes[o]*x + planes[o+1]*y + planes[o+2]*z + planes[o+3] < -r)
+      return false;
   }
   return true;
 }
@@ -8881,10 +9140,11 @@ function bindAttribs(){
 /* Dynamic farming visuals: soil state overlay + growing crops per plot,
    plus fallback shop/market structures when the scene gives farming
    coordinates but no shop/market objects. */
-function drawFarm(plotSlice, withDecor){
+function drawFarm(plotSlice, withDecor, rangeOverride){
   if (!farmCfg || !farmState || !game) return;
-  if (withDecor !== false) drawFarmDecorations();
-  var range = drawDist(), now = Date.now(), objs = sceneObjects();
+  if (withDecor !== false) drawFarmDecorations(rangeOverride);
+  var range = rangeOverride != null ? rangeOverride : drawDist(),
+      now = Date.now(), objs = sceneObjects();
   function hasObjNear(type, pt){
     for (var i = 0; i < objs.length; i++)
       if (objs[i].type === type && !objs[i]._collected &&
@@ -8919,7 +9179,7 @@ function drawFarm(plotSlice, withDecor){
         hexCol("#78716c", 1), 0.7, 0);
       pushBox(p.x, topY + 0.20, p.z, plotSize * 0.8, 0.09, 0.34 * pk + 0.1,
         hexCol("#78716c", 1), -0.7, 0);
-      CT = { x:p.x, y:topY, z:p.z, yaw:0, cos:1, sin:0, sx:1, sy:1 };
+      setCT(p.x, topY, p.z, 0, 1, 1, 0);
       oCyl(0.55, 0.45, 0.55, 0.05, 0.05, 0.9, fixedCol("#7c4a21"));
       oBox(0.55, 0.95, 0.55, 0.7, 0.42, 0.07, fixedCol("#fef3c7"));
       oBox(0.55, 0.95, 0.6, 0.45, 0.08, 0.03, fixedCol("#b45309"));
@@ -8947,7 +9207,7 @@ function drawFarm(plotSlice, withDecor){
     var fruitCol = mut === "golden" ? fixedCol("#fbbf24")
       : mut === "diamond" ? fixedCol("#a5f3fc")
       : objCol({ color:crop.color }, "#ef4444");
-    CT = { x:p.x, y:topY + 0.07, z:p.z, yaw:0, cos:1, sin:0, sx:1, sy:1 };
+    setCT(p.x, topY + 0.07, p.z, 0, 1, 1, 0);
     offsets.forEach(function(off, oi){
       var ox = off[0] * pk, oz = off[1] * pk;
       var leaf = fixedCol(mut === "golden" ? "#eab308"
@@ -9291,28 +9551,52 @@ function drawFarm(plotSlice, withDecor){
 /* Farm crop/soil geometry only changes when a plot state, watering or
    growth stage changes, so it is cached in a GPU buffer and rebuilt
    only then — not regenerated every frame. Full detail preserved. */
+/* Farm geometry in per-area CHUNK buffers (one per land + decor):
+   planting/watering/harvesting one plot rebuilds ONLY that land's
+   chunk (~1/6 of the farm), never the whole map. Other chunks keep
+   drawing during the rebuild; finished chunk swaps atomically.
+   Far chunks are distance-culled at draw. JS geometry copies are
+   freed after upload -- GPU holds one copy per chunk. */
 var farmCache = null, _farmBuildJob = null;
-function gvDisposeFarmCache(){ /* GPU buffer must be deleted, not just
-   dropped: farmRemoteApply invalidates on every remote change, and
-   leaked buffers accumulate until the GPU/context hangs. */
-  if (farmCache && farmCache.buf && gl) { try { gl.deleteBuffer(farmCache.buf); } catch(e) {} }
-  farmCache = null; _farmBuildJob = null;
+var _farmChunks = {}, _farmChunkPlots = null, _farmChunkCfg = null;
+function gvDisposeFarmCache(){
+  /* Soft invalidate: force a signature recheck next frame. Chunk
+     buffers stay alive; only chunks whose contents changed rebuild.
+     (Hard disposal happens on scene change / context loss.) */
+  _farmSigAt = 0;
+}
+function farmHardDispose(){
+  if (gl) for (var k in _farmChunks)
+    try { gl.deleteBuffer(_farmChunks[k].buf); } catch(e) {}
+  _farmChunks = {}; farmCache = null; _farmBuildJob = null;
   _farmSigVal = 0; _farmSigAt = 0;
 }
-function farmSig(){
-  if (!farmCfg || !farmState) return 0;
-  /* Numeric hash (was a multi-KB string every 120 ms). Same change
-     detection: plot state/watered/crop/stage/mutation/unlocked,
-     decor, remote lands, plus a coarse player cell because the
-     build range-culls around the player. */
-  var now = Date.now(), h = 2166136261, plots = farmCfg.plots;
+function farmChunkKey(p){
+  if (p._chunkKey) return p._chunkKey;
+  return (farmCfg.multiplayer && p.land != null) ? "land" + p.land : "main";
+}
+function farmChunkPlotLists(){
+  if (_farmChunkCfg === farmCfg && _farmChunkPlots) return _farmChunkPlots;
+  var map = {}, perLand = {};
+  for (var i = 0; i < farmCfg.plots.length; i++) {
+    var p = farmCfg.plots[i];
+    /* Half-land chunks (50 plots): finer culling + smaller rebuild
+       when one plot changes. */
+    if (farmCfg.multiplayer && p.land != null) {
+      var n = perLand[p.land] = (perLand[p.land] || 0) + 1;
+      p._chunkKey = "land" + p.land + "_" + (n > 50 ? 1 : 0);
+    } else p._chunkKey = "main_" + (i > 200 ? 1 : 0);
+    (map[p._chunkKey] || (map[p._chunkKey] = [])).push(p);
+  }
+  _farmChunkCfg = farmCfg; _farmChunkPlots = map;
+  return map;
+}
+/* One pass over plots -> per-chunk content hash. */
+function farmChunkSigs(){
+  var sigs = {}, now = Date.now(), plots = farmCfg.plots;
   var own = farmState.plots || {};
   var tpl = farmTemplateUnlocked(), unlockedSet = farmUnlockedSet();
   var cropIdx = farmCropIdx();
-  if (game) {
-    h = gvHashMix(h, Math.floor(game.x / 16));
-    h = gvHashMix(h, Math.floor(game.z / 16));
-  }
   for (var i = 0; i < plots.length; i++) {
     var p = plots[i], ps, unlocked;
     if (!farmCfg.multiplayer || p.land == null || p.land === lobby.slot) {
@@ -9332,96 +9616,115 @@ function farmSig(){
     var stage = -1;
     if (ps.state === "planted")
       stage = farmStageFast(ps, cropIdx[ps.cropId], now);
+    var k = farmChunkKey(p), h = sigs[k] || 2166136261;
     h = gvHashStr(h, ps.state);
     h = gvHashStr(h, ps.cropId || "");
     h = gvHashMix(h, stage + 2);
     h = gvHashStr(h, ps.mutation || "");
     h = gvHashMix(h, (ps.watered ? 2 : 0) + (unlocked ? 1 : 0));
+    sigs[k] = h;
   }
-  var decors = farmState.decorations || [];
+  var dh = 2166136261, decors = farmState.decorations || [];
   for (var d = 0; d < decors.length; d++) {
     var dec = decors[d];
-    h = gvHashStr(h, dec.id + dec.kind);
-    h = gvHashMix(h, Math.round(dec.x * 4));
-    h = gvHashMix(h, Math.round(dec.z * 4));
-    h = gvHashMix(h, dec.land == null ? -1 : dec.land);
+    dh = gvHashStr(dh, dec.id + dec.kind);
+    dh = gvHashMix(dh, Math.round(dec.x * 4));
+    dh = gvHashMix(dh, Math.round(dec.z * 4));
+    dh = gvHashMix(dh, dec.land == null ? -1 : dec.land);
   }
   if (typeof farmRemote !== "undefined")
-    h = gvHashMix(h, farmRemoteSig());
-  return h;
+    dh = gvHashMix(dh, farmRemoteSig());
+  sigs.decor = dh;
+  return sigs;
 }
-var _farmSigAt = 0, _farmSigVal = 0;
-/* Chunked farm-cache rebuild: geometry for hundreds of plots used
-   to regenerate in ONE frame whenever a stage/remote change landed
-   (ANR hitch). Now each frame builds plots for at most ~8 ms while
-   the previous cache keeps drawing at full quality; the finished
-   buffer swaps in atomically. First build (no cache yet) uses the
-   same slices, so entering the farm never blocks input either. */
-function farmBuildStep(sig){
-  if (!_farmBuildJob || _farmBuildJob.sig !== sig
-      || _farmBuildJob.scene !== scene)
-    _farmBuildJob = { sig:sig, scene:scene, idx:0, data:[],
-                      decorDone:false };
-  var job = _farmBuildJob, plots = farmCfg.plots;
-  var savedVerts = verts, wasDyn = dynMode;
-  verts = job.data; dynMode = false; // cache build uses array writer
+var _farmSigAt = 0, _farmSigVal = 0, _farmSigs = null;
+/* Chunked rebuild of ONE dirty chunk (~8 ms/frame slices). */
+function farmChunkBuildStep(key, sig, plots){
+  if (!_farmBuildJob || _farmBuildJob.key !== key
+      || _farmBuildJob.sig !== sig || _farmBuildJob.scene !== scene)
+    _farmBuildJob = { key:key, sig:sig, scene:scene, idx:0,
+                      data:new Float32Array(1 << 19), n:0,
+                      decorDone:key !== "decor" };
+  var job = _farmBuildJob;
+  var savedData = buildData, savedN = buildN, wasDyn = dynMode;
+  buildData = job.data; buildN = job.n; dynMode = false;
   var t0 = gvNowMs();
   if (!job.decorDone) {
-    drawFarm([], true); // decorations + shop/market fallback only
+    drawFarm([], true, 1e9); // decorations + shop/market fallback
     job.decorDone = true;
   }
   while (job.idx < plots.length) {
     var end = Math.min(plots.length, job.idx + 24);
-    drawFarm(plots.slice(job.idx, end), false);
+    drawFarm(plots.slice(job.idx, end), false, 1e9);
     job.idx = end;
-    if (gvNowMs() - t0 >= 8) break; // yield to input/render
+    if (gvNowMs() - t0 >= 8) break;
   }
-  job.data = verts; verts = savedVerts; dynMode = wasDyn;
-  if (job.idx < plots.length) return false; // more next frame
+  job.data = buildData; job.n = buildN;
+  buildData = savedData; buildN = savedN; dynMode = wasDyn;
+  if (job.idx < plots.length) return false;
   _farmBuildJob = null;
-  var data = job.data;
-  if (data.length > DYN_MAX_FLOATS)
-    data.length = Math.floor(DYN_MAX_FLOATS / 24) * 24;
-  var fdata = new Float32Array(data);
-  if (farmCache && farmCache.buf) gl.deleteBuffer(farmCache.buf);
+  var flen = Math.min(job.n, Math.floor(DYN_MAX_FLOATS / 24) * 24);
+  var old = _farmChunks[key];
+  if (old && old.buf) gl.deleteBuffer(old.buf);
   var buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(gl.ARRAY_BUFFER, fdata, gl.STATIC_DRAW);
+  gl.bufferData(gl.ARRAY_BUFFER, job.data.subarray(0, flen),
+    gl.STATIC_DRAW);
   var cx = 0, cz = 0;
   for (var i = 0; i < plots.length; i++) { cx += plots[i].x; cz += plots[i].z; }
-  cx /= Math.max(1, plots.length); cz /= Math.max(1, plots.length);
-  var radius = 12;
-  for (var j = 0; j < plots.length; j++)
-    radius = Math.max(radius, Math.hypot(plots[j].x - cx, plots[j].z - cz) + 6);
-  farmCache = { sig:sig, scene:scene, buf:buf, count:fdata.length / 8,
-                cx:cx, cz:cz, radius:radius };
+  if (plots.length) { cx /= plots.length; cz /= plots.length; }
+  var radius = key === "decor" ? 1e6 : 12;
+  for (var j2 = 0; j2 < plots.length; j2++)
+    radius = Math.max(radius,
+      Math.hypot(plots[j2].x - cx, plots[j2].z - cz) + 6);
+  _farmChunks[key] = { sig:sig, buf:buf, count:flen / 8,
+                       cx:cx, cz:cz, radius:radius };
+  job.data = null; // GPU copy only
   return true;
 }
-function drawFarmCached(){
+function drawFarmCached(mvp){
   if (!farmCfg || !farmState || !game || !gl) return 0;
+  if (farmCache && farmCache.scene !== scene) farmHardDispose();
   var _nowMs = Date.now();
-  if (!farmCache || _nowMs - _farmSigAt >= 200) {
-    _farmSigVal = farmSig(); _farmSigAt = _nowMs;
+  if (!_farmSigs || _nowMs - _farmSigAt >= 200) {
+    _farmSigs = farmChunkSigs(); _farmSigAt = _nowMs;
   }
-  var sig = _farmSigVal;
-  if (!farmCache || farmCache.sig !== sig || farmCache.scene !== scene) {
-    /* Share the per-frame build budget with the static-scene job:
-       while it runs and an old farm cache can draw, defer. */
-    if (!(farmCache && typeof _staticBuildJob !== "undefined"
-        && _staticBuildJob))
-      farmBuildStep(sig); // chunked; old cache (if any) draws below
+  var lists = farmChunkPlotLists();
+  /* Rebuild at most one dirty chunk per frame (own land first --
+     that is where the player just planted); others keep drawing. */
+  var ownPrefix = farmCfg.multiplayer ? "land" + lobby.slot + "_" : "main_";
+  var dirty = null;
+  for (var k in _farmSigs) {
+    var ch = _farmChunks[k];
+    if (!ch || ch.sig !== _farmSigs[k]) {
+      if (k.indexOf(ownPrefix) === 0) { dirty = k; break; }
+      if (!dirty) dirty = k;
+    }
   }
-  if (!farmCache) return 0;
-  if (!farmCache.count) return 0;
-  if (Math.hypot(farmCache.cx - game.x, farmCache.cz - game.z)
-      > drawDist() + farmCache.radius) return 0;
+  if (dirty && !(farmCache && typeof _staticBuildJob !== "undefined"
+        && _staticBuildJob && _farmChunks[dirty]))
+    farmChunkBuildStep(dirty, _farmSigs[dirty],
+      dirty === "decor" ? [] : (lists[dirty] || []));
+  var totalCount = 0, drawnTris = 0, range = drawDist();
   gl.enable(gl.POLYGON_OFFSET_FILL);
   gl.polygonOffset(-2, -2); // soil/crop overlay wins depth vs static plot
-  gl.bindBuffer(gl.ARRAY_BUFFER, farmCache.buf);
-  bindAttribs();
-  gl.drawArrays(gl.TRIANGLES, 0, farmCache.count);
+  for (var k2 in _farmChunks) {
+    var c = _farmChunks[k2];
+    totalCount += c.count;
+    if (!c.count) continue;
+    var dx = c.cx - game.x, dz = c.cz - game.z, rr = range + c.radius;
+    if (dx * dx + dz * dz > rr * rr) continue; // far chunk culled
+    if (mvp && c.radius < 1e5
+        && !sphereVisible(frustumPlanes(mvp), c.cx, 1, c.cz, c.radius))
+      continue; // behind camera
+    gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
+    bindAttribs();
+    gl.drawArrays(gl.TRIANGLES, 0, c.count);
+    drawnTris += c.count / 3;
+  }
   gl.disable(gl.POLYGON_OFFSET_FILL);
-  return Math.round(farmCache.count / 3);
+  farmCache = { scene:scene, count:totalCount };
+  return Math.round(drawnTris);
 }
 function drawCharacter(remote){
   var girl = remote ? remote.character === "girl"
@@ -9460,9 +9763,8 @@ function drawCharacter(remote){
     game._squash = Math.max(0, (game._squash || 0) - frameDt * 5.5);
   }
   var sq = remote ? 0 : game._squash * game._squash;
-  CT = { x:x, y:y + bob - (0.58 - 0.24 * poseMove) * sitT, z:z, yaw:yaw, lieT:lieT,
-         cos:Math.cos(yaw), sin:Math.sin(yaw),
-         sy:1 - 0.16*sq + (rising ? 0.04 : 0), sx:1 + 0.11*sq };
+  setCT(x, y + bob - (0.58 - 0.24 * poseMove) * sitT, z, yaw,
+        1 + 0.11*sq, 1 - 0.16*sq + (rising ? 0.04 : 0), lieT);
   var lean = (moving ? 0.10 + 0.10*run : (air ? 0.07 : 0.015)) + 0.28 * sitT * poseMove;
   function L(lx, ly, lz){ return [lx, ly, lz + lean*Math.max(0, ly-0.9)]; }
 
@@ -9654,30 +9956,37 @@ function drawCharacter(remote){
   }
 
 }
-function mat4Mul(a, b){
-  var o = new Float32Array(16);
+var _mvp = new Float32Array(16), _persp = new Float32Array(16),
+    _look = new Float32Array(16);
+function mat4MulInto(o, a, b){
   for (var c = 0; c < 4; c++) for (var r = 0; r < 4; r++) {
     o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1]
       + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
   }
   return o;
 }
-function perspective(fovy, aspect, near, far){
+function perspectiveInto(o, fovy, aspect, near, far){
   var f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
-  return new Float32Array([f / aspect,0,0,0, 0,f,0,0,
-    0,0,(far + near) * nf,-1, 0,0,2 * far * near * nf,0]);
+  o[0]=f/aspect; o[1]=0; o[2]=0; o[3]=0;
+  o[4]=0; o[5]=f; o[6]=0; o[7]=0;
+  o[8]=0; o[9]=0; o[10]=(far+near)*nf; o[11]=-1;
+  o[12]=0; o[13]=0; o[14]=2*far*near*nf; o[15]=0;
+  return o;
 }
-function lookAt(eye, center, up){
-  var zx = eye[0] - center[0], zy = eye[1] - center[1], zz = eye[2] - center[2];
+function lookAtInto(o, ex, ey, ez, cx, cy, cz){
+  var zx = ex - cx, zy = ey - cy, zz = ez - cz;
   var zl = Math.hypot(zx, zy, zz); zx /= zl; zy /= zl; zz /= zl;
-  var xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
+  var xx = zz, xy = 0, xz = -zx; // up (0,1,0) cross z
   var xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xy /= xl; xz /= xl;
   var yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
-  return new Float32Array([
-    xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0,
-    -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
-    -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
-    -(zx * eye[0] + zy * eye[1] + zz * eye[2]), 1]);
+  o[0]=xx; o[1]=yx; o[2]=zx; o[3]=0;
+  o[4]=xy; o[5]=yy; o[6]=zy; o[7]=0;
+  o[8]=xz; o[9]=yz; o[10]=zz; o[11]=0;
+  o[12]=-(xx*ex + xy*ey + xz*ez);
+  o[13]=-(yx*ex + yy*ey + yz*ez);
+  o[14]=-(zx*ex + zy*ey + zz*ez);
+  o[15]=1;
+  return o;
 }
 /* Nameplates: HTML pills projected above OTHER players' heads only
    (never your own). Hidden behind camera / off-screen / far away. */
@@ -9753,8 +10062,8 @@ function draw(dt, alpha){
   if (!game || !renderPrev || !renderCurr || alpha == null) {
     drawInner(dt); return;
   }
-  var keep = { x:game.x, y:game.y, z:game.z, yaw:game.yaw,
-    animT:game.animT, sitT:game.sitT, lieT:game.lieT };
+  var kx = game.x, ky = game.y, kz = game.z, kyaw = game.yaw,
+      kanim = game.animT, ksit = game.sitT, klie = game.lieT;
   var a = renderPrev, b = renderCurr;
   var dyaw = b.yaw - a.yaw;
   while (dyaw > Math.PI) dyaw -= Math.PI * 2;
@@ -9768,9 +10077,9 @@ function draw(dt, alpha){
   game.lieT = a.lieT + (b.lieT - a.lieT) * alpha;
   try { drawInner(dt); }
   finally {
-    game.x = keep.x; game.y = keep.y; game.z = keep.z;
-    game.yaw = keep.yaw; game.animT = keep.animT;
-    game.sitT = keep.sitT; game.lieT = keep.lieT;
+    game.x = kx; game.y = ky; game.z = kz;
+    game.yaw = kyaw; game.animT = kanim;
+    game.sitT = ksit; game.lieT = klie;
   }
 }
 function drawInner(dt){
@@ -9803,15 +10112,18 @@ function drawInner(dt){
   // precision, which is what stops distant Z-fighting/flicker.
   var farPlane = skyInfo.noFog ? 360
     : Math.max(140, Math.min(400, fogFar + 45));
-  var mvp = mat4Mul(
-    perspective(1.15, cv.width / Math.max(1, cv.height), 0.35, farPlane),
-    lookAt([cam.x, cam.y, cam.z], [cam.lx, cam.ly, cam.lz], [0, 1, 0]));
+  var mvp = mat4MulInto(_mvp,
+    perspectiveInto(_persp, 1.15, cv.width / Math.max(1, cv.height),
+      0.35, farPlane),
+    lookAtInto(_look, cam.x, cam.y, cam.z, cam.lx, cam.ly, cam.lz));
   updateNameplates(mvp);
   gl.useProgram(glProg);
   gl.uniformMatrix4fv(glLoc.mvp, false, mvp);
   gl.uniform3f(glLoc.fog, fogCol[0], fogCol[1], fogCol[2]);
   gl.uniform1f(glLoc.time, game.animClock || 0);
   gl.uniform3f(glLoc.offset, 0, 0, 0);
+  if (glLoc.rot) gl.uniform2f(glLoc.rot, 1, 0);
+  if (glLoc.pivot) gl.uniform3f(glLoc.pivot, 0, 0, 0);
   gl.uniform2f(glLoc.fogRange, fogNear, Math.max(1, fogFar - fogNear));
   if (glLoc.camPos) gl.uniform3f(glLoc.camPos, cam.x, cam.y, cam.z);
   if (glLoc.skyTop) gl.uniform3f(glLoc.skyTop,
@@ -9819,49 +10131,65 @@ function drawInner(dt){
     Math.min(1, sky[2] * 0.85 + 0.20));
 
   var calls = 0, tris = 0;
-  // 1) Static chunks: frustum + distance culled, full detail, batched.
+  // 1) Static merged mesh: ONE GPU buffer built once; only the
+  // camera moves. Spatial ranges inside it are frustum+distance
+  // culled; when nearly everything is visible, one draw call.
   var cache = buildStaticCache();
-  if (cache) {
+  if (cache && cache.count) {
     var planes = frustumPlanes(mvp), range = drawDist(), drawn = 0;
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(2, 2); // static sits behind dynamic overlays
-    for (var ci = 0; ci < cache.chunks.length; ci++) {
-      var c = cache.chunks[ci];
+    gl.bindBuffer(gl.ARRAY_BUFFER, cache.buf);
+    bindAttribs();
+    var ranges = cache.ranges, visCount = 0;
+    for (var ci = 0; ci < ranges.length; ci++) {
+      var c = ranges[ci];
       var _cdx = c.cx - game.x, _cdz = c.cz - game.z, _cr = range + c.radius;
-      if (_cdx * _cdx + _cdz * _cdz > _cr * _cr) continue;
-      if (!sphereVisible(planes, c.cx, c.cy, c.cz, c.radius)) continue;
-      gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
-      bindAttribs();
-      gl.drawArrays(gl.TRIANGLES, 0, c.count);
-      calls++; tris += c.count / 3; drawn++;
+      c._vis = (_cdx * _cdx + _cdz * _cdz <= _cr * _cr)
+        && sphereVisible(planes, c.cx, c.cy, c.cz, c.radius);
+      if (c._vis) visCount += c.count;
+    }
+    if (visCount >= cache.count * 0.85) {
+      gl.drawArrays(gl.TRIANGLES, 0, cache.count);
+      calls++; tris += cache.count / 3; drawn = 1;
+    } else {
+      for (var cj = 0; cj < ranges.length; cj++) {
+        var rc = ranges[cj];
+        if (!rc._vis || !rc.count) continue;
+        gl.drawArrays(gl.TRIANGLES, rc.start, rc.count);
+        calls++; tris += rc.count / 3; drawn++;
+      }
     }
     gl.disable(gl.POLYGON_OFFSET_FILL);
     renderStats.chunksDrawn = drawn;
-    (cache.groups || []).forEach(function(g){
+    var groups = cache.groups || [];
+    for (var gi2 = 0; gi2 < groups.length; gi2++) {
+      var g = groups[gi2];
       var _gdx = g.cx - game.x, _gdz = g.cz - game.z, _gr = range + g.radius;
-      if (_gdx * _gdx + _gdz * _gdz > _gr * _gr) return;
-      if (!sphereVisible(planes, g.cx, g.cy, g.cz, g.radius)) return;
-      var pos = gvAnimPos(g.sample, game.animClock || 0);
-      gl.uniform3f(glLoc.offset, pos.x - g.sample.x,
-                   pos.y - g.sample.y, pos.z - g.sample.z);
+      if (_gdx * _gdx + _gdz * _gdz > _gr * _gr) continue;
+      if (!sphereVisible(planes, g.cx, g.cy, g.cz, g.radius)) continue;
+      gvAnimPosInto(g.sample, game.animClock || 0, _groupPos);
+      gl.uniform3f(glLoc.offset, _groupPos.x - g.sample.x,
+                   _groupPos.y - g.sample.y, _groupPos.z - g.sample.z);
       gl.bindBuffer(gl.ARRAY_BUFFER, g.buf);
       bindAttribs();
       gl.drawArrays(gl.TRIANGLES, 0, g.count);
       calls++; tris += g.count / 3;
-    });
-    gl.uniform3f(glLoc.offset, 0, 0, 0);
+    }
+    if (groups.length) gl.uniform3f(glLoc.offset, 0, 0, 0);
   }
   // 2) Dynamic geometry only: animated objects, checkpoints, hero.
-  dynMode = true; dynN = 0;
+  dynMode = true; dynN = 0; _npcDraws.length = 0;
   drawObjects();
-  var farmDrawn = drawFarmCached(); // crops cached until stage/state changes
+  var farmDrawn = drawFarmCached(mvp); // chunked crops, frustum-culled
   var cps = checkpoints();
   for (var i = 0; i < cps.length; i++) {
     var cp = cps[i];
-    if (Math.hypot(cp.x - game.x, cp.z - game.z) > drawDist()) continue;
-    pushBox(cp.x, cp.y + 1.6, cp.z, 0.12, 3.2, 0.12, hexCol("#ffffff", 1), 0, 0);
+    var _cpdx = cp.x - game.x, _cpdz = cp.z - game.z, _cpr = drawDist();
+    if (_cpdx * _cpdx + _cpdz * _cpdz > _cpr * _cpr) continue;
+    pushBox(cp.x, cp.y + 1.6, cp.z, 0.12, 3.2, 0.12, _colWhite, 0, 0);
     pushBox(cp.x + 0.55, cp.y + 2.85, cp.z, 1.1, 0.65, 0.06,
-      hexCol(i <= game.cp ? "#ffd23f" : "#8b93b8", 1), 0, 0);
+      i <= game.cp ? _colGold : _colGrey, 0, 0);
   }
   lodScale = qualityProfile(gameSettings.quality).charSeg; // hero max detail (Ultra denser)
   drawCharacter();
@@ -9873,6 +10201,9 @@ function drawInner(dt){
       var r = lobby.members[_rid];
       var _rdx = r.rx - game.x, _rdz = r.rz - game.z;
       if (_rdx * _rdx + _rdz * _rdz > _range2) continue;
+      var _rd = Math.sqrt(_rdx * _rdx + _rdz * _rdz);
+      lodScale = qualityProfile(gameSettings.quality).charSeg
+        * (_rd > 45 ? 0.5 : _rd > 22 ? 0.72 : 1);
       drawCharacter(r); // remote Boy/Girl (nameplate overlay above head)
     }
   }
@@ -9893,6 +10224,20 @@ function drawInner(dt){
     calls++; tris += dynN / 24;
     renderStats.dynTris = dynN / 24;
   }
+  for (var ni = 0; ni < _npcDraws.length; ni++) {
+    var no = _npcDraws[ni], np = no._pos || no;
+    gl.uniform3f(glLoc.offset, np.x, np.y, np.z);
+    if (glLoc.rot) gl.uniform2f(glLoc.rot,
+      Math.cos(np.rotY || 0), Math.sin(np.rotY || 0));
+    gl.bindBuffer(gl.ARRAY_BUFFER, no._geoBuf);
+    bindAttribs();
+    gl.drawArrays(gl.TRIANGLES, 0, no._geoCount);
+    calls++; tris += no._geoCount / 3;
+  }
+  if (_npcDraws.length) {
+    gl.uniform3f(glLoc.offset, 0, 0, 0);
+    if (glLoc.rot) gl.uniform2f(glLoc.rot, 1, 0);
+  }
   calls += drawBoards(mvp);
   calls += drawAssetTextures(mvp);
   renderStats.drawCalls = calls + (farmDrawn ? 1 : 0);
@@ -9902,10 +10247,15 @@ function drawInner(dt){
 var fpsFrames = 0, fpsTime = 0, fpsLowSamples = 0, fpsGoodSamples = 0, uiAcc = 1;
 var physAcc = 0;
 var renderPrev = null, renderCurr = null;
-function snapRenderState(){
+var _snapA = { x:0,y:0,z:0,yaw:0,animT:0,sitT:0,lieT:0 },
+    _snapB = { x:0,y:0,z:0,yaw:0,animT:0,sitT:0,lieT:0 }, _snapFlip = false;
+function snapRenderState(){ // pooled ping-pong, no alloc per physics step
   if (!game) return null;
-  return { x:game.x, y:game.y, z:game.z, yaw:game.yaw,
-    animT:game.animT, sitT:game.sitT, lieT:game.lieT };
+  _snapFlip = !_snapFlip;
+  var o = _snapFlip ? _snapA : _snapB;
+  o.x = game.x; o.y = game.y; o.z = game.z; o.yaw = game.yaw;
+  o.animT = game.animT; o.sitT = game.sitT; o.lieT = game.lieT;
+  return o;
 }
 function resetRenderInterp(){
   renderPrev = renderCurr = snapRenderState();
@@ -9961,9 +10311,10 @@ function frameInner(ts){
   // steps inside the High preset, and restores them when FPS recovers.
   if (rawDt > 0 && rawDt < 1) {
     fpsFrames++; fpsTime += rawDt;
-    if (fpsTime >= 0.5) {
+    if (fpsTime >= 0.25) {
       var fps = Math.round(fpsFrames / fpsTime);
       window.__gvFps = fps; perfStats.fps = fps;
+      if (gameSettings.showFps === true) syncFpsBadge();
       fpsFrames = 0; fpsTime = 0;
       updateProfilerOverlay();
       /* Quality is NEVER auto-dropped (owner rule): chosen High/Ultra
@@ -10046,6 +10397,7 @@ cv.addEventListener("webglcontextrestored", function(){
   Object.keys(gvAssets.textures).forEach(function(k){
     gvAssets.textures[k].tex = null; });
   staticCache = null; farmCache = null; _farmBuildJob = null;
+  _farmChunks = {}; _farmSigs = null; _geoBufRegistry.length = 0;
   if (typeof _staticBuildJob !== "undefined") _staticBuildJob = null; // GPU buffers are gone
   dynBuf = null; dynCap = 0;
  try { initGL(); resize(); toast("Graphics recovered"); }
