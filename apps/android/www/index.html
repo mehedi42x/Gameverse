@@ -6547,25 +6547,6 @@ function drawCharacter(remote){
               [0.08,0.075,0.065], hair, 9);
   }
 
-  // Blob shadow on the ground below.
-  var gy = -Infinity, plats = nearby(12);
-  for (var i = 0; i < plats.length; i++) {
-    var p = plats[i], top2 = p.y + p.h;
-    if (overlapXZ(p, x, z) && top2 <= y + 0.05 && top2 > gy) gy = top2;
-  }
-  var _so = sceneObjects();
-  for (i = 0; i < _so.length; i++) {
-    var ob = _so[i];
-    if (!ob.solid || ob._collected || !ob._pos) continue;
-    var bb2 = gvAabb(ob, ob._pos);
-    if (x > bb2.minX && x < bb2.maxX && z > bb2.minZ && z < bb2.maxZ
-        && bb2.maxY <= y + 0.05 && bb2.maxY > gy) gy = bb2.maxY;
-  }
-  if (gy > -Infinity) {
-    var hgt = Math.min(1, (y - gy) / 8);
-    pushBox(x, gy + 0.03, z, 0.85 - hgt * 0.3, 0.02, 0.85 - hgt * 0.3,
-      [0, 0, 0, 0.35 - hgt * 0.2], 0, 0);
-  }
 }
 function mat4Mul(a, b){
   var o = new Float32Array(16);
