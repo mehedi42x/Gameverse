@@ -147,6 +147,27 @@ input:focus{border-color:var(--vio)}
 .touch{position:fixed;right:18px;bottom:calc(26px + env(safe-area-inset-bottom));z-index:6;display:flex;flex-direction:column;gap:14px;align-items:center}
 .touch button{width:74px;height:74px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(124,58,237,.55);backdrop-filter:blur(6px);color:#fff;font-size:30px;font-weight:900;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 8px 26px rgba(124,58,237,.5)}
 .touch button:active{background:rgba(168,85,247,.9)}
+/* Farming runtime HUD / interact / panels (engine-owned, farming scenes only) */
+#farmHud{position:fixed;top:calc(76px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:7;display:none;gap:8px;align-items:center;max-width:96vw}
+.farmChip{background:rgba(20,45,18,.62);backdrop-filter:blur(10px);border:1.5px solid rgba(134,239,172,.55);border-radius:999px;padding:7px 14px;color:#fff;font-size:13.5px;font-weight:850;white-space:nowrap;box-shadow:0 8px 26px rgba(0,0,0,.4)}
+button.farmChip{cursor:pointer;font-family:inherit}
+button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
+#farmInteractBtn{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(118px + env(safe-area-inset-bottom));z-index:7;display:none;min-width:132px;max-width:56vw;padding:15px 20px;border-radius:999px;border:2px solid rgba(254,240,138,.85);background:linear-gradient(90deg,#16a34a,#65a30d);color:#fff;font-size:16px;font-weight:900;font-family:inherit;cursor:pointer;box-shadow:0 12px 34px rgba(22,101,52,.65);touch-action:none;user-select:none;-webkit-user-select:none}
+#farmInteractBtn:active{transform:scale(.94)}
+#farmPopup .panel{left:0;right:0;margin:0 auto;width:min(440px,92vw)}
+.farmSub{color:#b7a8e8;font-size:13px;margin:-4px 0 12px;line-height:1.5}
+.farmRow{display:flex;align-items:center;gap:11px;padding:11px 2px;border-bottom:1px solid rgba(139,92,246,.28);font-size:14px}
+.farmRow .grow{flex:1;min-width:0}
+.farmRow b{display:block;font-size:15px}
+.farmRow small{display:block;color:#b7a8e8;font-size:12.5px;margin-top:2px;line-height:1.45}
+.farmDot{width:26px;height:26px;border-radius:50%;flex:none;border:2px solid rgba(255,255,255,.65);box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.farmBtn{border:0;border-radius:13px;padding:10px 15px;background:linear-gradient(90deg,#16a34a,#65a30d);color:#fff;font-weight:850;font-size:13.5px;font-family:inherit;cursor:pointer;flex:none}
+.farmBtn:active{transform:scale(.95)}
+.farmBtn:disabled{opacity:.42;cursor:default;transform:none}
+.farmBtn.ghost{background:rgba(255,255,255,.09);border:1.5px solid rgba(196,181,253,.45)}
+.farmEmpty{color:#ddd2ff;text-align:center;padding:20px 8px;line-height:1.6;font-size:14px}
+.farmXpBar{height:10px;border-radius:99px;background:#2a1a5e;overflow:hidden;margin:8px 0 4px}
+.farmXpBar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#a3e635);border-radius:99px}
 #winOverlay{position:fixed;inset:0;background:rgba(5,2,20,.88);display:none;align-items:center;justify-content:center;z-index:9;padding:24px}
 #winOverlay .box{background:linear-gradient(165deg,#2a1660,#171038);border:1.5px solid var(--line);border-radius:28px;padding:32px 26px;text-align:center;max-width:400px;width:100%}
 #winOverlay .big{font-size:34px;font-weight:900;margin-bottom:8px}
@@ -370,6 +391,12 @@ input:focus{border-color:var(--vio)}
  <button class="hudIconBtn" id="chatBtn" aria-label="Open chat"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></svg><span id="chatDot"></span></button>
  <div id="hudCenter"><span id="hudTime">0.0s</span><span class="sep">|</span><span id="hudCp">Checkpoint 0/0</span><span id="hudScoreWrap" style="display:none"><span class="sep">|</span> <span id="hudScore"></span></span><span id="hudLivesWrap" style="display:none"><span class="sep">|</span> <span id="hudLives"></span></span></div>
  <button class="hudIconBtn" id="gameSettingsBtn" aria-label="Open settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09c.24.72.86 1.24 1.51 1.51.6.22 1.3.1 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06c-.44.57-.56 1.27-.34 1.87.27.65.79 1.27 1.51 1.51H21a2 2 0 1 1 0 4h-.09c-.72.24-1.24.86-1.51 1.51z"/></svg></button>
+ <div id="farmHud">
+  <span class="farmChip" id="farmCoinsChip">🪙 0</span>
+  <span class="farmChip" id="farmLevelChip">⭐ Lv 1 · 0 XP</span>
+  <button class="farmChip" id="farmInvBtn" aria-label="Open farm inventory">🎒 Bag</button>
+  <button class="farmChip" id="farmShopBtn" aria-label="Open seed shop">🛒 Shop</button>
+ </div>
  <canvas id="cv"></canvas>
  <div class="gamePopup" id="chatPopup"><div class="panel">
   <div class="pHead"><h3>💬 Chat</h3><button class="popClose" id="chatClose" aria-label="Close chat">✕</button></div>
@@ -397,7 +424,12 @@ input:focus{border-color:var(--vio)}
   <div class="howTo"><b>How to play</b><br/>🕹️ Left joystick — move (push far to sprint)<br/>⬆ Right button — jump<br/>👆 Drag screen — move camera · 🤏 Pinch — zoom<br/>Reach the gold FINISH gate. Green pads are checkpoints.</div>
   <button class="setBtn danger" id="leaveBtn">⏏ Leave game</button>
  </div></div>
+ <div class="gamePopup" id="farmPopup"><div class="panel">
+  <div class="pHead"><h3 id="farmPanelTitle">🌱 Farm</h3><button class="popClose" id="farmClose" aria-label="Close farm panel">✕</button></div>
+  <div id="farmPanelBody"></div>
+ </div></div>
  <div id="joyBase"><div id="joyKnob"></div></div>
+ <button id="farmInteractBtn" aria-label="Interact"></button>
  <div class="touch"><button id="btnJump">⬆</button></div>
  <div id="winOverlay"><div class="box">
   <div class="big" id="winTitle">🏆 Finished!</div><p class="muted" id="winText"></p>
@@ -521,6 +553,7 @@ function iconFor(g){ var h=0; for (var i=0;i<String(g.title).length;i++) h=(h*17
 function thumbFor(g){
   if (g.thumbnail_url) return g.thumbnail_url;
   if (/parkour/i.test(g.title || "")) return "assets/sky-parkour.webp";
+  if (/farm/i.test(g.title || "")) return "assets/farmverse.webp";
   return "";
 }
 function thumbHtml(g, cls){
@@ -1048,7 +1081,7 @@ function downloadAndInstall(g, manifest, onProgress){
         delete partialDownloads[g.id];
         throw new Error("Downloaded package is corrupted.");
       }
-      if (!scene || (!(scene.platforms || []).length && !(scene.objects || []).length)) {
+      if (!scene || (!(scene.platforms || []).length && !(scene.objects || []).length && !(scene.farming && scene.farming.enabled))) {
         delete partialDownloads[g.id];
         throw new Error("Downloaded package has no playable scene.");
       }
@@ -1100,7 +1133,9 @@ function downloadAndInstall(g, manifest, onProgress){
    when signed in + online it syncs to PUT /api/player/games/:id/save with
    optimistic baseVersion. Offline/guest saves queue in gv_save_queue and
    flush on reconnect/login. On launch the newer save (local vs cloud,
-   by updatedAt) wins. Economy is never part of a save. */
+   by updatedAt) wins. GV/G Coin economy is never part of a save; a
+   farming game's own local currency/crops live in save.farm (game
+   progress only — nothing is minted into the GV ledger). */
 var pendingSaveApply = null; // save to restore on next startGame(game, scene)
 function localSave(gameId){
   try { return JSON.parse(localStorage.getItem("gv_save_" + gameId) || "null"); }
@@ -1158,6 +1193,9 @@ function recordProgress(){
     falls: game.falls, gameVersion: currentGame.version || "",
     updatedAt: new Date().toISOString(),
     cloudVersion: prev.cloudVersion || 0 };
+  // Farming state rides along in the same save (see farmSave below).
+  if (typeof farmCfg !== "undefined" && farmCfg && farmState) save.farm = farmState;
+  else if (prev.farm) save.farm = prev.farm;
   writeLocalSave(currentGame.id, save);
   syncSave(currentGame.id);
 }
@@ -1187,7 +1225,7 @@ function launchInstalled(gameId){
   }
   return readPkg(gameId, inst.version).then(function(text){
     var scene = JSON.parse(text);
-    if (!scene || (!(scene.platforms || []).length && !(scene.objects || []).length)) {
+    if (!scene || (!(scene.platforms || []).length && !(scene.objects || []).length && !(scene.farming && scene.farming.enabled))) {
       throw new Error("installed package is corrupted");
     }
     var reg = installedRegistry();
@@ -1367,6 +1405,7 @@ function openPopup(id){
 function closePopups(){
   $("chatPopup").classList.remove("open");
   $("settingsPopup").classList.remove("open");
+  var fp = $("farmPopup"); if (fp) fp.classList.remove("open");
   popupOpen = false;
 }
 $("chatBtn").onclick = function(){ openPopup("chatPopup"); };
@@ -1374,7 +1413,7 @@ $("gameSettingsBtn").onclick = function(){ openPopup("settingsPopup"); };
 $("chatClose").onclick = closePopups;
 $("settingsClose").onclick = closePopups;
 $("resumeBtn").onclick = closePopups;
-["chatPopup","settingsPopup"].forEach(function(id){
+["chatPopup","settingsPopup","farmPopup"].forEach(function(id){
   $(id).addEventListener("pointerdown", function(e){ if (e.target === $(id)) closePopups(); });
 });
 function sendChat(){
@@ -1471,7 +1510,9 @@ var GV_OBJ_DEFAULTS = { // used only when a size field is absent
   box:[1,1,1], sphere:[1,1,1], cylinder:[1,1,1], cone:[1,1,1],
   tree:[1.6,3,1.6], house:[4,3,4], rock:[1.4,1,1.4], coin:[0.9,0.9,0.18],
   star:[0.9,0.9,0.3], npc:[0.8,1.8,0.6], enemy:[0.9,1.7,0.7],
-  door:[1.2,2.2,0.3], sign:[1.2,1.4,0.2] };
+  door:[1.2,2.2,0.3], sign:[1.2,1.4,0.2],
+  plot:[2.2,0.35,2.2], shop:[4.6,3.4,4], market:[3.8,2.7,2.8],
+  barn:[6.4,4.8,5.2] };
 function gvNormObj(o, i){
   o = (o && typeof o === "object") ? o : {};
   var type = String(o.type || "box").toLowerCase();
@@ -1592,6 +1633,215 @@ function gvTeleportDest(target, checkpoints, spawn, objects){
   return null; // caller falls back to checkpoint/spawn respawn
 }
 /* GV4-PURE-END */
+/* ===== Farming runtime (scene.farming) =====
+   Contract: farming {enabled, currencyName, startingCoins,
+     plots:[{id,x,y,z}], shop:{x,y,z}, market:{x,y,z},
+     crops:[{id,name,seedPrice,sellPrice,growthSec,yield,color,unlockLevel}]}
+   Plot/shop/market y is the GROUND level. Object types plot/shop/
+   market/barn may also appear in scene.objects for visuals; when the
+   farming block omits plots/shop/market they are derived from those
+   objects. Coins here are the game's OWN local currency stored in the
+   cloud save (save.farm) — never GV Coin, never minted to the ledger.
+   Growth: unwatered crops grow at 50% speed, watered at 100%, by
+   wall-clock time, so crops keep growing offline. */
+/* FARM-PURE-START */
+function farmLevel(xp){ return 1 + Math.floor(Math.max(0, gvNum(xp, 0)) / 100); }
+function farmCount(v){ return Math.max(0, Math.floor(gvNum(v, 0))); }
+function farmPoint(p){
+  if (!p || typeof p !== "object") return null;
+  return { x:gvNum(p.x, 0), y:gvNum(p.y, 0), z:gvNum(p.z, 0) };
+}
+function farmNormConfig(raw, objects){
+  if (!raw || typeof raw !== "object" || !raw.enabled) return null;
+  var objs = Array.isArray(objects) ? objects : [];
+  function objPoint(type){
+    for (var i = 0; i < objs.length; i++)
+      if (objs[i].type === type)
+        return { x:objs[i].x, y:objs[i].y - (objs[i].sy || 0) / 2, z:objs[i].z };
+    return null;
+  }
+  var seen = {}, plots = [];
+  (Array.isArray(raw.plots) ? raw.plots : []).forEach(function(p, i){
+    p = (p && typeof p === "object") ? p : {};
+    var id = String(p.id != null ? p.id : "plot" + i);
+    if (seen[id]) return; seen[id] = true;
+    plots.push({ id:id, x:gvNum(p.x, 0), y:gvNum(p.y, 0), z:gvNum(p.z, 0) });
+  });
+  if (!plots.length) objs.forEach(function(o){
+    if (o.type !== "plot" || seen[o.id]) return; seen[o.id] = true;
+    plots.push({ id:String(o.id), x:o.x, y:o.y - (o.sy || 0) / 2, z:o.z });
+  });
+  seen = {};
+  var crops = [];
+  (Array.isArray(raw.crops) ? raw.crops : []).forEach(function(c, i){
+    c = (c && typeof c === "object") ? c : {};
+    var id = String(c.id != null ? c.id : "crop" + i);
+    if (seen[id]) return; seen[id] = true;
+    crops.push({ id:id, name:String(c.name || id),
+      seedPrice:farmCount(c.seedPrice), sellPrice:farmCount(c.sellPrice),
+      growthSec:Math.max(1, gvNum(c.growthSec, 60)),
+      yield:Math.max(1, farmCount(c.yield == null ? 1 : c.yield)),
+      color:(c.color != null ? String(c.color) : "#22c55e"),
+      unlockLevel:Math.max(1, farmCount(c.unlockLevel == null ? 1 : c.unlockLevel)) });
+  });
+  return { enabled:true,
+    currencyName:String(raw.currencyName || "Coins").slice(0, 24) || "Coins",
+    startingCoins:(raw.startingCoins == null ? 500 : farmCount(raw.startingCoins)),
+    plots:plots, crops:crops,
+    shop:farmPoint(raw.shop) || objPoint("shop"),
+    market:farmPoint(raw.market) || objPoint("market") };
+}
+function farmCrop(cfg, id){
+  if (!cfg) return null;
+  for (var i = 0; i < cfg.crops.length; i++)
+    if (cfg.crops[i].id === String(id)) return cfg.crops[i];
+  return null;
+}
+function farmEmptyPlot(){
+  return { state:"empty", cropId:null, plantedAt:null, watered:false, wateredAt:null };
+}
+function farmNormState(raw, cfg){
+  var st = { coins:0, seeds:{}, cropsInv:{}, plots:{}, xp:0, level:1,
+             starterGranted:false, tutorialStep:0 };
+  if (raw && typeof raw === "object") {
+    st.coins = farmCount(raw.coins);
+    st.xp = farmCount(raw.xp);
+    st.starterGranted = !!raw.starterGranted;
+    st.tutorialStep = Math.min(5, farmCount(raw.tutorialStep));
+    ["seeds", "cropsInv"].forEach(function(k){
+      var src = (raw[k] && typeof raw[k] === "object") ? raw[k] : {};
+      Object.keys(src).forEach(function(id){
+        var n = farmCount(src[id]); if (n > 0) st[k][id] = n; });
+    });
+    var rp = (raw.plots && typeof raw.plots === "object") ? raw.plots : {};
+    Object.keys(rp).forEach(function(id){
+      var p = (rp[id] && typeof rp[id] === "object") ? rp[id] : {};
+      var plot = farmEmptyPlot();
+      if (p.state === "prepared") plot.state = "prepared";
+      else if (p.state === "planted" && p.cropId != null &&
+               isFinite(Number(p.plantedAt)) && Number(p.plantedAt) > 0) {
+        plot.state = "planted"; plot.cropId = String(p.cropId);
+        plot.plantedAt = Number(p.plantedAt);
+        plot.watered = !!p.watered;
+        plot.wateredAt = (plot.watered && isFinite(Number(p.wateredAt)))
+          ? Number(p.wateredAt) : (plot.watered ? plot.plantedAt : null);
+      }
+      st.plots[id] = plot;
+    });
+  }
+  if (!st.starterGranted) { // starting coins granted exactly once
+    st.coins += cfg ? cfg.startingCoins : 500;
+    st.starterGranted = true;
+  }
+  st.level = farmLevel(st.xp);
+  return st;
+}
+function farmPlotState(st, id){
+  return (st && st.plots && st.plots[id]) || farmEmptyPlot();
+}
+function farmEnsurePlot(st, id){
+  if (!st.plots[id]) st.plots[id] = farmEmptyPlot();
+  return st.plots[id];
+}
+/* Effective growth progress 0..1. Unwatered time counts half, watered
+   time counts full: never watering takes 2x growthSec, watering at
+   once takes 1x, watering halfway lands in between. Date.now based,
+   so offline growth is automatic. */
+function farmProgress(plot, crop, now){
+  if (!plot || plot.state !== "planted" || !crop || !plot.plantedAt) return 0;
+  var totalMs = crop.growthSec * 1000, effMs;
+  if (plot.watered && plot.wateredAt) {
+    var dryMs = Math.max(0, plot.wateredAt - plot.plantedAt);
+    effMs = dryMs * 0.5 + Math.max(0, now - plot.wateredAt);
+  } else effMs = Math.max(0, now - plot.plantedAt) * 0.5;
+  return Math.max(0, Math.min(1, effMs / totalMs));
+}
+function farmStage(plot, crop, now){ // 0 sprout .. 4 ready
+  if (!plot || plot.state !== "planted") return -1;
+  var p = farmProgress(plot, crop, now);
+  return p >= 1 ? 4 : Math.floor(p * 4);
+}
+function farmReady(plot, crop, now){
+  return !!plot && plot.state === "planted" && farmProgress(plot, crop, now) >= 1;
+}
+function farmRemainingSec(plot, crop, now){
+  if (!crop) return 0;
+  var leftMs = crop.growthSec * 1000 * (1 - farmProgress(plot, crop, now));
+  return Math.ceil(leftMs / (plot && plot.watered ? 1 : 0.5) / 1000);
+}
+function farmGainXp(st, amount){
+  var before = farmLevel(st.xp);
+  st.xp += Math.max(0, farmCount(amount));
+  st.level = farmLevel(st.xp);
+  return st.level > before ? st.level : 0; // new level, or 0
+}
+function farmPrepare(st, id){
+  var plot = farmEnsurePlot(st, id);
+  if (plot.state !== "empty") return { ok:false, code:"not_empty" };
+  plot.state = "prepared"; plot.cropId = null; plot.plantedAt = null;
+  plot.watered = false; plot.wateredAt = null;
+  return { ok:true };
+}
+function farmPlant(st, cfg, id, cropId, now){
+  var plot = farmEnsurePlot(st, id), crop = farmCrop(cfg, cropId);
+  if (!crop) return { ok:false, code:"no_crop" };
+  if (plot.state !== "prepared") return { ok:false, code:"not_prepared" };
+  if (!(st.seeds[crop.id] > 0)) return { ok:false, code:"no_seed" };
+  st.seeds[crop.id]--; if (!st.seeds[crop.id]) delete st.seeds[crop.id];
+  plot.state = "planted"; plot.cropId = crop.id; plot.plantedAt = now;
+  plot.watered = false; plot.wateredAt = null;
+  return { ok:true, crop:crop, leveled:farmGainXp(st, 2) };
+}
+function farmWater(st, id, now){
+  var plot = farmEnsurePlot(st, id);
+  if (plot.state !== "planted") return { ok:false, code:"not_planted" };
+  if (plot.watered) return { ok:false, code:"already_watered" };
+  plot.watered = true; plot.wateredAt = now;
+  return { ok:true };
+}
+function farmHarvest(st, cfg, id, now){
+  var plot = farmEnsurePlot(st, id), crop = farmCrop(cfg, plot.cropId);
+  if (plot.state !== "planted" || !crop) return { ok:false, code:"not_planted" };
+  if (!farmReady(plot, crop, now)) return { ok:false, code:"not_ready" };
+  st.cropsInv[crop.id] = (st.cropsInv[crop.id] || 0) + crop.yield;
+  st.plots[id] = farmEmptyPlot();
+  return { ok:true, crop:crop, amount:crop.yield, leveled:farmGainXp(st, 10) };
+}
+function farmBuy(st, cfg, cropId){
+  var crop = farmCrop(cfg, cropId);
+  if (!crop) return { ok:false, code:"no_crop" };
+  if (farmLevel(st.xp) < crop.unlockLevel)
+    return { ok:false, code:"locked", crop:crop };
+  if (st.coins < crop.seedPrice) return { ok:false, code:"no_coins", crop:crop };
+  st.coins -= crop.seedPrice;
+  st.seeds[crop.id] = (st.seeds[crop.id] || 0) + 1;
+  return { ok:true, crop:crop };
+}
+function farmSell(st, cfg, cropId, count){
+  var crop = farmCrop(cfg, cropId);
+  if (!crop) return { ok:false, code:"no_crop" };
+  var owned = st.cropsInv[crop.id] || 0;
+  var n = count === "all" ? owned : Math.min(farmCount(count), owned);
+  if (n <= 0) return { ok:false, code:"none_owned", crop:crop };
+  st.cropsInv[crop.id] = owned - n;
+  if (!st.cropsInv[crop.id]) delete st.cropsInv[crop.id];
+  var earned = n * crop.sellPrice;
+  st.coins += earned;
+  return { ok:true, crop:crop, amount:n, earned:earned,
+           leveled:farmGainXp(st, n) }; // +1 XP per crop sold
+}
+function farmOwnedSeeds(st, cfg){
+  if (!cfg) return [];
+  return cfg.crops.filter(function(c){ return st.seeds[c.id] > 0; })
+    .map(function(c){ return { crop:c, count:st.seeds[c.id] }; });
+}
+/* FARM-PURE-END */
+if (typeof window !== "undefined") window.__farmTest = {
+  normConfig:farmNormConfig, normState:farmNormState, level:farmLevel,
+  progress:farmProgress, stage:farmStage, ready:farmReady,
+  remainingSec:farmRemainingSec, prepare:farmPrepare, plant:farmPlant,
+  water:farmWater, harvest:farmHarvest, buy:farmBuy, sell:farmSell,
+  ownedSeeds:farmOwnedSeeds, crop:farmCrop, plotState:farmPlotState };
 function sceneObjects(){ return scene._objs || []; }
 function prepareSceneRuntime(){ // (re)build v4 runtime state; safe on restart
   // ENGINE-CONTROLLED CONTROLS: joystick, jump, camera, chat/settings and
@@ -1656,6 +1906,323 @@ function updateHud(){
     var hearts = ""; for (var i = 0; i < Math.min(5, game.lives); i++) hearts += "❤️";
     $("hudLives").textContent = (hearts || "💔") + (game.lives > 5 ? "×" + game.lives : ""); }
 }
+/* ---- Farming runtime UI: HUD, interact prompt, shop/market/bag ----
+   Engine-owned controls only; panels pause like chat/settings popups. */
+var farmCfg = null, farmState = null, farmGameId = null, farmNear = null;
+var farmPanelMode = null, farmSeedPlotId = null, farmSyncTimer = 0;
+var farmReadySeen = {}, farmHintShown = {};
+function farmSave(flush){
+  if (!currentGame || !farmCfg || !farmState) return;
+  var prev = localSave(currentGame.id) || {};
+  var save = { checkpoint:(typeof prev.checkpoint === "number" ? prev.checkpoint : -1),
+    time:prev.time || 0, falls:prev.falls || 0,
+    gameVersion:currentGame.version || prev.gameVersion || "",
+    farm:farmState, updatedAt:new Date().toISOString(),
+    cloudVersion:prev.cloudVersion || 0 };
+  if (prev.finished) { save.finished = true; save.bestTime = prev.bestTime; }
+  writeLocalSave(currentGame.id, save); // local first, immediately
+  var id = currentGame.id;
+  clearTimeout(farmSyncTimer);
+  if (flush) syncSave(id); // cloud sync via existing gv_save mechanism
+  else farmSyncTimer = setTimeout(function(){ syncSave(id); }, 900);
+}
+function farmFmtTime(sec){
+  sec = Math.max(0, Math.round(sec));
+  if (sec < 60) return sec + "s";
+  if (sec < 3600) return Math.floor(sec / 60) + "m" +
+    (sec % 60 ? " " + (sec % 60) + "s" : "");
+  return Math.floor(sec / 3600) + "h " + Math.floor((sec % 3600) / 60) + "m";
+}
+function farmSafeColor(c){
+  c = String(c || "");
+  return (/^#[0-9a-f]{3,8}$/i.test(c) || /^[a-z]{3,20}$/i.test(c)) ? c : "#22c55e";
+}
+function farmLevelSuffix(leveled){
+  return leveled ? " 🎉 Level " + leveled + "!" : "";
+}
+function farmReadyCount(){
+  if (!farmCfg || !farmState) return 0;
+  var now = Date.now(), n = 0;
+  farmCfg.plots.forEach(function(p){
+    var ps = farmPlotState(farmState, p.id);
+    if (farmReady(ps, farmCrop(farmCfg, ps.cropId), now)) n++;
+  });
+  return n;
+}
+function farmInit(saveFarm, fresh){
+  farmCfg = farmNormConfig(scene && scene.farming, scene ? scene._objs : []);
+  farmNear = null; farmReadySeen = {}; farmHintShown = {};
+  if (!farmCfg) {
+    farmState = null; farmGameId = null;
+    farmUpdateHud(); farmUpdatePrompt(); return;
+  }
+  var keep = !fresh && farmState && currentGame && farmGameId === currentGame.id;
+  var raw = keep ? farmState
+    : (saveFarm || ((currentGame && localSave(currentGame.id)) || {}).farm);
+  var hadStarter = !!(raw && raw.starterGranted);
+  farmState = farmNormState(raw, farmCfg);
+  farmGameId = currentGame ? currentGame.id : null;
+  farmUpdateHud(); farmUpdatePrompt();
+  if (!hadStarter) farmSave(true); // persist the one-time starter grant
+  var gid = farmGameId, step = farmState.tutorialStep;
+  if (!hadStarter || step === 0) setTimeout(function(){
+    if (!farmCfg || farmGameId !== gid || state.currentScreen !== "gameScreen") return;
+    var ready = farmReadyCount();
+    toast((!hadStarter
+      ? "🌱 Welcome! +" + farmCfg.startingCoins + " " + farmCfg.currencyName +
+        ". Walk to a soil plot and tap Prepare Soil."
+      : "🌱 Farm tutorial: walk to a soil plot and tap Prepare Soil.") +
+      (ready ? " 🌾 " + ready + " crop(s) ready to harvest!" : ""));
+    if (ready) farmCfg.plots.forEach(function(p){ farmReadySeen[p.id] = true; });
+  }, 650);
+}
+function farmUpdateHud(){
+  var hud = $("farmHud"); if (!hud) return;
+  if (!farmCfg || !farmState) { hud.style.display = "none"; return; }
+  hud.style.display = "flex";
+  $("farmCoinsChip").textContent = "🪙 " + farmState.coins + " " + farmCfg.currencyName;
+  $("farmLevelChip").textContent = "⭐ Lv " + farmLevel(farmState.xp) +
+    " · " + (farmState.xp % 100) + "/100 XP";
+}
+function farmNearTarget(){
+  if (!farmCfg || !game) return null;
+  var best = null;
+  function consider(kind, id, pt){
+    if (!pt) return;
+    var d = Math.hypot(game.x - pt.x, game.z - pt.z);
+    if (d <= 3.5 && Math.abs(game.y - pt.y) <= 4.5 &&
+        (!best || d < best.dist - 0.001))
+      best = { kind:kind, id:id, point:pt, dist:d };
+  }
+  farmCfg.plots.forEach(function(p){ consider("plot", p.id, p); });
+  consider("shop", null, farmCfg.shop);
+  consider("market", null, farmCfg.market);
+  return best;
+}
+function farmPromptLabel(near, now){
+  if (near.kind === "shop") return "🛒 Open Shop";
+  if (near.kind === "market") return "💰 Sell Crops";
+  var ps = farmPlotState(farmState, near.id);
+  if (ps.state === "empty") return "⛏️ Prepare Soil";
+  if (ps.state === "prepared") return "🌱 Plant Seed";
+  var crop = farmCrop(farmCfg, ps.cropId);
+  if (farmReady(ps, crop, now)) return "🌾 Harvest";
+  if (!ps.watered) return "💧 Water Crop";
+  return "🌱 Growing " + Math.floor(farmProgress(ps, crop, now) * 100) + "%";
+}
+function farmUpdatePrompt(){
+  var btn = $("farmInteractBtn"); if (!btn) return;
+  if (!farmCfg || !farmState || !game || popupOpen || game.won || game.lost) {
+    btn.style.display = "none"; farmNear = null; return;
+  }
+  // One toast when a crop becomes ready (incl. offline growth).
+  if (state.currentScreen === "gameScreen") {
+    var now = Date.now(), newly = 0;
+    farmCfg.plots.forEach(function(p){
+      var ps = farmPlotState(farmState, p.id);
+      if (ps.state === "planted" &&
+          farmReady(ps, farmCrop(farmCfg, ps.cropId), now) &&
+          !farmReadySeen[p.id]) { farmReadySeen[p.id] = true; newly++; }
+    });
+    if (newly) toast("🌾 " + newly + " crop(s) ready to harvest!");
+  }
+  farmNear = farmNearTarget();
+  if (!farmNear) { btn.style.display = "none"; return; }
+  var label = farmPromptLabel(farmNear, Date.now());
+  if (btn.textContent !== label) btn.textContent = label;
+  btn.style.display = "block";
+}
+/* Tutorial: sequential hints driven by the player's actions. Returns a
+   toast message when this action advances the tutorial, else null. */
+function farmTutorial(event){
+  var step = farmState.tutorialStep;
+  if (event === "prepare" && step < 1) {
+    farmState.tutorialStep = 1;
+    return farmOwnedSeeds(farmState, farmCfg).length
+      ? "🌱 Soil ready! Tap Plant Seed."
+      : "🌱 Soil ready! Buy seeds at the Shop 🛒, then come back and plant.";
+  }
+  if (event === "buy" && step <= 1 && !farmHintShown.buy) {
+    farmHintShown.buy = true;
+    return step === 1
+      ? "🛒 Seeds bought! Go to your prepared soil and tap Plant Seed."
+      : "🛒 Seeds bought! Walk to a soil plot and tap Prepare Soil.";
+  }
+  if (event === "plant" && step < 2) {
+    farmState.tutorialStep = 2;
+    return "🌱 Planted! Tap Water Crop so it grows at full speed.";
+  }
+  if (event === "water" && step < 3) {
+    farmState.tutorialStep = 3;
+    return "💧 Watered! Crops keep growing while you're away — harvest when ready.";
+  }
+  if (event === "harvest" && step < 4) {
+    farmState.tutorialStep = 4;
+    return "🌾 Harvested! Sell your crops at the Market 💰.";
+  }
+  if (event === "sell" && step < 5) {
+    farmState.tutorialStep = 5;
+    return "🎉 Farm tutorial complete! Keep farming to level up and unlock new crops.";
+  }
+  return null;
+}
+function farmAfterAction(){
+  farmSave(); farmUpdateHud(); farmUpdatePrompt();
+}
+function farmInteract(){
+  if (!farmCfg || !farmState || !game || popupOpen) return;
+  var near = farmNearTarget();
+  if (!near) return;
+  if (near.kind === "shop") { openFarmPanel("shop"); return; }
+  if (near.kind === "market") { openFarmPanel("market"); return; }
+  var now = Date.now(), ps = farmPlotState(farmState, near.id), r, tmsg;
+  if (ps.state === "empty") {
+    r = farmPrepare(farmState, near.id);
+    if (r.ok) { tmsg = farmTutorial("prepare");
+      toast(tmsg || "⛏️ Soil prepared!"); farmAfterAction(); }
+  } else if (ps.state === "prepared") {
+    if (!farmOwnedSeeds(farmState, farmCfg).length)
+      toast("🌱 No seeds yet — buy some at the Shop 🛒");
+    else openFarmPanel("seed", near.id);
+  } else if (farmReady(ps, farmCrop(farmCfg, ps.cropId), now)) {
+    r = farmHarvest(farmState, farmCfg, near.id, now);
+    if (r.ok) { delete farmReadySeen[near.id]; tmsg = farmTutorial("harvest");
+      toast((tmsg || ("🌾 Harvested +" + r.amount + " " + r.crop.name + "!")) +
+        farmLevelSuffix(r.leveled)); farmAfterAction(); }
+  } else if (!ps.watered) {
+    r = farmWater(farmState, near.id, now);
+    if (r.ok) { tmsg = farmTutorial("water");
+      toast(tmsg || "💧 Watered — growing at full speed!"); farmAfterAction(); }
+  } else {
+    var crop = farmCrop(farmCfg, ps.cropId);
+    toast("🌱 " + (crop ? crop.name : "Crop") + " growing " +
+      Math.floor(farmProgress(ps, crop, now) * 100) + "% · ready in " +
+      farmFmtTime(farmRemainingSec(ps, crop, now)));
+  }
+}
+function farmCropRow(crop, rightHtml, sub){
+  return '<div class="farmRow"><span class="farmDot" style="background:' +
+    farmSafeColor(crop.color) + '"></span><span class="grow"><b>' +
+    esc(crop.name) + '</b><small>' + sub + '</small></span>' + rightHtml + '</div>';
+}
+function renderFarmPanel(){
+  if (!farmCfg || !farmState) return;
+  var title = $("farmPanelTitle"), body = $("farmPanelBody"), cur = farmCfg.currencyName;
+  var lvl = farmLevel(farmState.xp), html = "";
+  if (farmPanelMode === "shop") {
+    title.textContent = "🛒 Seed Shop";
+    html = '<p class="farmSub">🪙 ' + farmState.coins + " " + esc(cur) +
+      " · ⭐ Lv " + lvl + " — buy seeds, plant them, sell the harvest.</p>";
+    html += farmCfg.crops.length ? farmCfg.crops.map(function(c){
+      var locked = lvl < c.unlockLevel, afford = farmState.coins >= c.seedPrice;
+      return farmCropRow(c,
+        '<button class="farmBtn" data-farm-buy="' + esc(c.id) + '"' +
+          (locked || !afford ? " disabled" : "") + ">" +
+          (locked ? "🔒 Lv " + c.unlockLevel : "Buy · " + c.seedPrice) + "</button>",
+        "Seed " + c.seedPrice + " " + esc(cur) + " · Grows " + farmFmtTime(c.growthSec) +
+        " · Sells " + c.sellPrice + " · Yield ×" + c.yield +
+        " · Owned seeds: " + (farmState.seeds[c.id] || 0));
+    }).join("") : '<div class="farmEmpty">No crops in this game yet.</div>';
+  } else if (farmPanelMode === "market") {
+    title.textContent = "💰 Market";
+    var owned = farmCfg.crops.filter(function(c){ return farmState.cropsInv[c.id] > 0; });
+    html = '<p class="farmSub">🪙 ' + farmState.coins + " " + esc(cur) +
+      " — sell harvested crops here.</p>";
+    html += owned.length ? owned.map(function(c){
+      var n = farmState.cropsInv[c.id];
+      return farmCropRow(c,
+        '<button class="farmBtn ghost" data-farm-sell1="' + esc(c.id) + '">Sell 1</button>' +
+        '<button class="farmBtn" data-farm-sellall="' + esc(c.id) + '">Sell All</button>',
+        "×" + n + " in bag · " + c.sellPrice + " " + esc(cur) + " each · All = " +
+        (n * c.sellPrice) + " " + esc(cur));
+    }).join("") : '<div class="farmEmpty">🎒 No crops to sell yet.<br/>Plant seeds, water them, then harvest.</div>';
+  } else if (farmPanelMode === "seed") {
+    title.textContent = "🌱 Plant a Seed";
+    var seeds = farmOwnedSeeds(farmState, farmCfg);
+    html = '<p class="farmSub">Choose a seed for this plot.</p>';
+    html += seeds.length ? seeds.map(function(s){
+      return farmCropRow(s.crop,
+        '<button class="farmBtn" data-farm-plant="' + esc(s.crop.id) + '">Plant</button>',
+        "×" + s.count + " seeds · Grows " + farmFmtTime(s.crop.growthSec) +
+        " · Sells " + s.crop.sellPrice + " " + esc(cur));
+    }).join("") : '<div class="farmEmpty">No seeds yet.</div>' +
+      '<button class="setBtn" data-farm-goto="shop">🛒 Open Shop</button>';
+  } else { // inventory
+    title.textContent = "🎒 Farm Bag";
+    html = '<p class="farmSub">🪙 ' + farmState.coins + " " + esc(cur) +
+      " · ⭐ Level " + lvl + " · " + farmState.xp + " XP</p>" +
+      '<div class="farmXpBar"><i style="width:' + (farmState.xp % 100) + '%"></i></div>' +
+      '<p class="farmSub">' + (farmState.xp % 100) + "/100 XP to Level " + (lvl + 1) + "</p>";
+    var seedRows = farmCfg.crops.filter(function(c){ return farmState.seeds[c.id] > 0; })
+      .map(function(c){ return farmCropRow(c, "<b>×" + farmState.seeds[c.id] + "</b>",
+        "Seeds · Grows " + farmFmtTime(c.growthSec)); }).join("");
+    var cropRows = farmCfg.crops.filter(function(c){ return farmState.cropsInv[c.id] > 0; })
+      .map(function(c){ return farmCropRow(c, "<b>×" + farmState.cropsInv[c.id] + "</b>",
+        "Harvested · Sells " + c.sellPrice + " " + esc(cur) + " each"); }).join("");
+    html += "<h3 style='margin:12px 0 2px'>🌱 Seeds</h3>" +
+      (seedRows || '<div class="farmEmpty">No seeds — visit the Shop.</div>') +
+      "<h3 style='margin:12px 0 2px'>🌾 Crops</h3>" +
+      (cropRows || '<div class="farmEmpty">No crops yet — harvest a ready plot.</div>') +
+      '<button class="setBtn" data-farm-goto="shop">🛒 Open Shop</button>' +
+      '<button class="setBtn ghost" data-farm-goto="market">💰 Sell at Market</button>';
+  }
+  body.innerHTML = html;
+  Array.prototype.forEach.call(body.querySelectorAll("[data-farm-buy]"), function(el){
+    el.onclick = function(){
+      var r = farmBuy(farmState, farmCfg, el.getAttribute("data-farm-buy"));
+      if (!r.ok) { toast(r.code === "locked"
+        ? "🔒 " + r.crop.name + " unlocks at Level " + r.crop.unlockLevel
+        : "🪙 Not enough " + cur + " for " + r.crop.name + " seeds"); return; }
+      var tmsg = farmTutorial("buy");
+      toast(tmsg || ("🌱 Bought 1 " + r.crop.name + " seed · " +
+        farmState.coins + " " + cur + " left"));
+      farmSave(); farmUpdateHud(); renderFarmPanel();
+    };
+  });
+  function bindSell(attr, count){
+    Array.prototype.forEach.call(body.querySelectorAll("[" + attr + "]"), function(el){
+      el.onclick = function(){
+        var r = farmSell(farmState, farmCfg, el.getAttribute(attr), count);
+        if (!r.ok) { toast("Nothing to sell."); return; }
+        var tmsg = farmTutorial("sell");
+        toast((tmsg || ("💰 Sold " + r.amount + " " + r.crop.name + " for +" +
+          r.earned + " " + cur + "!")) + farmLevelSuffix(r.leveled));
+        farmSave(); farmUpdateHud(); renderFarmPanel();
+      };
+    });
+  }
+  bindSell("data-farm-sell1", 1);
+  bindSell("data-farm-sellall", "all");
+  Array.prototype.forEach.call(body.querySelectorAll("[data-farm-plant]"), function(el){
+    el.onclick = function(){
+      var r = farmPlant(farmState, farmCfg, farmSeedPlotId,
+        el.getAttribute("data-farm-plant"), Date.now());
+      if (!r.ok) { toast(r.code === "no_seed"
+        ? "🌱 No seeds left — buy more at the Shop" : "This plot is not prepared.");
+        renderFarmPanel(); return; }
+      delete farmReadySeen[farmSeedPlotId];
+      var tmsg = farmTutorial("plant");
+      closePopups();
+      toast((tmsg || ("🌱 Planted " + r.crop.name + "!")) + farmLevelSuffix(r.leveled));
+      farmAfterAction();
+    };
+  });
+  Array.prototype.forEach.call(body.querySelectorAll("[data-farm-goto]"), function(el){
+    el.onclick = function(){ openFarmPanel(el.getAttribute("data-farm-goto")); };
+  });
+}
+function openFarmPanel(mode, plotId){
+  if (!farmCfg || !farmState) return;
+  farmPanelMode = mode;
+  if (plotId != null) farmSeedPlotId = plotId;
+  renderFarmPanel();
+  openPopup("farmPopup"); // pauses gameplay like settings/chat
+  farmUpdatePrompt();
+}
+$("farmClose").onclick = function(){ closePopups(); farmUpdatePrompt(); };
+$("farmInvBtn").onclick = function(){ openFarmPanel("inventory"); };
+$("farmShopBtn").onclick = function(){ openFarmPanel("shop"); };
+$("farmInteractBtn").onclick = farmInteract;
 function lose(reason){
   if (!game || game.won || game.lost) return;
   game.lost = true;
@@ -1767,8 +2334,10 @@ function startGame(gameInfo, sceneData){
   if (!scene) return;
   if (!gl) { alert("WebGL is not available on this device."); return; }
   game = newGame(); prepareSceneRuntime(); respawn();
+  var launchFarm = null;
   if (gameInfo && sceneData) {
     var sv = pendingSaveApply; pendingSaveApply = null;
+    launchFarm = sv && sv.farm ? sv.farm : null;
     if (sv && typeof sv.checkpoint === "number" && sv.checkpoint >= 0 &&
         sv.checkpoint < checkpoints().length) {
       game.cp = sv.checkpoint;
@@ -1780,12 +2349,17 @@ function startGame(gameInfo, sceneData){
     }
   } else if (currentGame) {
     // Restart / Play again: fresh run, clear saved progress.
+    // Farm state is persistent progress, not run progress: keep it.
     var old = localSave(currentGame.id) || {};
-    writeLocalSave(currentGame.id, { checkpoint: -1, time: 0, falls: 0,
+    var keepFarm = (farmCfg && farmState) ? farmState : old.farm;
+    var restartSave = { checkpoint: -1, time: 0, falls: 0,
       gameVersion: currentGame.version || "",
-      updatedAt: new Date().toISOString(), cloudVersion: old.cloudVersion || 0 });
+      updatedAt: new Date().toISOString(), cloudVersion: old.cloudVersion || 0 };
+    if (keepFarm) restartSave.farm = keepFarm;
+    writeLocalSave(currentGame.id, restartSave);
     syncSave(currentGame.id);
   }
+  farmInit(launchFarm, !!(gameInfo && sceneData));
   $("winOverlay").style.display = "none";
   $("winTitle").textContent = "🏆 Finished!"; $("againBtn").textContent = "Play again";
   closePopups();
@@ -1795,7 +2369,12 @@ function startGame(gameInfo, sceneData){
   cancelAnimationFrame(raf); lastTs = 0;
   raf = requestAnimationFrame(frame);
 }
-function stopGame(){ if (game && game.cp >= 0 && !game.won && !game.lost) recordProgress(); cancelAnimationFrame(raf); closePopups(); setOrientation("portrait"); }
+function stopGame(){
+  if (game && game.cp >= 0 && !game.won && !game.lost) recordProgress();
+  else if (farmCfg && farmState) farmSave(true); // flush farm + cloud sync
+  var fb = $("farmInteractBtn"); if (fb) fb.style.display = "none";
+  cancelAnimationFrame(raf); closePopups(); setOrientation("portrait");
+}
 function resize(){
   var dpr = Math.min(window.devicePixelRatio || 1, gameSettings.quality === "low" ? 1 : 2);
   cv.width = Math.floor(window.innerWidth * dpr);
@@ -1944,10 +2523,13 @@ function win(reason){
   if (isBest) localStorage.setItem(key, String(t));
   if (currentGame) {
     var oldSave = localSave(currentGame.id) || {};
-    writeLocalSave(currentGame.id, { checkpoint: -1, time: 0, falls: 0,
+    var winSave = { checkpoint: -1, time: 0, falls: 0,
       finished: true, bestTime: Math.round(Math.min(best || t, t) * 10) / 10,
       gameVersion: currentGame.version || "",
-      updatedAt: new Date().toISOString(), cloudVersion: oldSave.cloudVersion || 0 });
+      updatedAt: new Date().toISOString(), cloudVersion: oldSave.cloudVersion || 0 };
+    var winFarm = (farmCfg && farmState) ? farmState : oldSave.farm;
+    if (winFarm) winSave.farm = winFarm; // farm progress survives finishing
+    writeLocalSave(currentGame.id, winSave);
     syncSave(currentGame.id);
   }
   $("winTitle").textContent = "🏆 Finished!";
@@ -2341,6 +2923,108 @@ function drawObject(o){
       oBox(0, sy*0.17, Math.max(0.07, sz*0.6)/2 + 0.05, sx*0.42, sy*0.07, 0.03,
            fixedCol("#92400e"));
       break; }
+    case "plot": { // soil bed: brown box, wood border, furrow rows
+      oBox(0, 0, 0, sx, sy, sz, objCol(o, "#7a4a21"));
+      var edge = fixedCol("#5b3a1a");
+      oBox(0, sy*0.32, sz/2 - 0.07, sx, sy*0.55, 0.14, edge);
+      oBox(0, sy*0.32, -sz/2 + 0.07, sx, sy*0.55, 0.14, edge);
+      oBox(sx/2 - 0.07, sy*0.32, 0, 0.14, sy*0.55, sz, edge);
+      oBox(-sx/2 + 0.07, sy*0.32, 0, 0.14, sy*0.55, sz, edge);
+      for (i = -1; i <= 1; i++)
+        oBox(0, sy/2 + 0.015, i * sz * 0.28, sx * 0.86, 0.05, sz * 0.13,
+             fixedCol("#5f3a1c"));                              // furrows
+      break; }
+    case "shop": { // house-like seed shop: awning + sign + crates
+      var wallH2 = sy*0.60, wallY2 = -sy/2 + wallH2/2;
+      oBox(0, wallY2, 0, sx, wallH2, sz, objCol(o, "#fef3c7"));
+      var roofY2 = -sy/2 + wallH2 + sy*0.17;
+      oBox(0, roofY2, sz*0.24, sx*1.12, sy*0.09, sz*0.62, fixedCol("#16a34a"), 0.62);
+      oBox(0, roofY2, -sz*0.24, sx*1.12, sy*0.09, sz*0.62, fixedCol("#15803d"), -0.62);
+      // striped awning over the front (+Z)
+      for (i = 0; i < 6; i++)
+        oBox(-sx*0.42 + i*sx*0.168, -sy/2 + wallH2*0.86, sz/2 + sz*0.13,
+             sx*0.17, 0.07, sz*0.34,
+             fixedCol(i % 2 ? "#ffffff" : "#22c55e"), 0.5);
+      // sign board above the awning with painted lines
+      oBox(0, -sy/2 + wallH2 + sy*0.02, sz/2 + 0.10, sx*0.72, sy*0.20, 0.10,
+           fixedCol("#7c4a21"));
+      oBox(0, -sy/2 + wallH2 + sy*0.02, sz/2 + 0.17, sx*0.62, sy*0.13, 0.04,
+           fixedCol("#fef9c3"));
+      oBox(0, -sy/2 + wallH2 + sy*0.045, sz/2 + 0.20, sx*0.42, 0.06, 0.03,
+           fixedCol("#166534"));
+      oBox(0, -sy/2 + wallH2 - sy*0.015, sz/2 + 0.20, sx*0.28, 0.06, 0.03,
+           fixedCol("#65a30d"));
+      oBox(-sx*0.22, -sy/2 + wallH2*0.34, sz/2 + 0.03, sx*0.26, wallH2*0.68, 0.08,
+           fixedCol("#7c4a21"));                                          // door
+      oSph(-sx*0.13, -sy/2 + wallH2*0.34, sz/2 + 0.09, 0.045,0.045,0.045,
+           fixedCol("#fbbf24"), 8);                                       // knob
+      oBox(sx*0.26, wallY2 + wallH2*0.10, sz/2 + 0.03, sx*0.30, wallH2*0.36, 0.07,
+           fixedCol("#7dd3fc"));                                          // window
+      [-1,1].forEach(function(sd){                                        // seed crates
+        oBox(sd*sx*0.38, -sy/2 + 0.26, sz/2 + 0.42, 0.62, 0.52, 0.62,
+             fixedCol("#a16207"));
+        oSph(sd*sx*0.38, -sy/2 + 0.56, sz/2 + 0.42, 0.26, 0.14, 0.26,
+             fixedCol(sd < 0 ? "#f59e0b" : "#84cc16"), 9);                // produce
+      });
+      break; }
+    case "market": { // stall: posts, counter, crates, striped canopy
+      var post = fixedCol("#7c4a21");
+      [-1,1].forEach(function(sdx){ [-1,1].forEach(function(sdz){
+        oCyl(sdx*sx*0.44, 0, sdz*sz*0.40, 0.09, 0.09, sy, post); }); });
+      oBox(0, -sy/2 + sy*0.34, 0, sx*0.96, sy*0.10, sz*0.88, fixedCol("#a16207")); // counter
+      oBox(0, -sy/2 + sy*0.16, sz*0.30, sx*0.96, sy*0.32, 0.10, fixedCol("#92400e")); // front
+      for (i = 0; i < 6; i++)                                             // canopy stripes
+        oBox(-sx*0.46 + i*sx*0.184, sy/2 - sy*0.06, 0, sx*0.19, 0.08, sz*1.18,
+             fixedCol(i % 2 ? "#ffffff" : "#dc2626"), 0.16);
+      var fruit = ["#ef4444", "#f59e0b", "#84cc16"];
+      for (i = 0; i < 3; i++) {                                           // crates of produce
+        var cx2 = -sx*0.30 + i*sx*0.30;
+        oBox(cx2, -sy/2 + sy*0.34 + 0.28, sz*0.08, sx*0.26, 0.42, sz*0.42,
+             fixedCol("#b45309"));
+        for (var fj = 0; fj < 3; fj++)
+          oSph(cx2 - sx*0.07 + fj*sx*0.07, -sy/2 + sy*0.34 + 0.55, sz*0.08,
+               0.13, 0.13, 0.13, fixedCol(fruit[i]), 8);
+      }
+      oBox(0, sy/2 - sy*0.24, sz*0.52, sx*0.5, sy*0.16, 0.08, fixedCol("#fef9c3")); // sign
+      oBox(0, sy/2 - sy*0.24, sz*0.52 + 0.06, sx*0.34, 0.06, 0.03, fixedCol("#b45309"));
+      break; }
+    case "barn": { // big red barn: gambrel-ish roof, X door, silo
+      var wallH3 = sy*0.58, wallY3 = -sy/2 + wallH3/2;
+      oBox(0, wallY3, 0, sx, wallH3, sz, objCol(o, "#b91c1c"));
+      var roofY3 = -sy/2 + wallH3 + sy*0.15;
+      oBox(0, roofY3, sz*0.26, sx*1.10, sy*0.09, sz*0.58, fixedCol("#7f1d1d"), 0.72);
+      oBox(0, roofY3, -sz*0.26, sx*1.10, sy*0.09, sz*0.58, fixedCol("#991b1b"), -0.72);
+      oBox(0, sy/2 - sy*0.04, 0, sx*1.02, sy*0.10, sz*0.34, fixedCol("#7f1d1d")); // ridge cap
+      // big front door with white trim + stepped X brace
+      var doorW = sx*0.42, doorH = wallH3*0.86, doorY = -sy/2 + doorH/2;
+      oBox(0, doorY, sz/2 + 0.04, doorW, doorH, 0.09, fixedCol("#991b1b"));
+      oBox(0, doorY + doorH/2 - 0.07, sz/2 + 0.10, doorW + 0.14, 0.14, 0.05, fixedCol("#ffffff"));
+      oBox(0, doorY - doorH/2 + 0.07, sz/2 + 0.10, doorW + 0.14, 0.14, 0.05, fixedCol("#ffffff"));
+      oBox(-doorW/2 + 0.07, doorY, sz/2 + 0.10, 0.14, doorH, 0.05, fixedCol("#ffffff"));
+      oBox(doorW/2 - 0.07, doorY, sz/2 + 0.10, 0.14, doorH, 0.05, fixedCol("#ffffff"));
+      oBox(0, doorY, sz/2 + 0.10, 0.12, doorH, 0.05, fixedCol("#ffffff"));
+      for (i = 0; i < 5; i++) {
+        var t2 = i / 4 - 0.5;
+        oBox(t2 * doorW * 0.82, doorY + t2 * doorH * 0.82, sz/2 + 0.10,
+             doorW*0.20, 0.13, 0.05, fixedCol("#ffffff"));
+        oBox(t2 * doorW * 0.82, doorY - t2 * doorH * 0.82, sz/2 + 0.10,
+             doorW*0.20, 0.13, 0.05, fixedCol("#ffffff"));
+      }
+      oBox(0, -sy/2 + wallH3 + sy*0.10, sz/2 + 0.05, sx*0.20, sy*0.18, 0.08,
+           fixedCol("#fef3c7"));                                          // hay loft window
+      oBox(0, -sy/2 + wallH3 + sy*0.10, sz/2 + 0.10, sx*0.22, 0.07, 0.04,
+           fixedCol("#ffffff"));
+      [-1,1].forEach(function(sd){                                        // side windows
+        oBox(sd*sx*0.36, wallY3 + wallH3*0.16, sz/2 + 0.03, sx*0.16, wallH3*0.26, 0.07,
+             fixedCol("#7dd3fc"));
+      });
+      // silo beside the barn
+      oCyl(sx*0.68, -sy*0.06, -sz*0.10, sx*0.16, sx*0.16, sy*0.88, fixedCol("#cbd5e1"));
+      oCone(sx*0.68, sy*0.44, -sz*0.10, sx*0.19, sx*0.19, sy*0.16, fixedCol("#94a3b8"));
+      // hay bales out front
+      oCyl(-sx*0.42, -sy/2 + 0.34, sz/2 + 0.55, 0.34, 0.34, 0.55, fixedCol("#facc15"));
+      oCyl(sx*0.44, -sy/2 + 0.34, sz/2 + 0.55, 0.34, 0.34, 0.55, fixedCol("#eab308"));
+      break; }
     default: oBox(0,0,0, sx, sy, sz, objCol(o,"#4a6fd6")); break; // box
   }
   curTex = 0;
@@ -2357,6 +3041,75 @@ function drawObjects(){
   curTex = 0;
 }
 
+/* Dynamic farming visuals: soil state overlay + growing crops per plot,
+   plus fallback shop/market structures when the scene gives farming
+   coordinates but no shop/market objects. */
+function drawFarm(){
+  if (!farmCfg || !farmState || !game) return;
+  var range = drawDist(), now = Date.now(), objs = sceneObjects();
+  function hasObjNear(type, pt){
+    for (var i = 0; i < objs.length; i++)
+      if (objs[i].type === type && !objs[i]._collected &&
+          Math.hypot(objs[i].x - pt.x, objs[i].z - pt.z) < 3) return true;
+    return false;
+  }
+  [["shop", farmCfg.shop, 4.6, 3.4, 4], ["market", farmCfg.market, 3.8, 2.7, 2.8]]
+  .forEach(function(spec){
+    var pt = spec[1];
+    if (!pt || Math.hypot(pt.x - game.x, pt.z - game.z) > range) return;
+    if (hasObjNear(spec[0], pt)) return; // scene object already drawn
+    drawObject({ type:spec[0], x:pt.x, y:pt.y + spec[3] / 2, z:pt.z,
+      sx:spec[2], sy:spec[3], sz:spec[4], rotY:0, color:null, texture:"none",
+      _pos:{ x:pt.x, y:pt.y + spec[3] / 2, z:pt.z, rotY:0 } });
+  });
+  curTex = 0;
+  var offsets = [[0,0],[-0.58,-0.58],[0.58,-0.58],[-0.58,0.58],[0.58,0.58]];
+  var heights = [0.28, 0.52, 0.78, 1.02, 1.12]; // by growth stage 0..4
+  farmCfg.plots.forEach(function(p){
+    if (Math.hypot(p.x - game.x, p.z - game.z) > range) return;
+    var ps = farmPlotState(farmState, p.id);
+    // Soil top: matching plot object if present, else ground + bed.
+    var topY = p.y + 0.18;
+    for (var i = 0; i < objs.length; i++) {
+      var o = objs[i];
+      if (o.type === "plot" && (o.id === p.id ||
+          Math.hypot(o.x - p.x, o.z - p.z) < 0.75)) { topY = o.y + o.sy / 2; break; }
+    }
+    var soil = ps.state === "empty" ? "#96682f"
+      : ps.state === "prepared" ? "#6b4423"
+      : ps.watered ? "#452a12" : "#7a4a21"; // darker soil when watered
+    pushBox(p.x, topY + 0.035, p.z, 2.05, 0.07, 2.05, hexCol(soil, 1), 0, 0);
+    if (ps.state !== "empty") for (i = -1; i <= 1; i++)
+      pushBox(p.x, topY + 0.085, p.z + i * 0.58, 1.8, 0.04, 0.24,
+        hexCol(ps.watered ? "#33200e" : "#5f3a1c", 1), 0, 0); // furrows
+    if (ps.state !== "planted") return;
+    var crop = farmCrop(farmCfg, ps.cropId);
+    if (!crop) return;
+    var stage = farmStage(ps, crop, now), h = heights[stage];
+    var fruitCol = objCol({ color:crop.color }, "#ef4444");
+    CT = { x:p.x, y:topY + 0.07, z:p.z, yaw:0, cos:1, sin:0, sx:1, sy:1 };
+    offsets.forEach(function(off, oi){
+      var ox = off[0], oz = off[1];
+      var leaf = fixedCol(stage >= 3 ? "#16a34a" : oi % 2 ? "#22c55e" : "#4ade80");
+      oCone(ox, h / 2, oz, 0.10 + stage * 0.055, 0.10 + stage * 0.055, h, leaf);
+      if (stage === 0) {
+        oSph(ox, h + 0.05, oz, 0.09, 0.09, 0.09, fixedCol("#86efac"), 8);
+      } else {
+        var fr = 0.16 + stage * 0.055; // foliage ball grows with stage
+        oSph(ox, h + fr * 0.35, oz, fr, fr * 0.9, fr, leaf, 9);
+        if (stage >= 2)
+          oSph(ox + fr * 0.8, h * 0.72, oz + fr * 0.4, fr * 0.62, fr * 0.55,
+               fr * 0.62, fixedCol("#15803d"), 8);
+        if (stage >= 4) { // ripe fruit in the crop's colour
+          oSph(ox - fr * 0.85, h * 0.82, oz + fr * 0.55, 0.115, 0.115, 0.115, fruitCol, 8);
+          oSph(ox + fr * 0.75, h * 0.95, oz - fr * 0.35, 0.115, 0.115, 0.115, fruitCol, 8);
+          oSph(ox, h + fr * 0.95, oz + fr * 0.3, 0.12, 0.12, 0.12, fruitCol, 8);
+        }
+      }
+    });
+  });
+  curTex = 0;
+}
 function drawCharacter(){
   var girl = state.character === "girl";
   var skin   = hexCol("#f6c79b",1), skinD = hexCol("#e8a878",1);
@@ -2571,6 +3324,7 @@ function draw(dt){
   }
   curTex = 0;
   drawObjects();
+  drawFarm(); // farming soil/crops (no-op in non-farming games)
   var cps = checkpoints();
   for (i = 0; i < cps.length; i++) {
     var cp = cps[i];
@@ -2635,6 +3389,7 @@ function frame(ts){
     }
   }
   if (!popupOpen) step(dt); // popups pause gameplay + timer, loop keeps drawing
+  if (farmCfg) farmUpdatePrompt(); // interact prompt + crop-ready toast
   draw(dt);
   raf = requestAnimationFrame(frame);
 }
@@ -2729,6 +3484,7 @@ document.addEventListener("keydown", function(e){
   if (k === "arrowright" || k === "d") keys.r = true;
   if (k === "shift") keys.sprint = true;
   if (k === " ") { keys.jump = true; e.preventDefault(); }
+  if (k === "e" && !e.repeat && farmCfg) farmInteract();
 });
 document.addEventListener("keyup", function(e){
   var k = e.key.toLowerCase();
