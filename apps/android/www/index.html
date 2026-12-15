@@ -371,6 +371,17 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 .starPick button{background:none;border:0;font-size:44px;line-height:1;cursor:pointer;color:#4c3a8a;padding:2px;transition:transform .12s ease,color .12s ease}
 .starPick button.on{color:var(--gold);text-shadow:0 0 18px rgba(251,191,36,.7)}
 .starPick button:active{transform:scale(1.25)}
+/* MFA + notifications */
+.notifBadge{position:absolute;top:-5px;right:-5px;min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:#e11d48;color:#fff;font-size:11px;font-weight:900;display:none;align-items:center;justify-content:center;border:2px solid var(--bg)}
+.notifBadge.show{display:flex}
+.mfaBox{background:rgba(23,16,56,.85);border:1.5px solid var(--vio);border-radius:18px;padding:16px;margin-top:16px}
+.mfaBox .btn{margin-top:12px}
+.secretText{font-family:ui-monospace,Menlo,monospace;font-size:13.5px;word-break:break-all;background:rgba(11,6,32,.8);border:1px solid var(--line);border-radius:12px;padding:11px 12px;margin-top:8px;white-space:pre-wrap;user-select:text;-webkit-user-select:text}
+.notifItem{padding:14px 4px;border-bottom:1px solid rgba(74,52,150,.45)}
+.notifItem:last-child{border-bottom:0}
+.notifItem.read{opacity:.6}
+.notifItem b{display:block;font-size:15px}
+.newTag{display:inline-block;background:#14532d;color:#4ade80;border-radius:99px;padding:1px 9px;font-size:11px;font-weight:850;margin-left:7px;vertical-align:2px}
 </style></head><body>
 
 <section id="splashScreen" class="screen noNav">
@@ -395,6 +406,15 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
  <div class="logoText" style="font-size:30px">GAMEVERSE</div><p class="tag">YOUR WORLD. YOUR GAMES.</p>
  <label>Email</label><input id="loginEmail" type="email" autocomplete="email" placeholder="you@example.com" />
  <label>Password</label><input id="loginPass" type="password" autocomplete="current-password" placeholder="Your password" />
+ <div id="loginMfa" class="mfaBox" style="display:none">
+  <b>Two-factor authentication</b>
+  <p class="small" style="margin-top:6px">This account has MFA enabled. Enter the 6-digit code from your authenticator app.</p>
+  <div id="loginMfaCodeWrap"><label>Authenticator code</label>
+  <input id="loginMfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="6-digit code" /></div>
+  <div id="loginRecoveryWrap" style="display:none"><label>Recovery code</label>
+  <input id="loginRecoveryCode" autocomplete="off" placeholder="One saved recovery code (single-use)" /></div>
+  <p class="center"><button id="loginMfaToggle" class="link" type="button">Use a recovery code instead</button></p>
+ </div>
  <div id="loginErr" class="err"></div>
  <button id="loginBtn" class="btn">Log in</button>
  <button id="goRegister" class="btn outline">Create account</button>
@@ -415,7 +435,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 <section id="homeScreen" class="screen">
  <div class="topbar"><div class="brand"><img class="brandLogo" src="assets/logo.webp" alt="" />GAMEVERSE</div>
   <button class="iconBtn" data-go="discoverScreen" aria-label="Discover"><img class="gvIcon " src="assets/icons/compass.png" alt="" /></button>
-  <button class="iconBtn" data-go="notifScreen" aria-label="Notifications"><img class="gvIcon " src="assets/icons/chat.png" alt="" /></button>
+  <button class="iconBtn" data-go="notifScreen" aria-label="Notifications"><img class="gvIcon " src="assets/icons/chat.png" alt="" /><span class="notifBadge"></span></button>
   <div class="avatar" id="homeAvatar" data-go="profileScreen">P</div></div>
  <div class="center" style="margin:4px 0 18px"><span class="gvPill" data-go="economyScreen"><img class="coinImg" src="assets/gv-coin.webp" alt="GV Coin" /><span id="gvBalanceHome">0 GV</span><span class="plus">+</span></span></div>
  <div id="featuredGame"></div>
@@ -433,7 +453,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 
 <section id="discoverScreen" class="screen">
  <div class="topbar"><div class="brand"><img class="brandLogo" src="assets/logo.webp" alt="" />GAMEVERSE</div>
-  <button class="iconBtn" data-go="notifScreen" aria-label="Notifications"><img class="gvIcon " src="assets/icons/chat.png" alt="" /></button><div class="avatar" data-go="profileScreen">P</div></div>
+  <button class="iconBtn" data-go="notifScreen" aria-label="Notifications"><img class="gvIcon " src="assets/icons/chat.png" alt="" /><span class="notifBadge"></span></button><div class="avatar" data-go="profileScreen">P</div></div>
  <div class="search"><input id="searchInput" placeholder="Search games…" /></div>
  <div class="chips" id="discoverChips"></div>
  <div id="discoverGrid" class="grid" style="margin-top:16px"><p class="muted">Loading games…</p></div>
@@ -505,8 +525,10 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 </section>
 
 <section id="notifScreen" class="screen">
- <div class="topbar"><button class="iconBtn" data-go="homeScreen"><img src="assets/icons/back.png" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button><h1 style="flex:1;font-size:24px">Notifications</h1></div>
- <div class="card"><div class="empty"><div class="big"><img class="gvIcon xl" src="assets/icons/chat.png" alt="" /></div><b style="color:#fff">No notifications</b><br/>Friend requests, game updates and purchases will appear here.</div></div>
+ <div class="topbar"><button class="iconBtn" data-go="homeScreen"><img src="assets/icons/back.png" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button><h1 style="flex:1;font-size:24px">Notifications</h1><button class="iconBtn" id="notifRefresh" aria-label="Refresh notifications">↻</button></div>
+ <button class="btn outline" id="notifReadAll" style="display:none;margin-top:0">Mark all read</button>
+ <div id="notifErr" class="err"></div>
+ <div class="card" id="notifList" style="padding:6px 18px"><div class="empty">Loading notifications…</div></div>
 </section>
 
 <section id="settingsScreen" class="screen">
@@ -686,6 +708,7 @@ function show(id){
   if (id === "studioScreen") loadStudio();
   if (id === "discoverScreen") renderDiscover();
   if (id === "friendsScreen") renderFriends();
+  if (id === "notifScreen") loadNotifications();
 }
 function req(base, path, opts){
   opts = opts || {};
@@ -714,7 +737,7 @@ function saveSession(token, user){
   if (user && user.characterType) { state.character = user.characterType; localStorage.setItem("gv_character", state.character); }
 }
 function username(){ return state.guest ? "Guest" : (state.user ? state.user.username : "Player"); }
-function enterHome(){ renderCharacter(); renderProfile(); loadGames(); loadGvBalance(); flushSaveQueue(); show("homeScreen"); }
+function enterHome(){ renderCharacter(); renderProfile(); loadGames(); loadGvBalance(); flushSaveQueue(); refreshNotifBadge(); show("homeScreen"); }
 function renderCharacter(){
   ["charBoy","charBoy2"].forEach(function(id){ if($(id)) $(id).classList.toggle("selected", state.character === "boy"); });
   ["charGirl","charGirl2"].forEach(function(id){ if($(id)) $(id).classList.toggle("selected", state.character === "girl"); });
@@ -1597,9 +1620,221 @@ function playGameDownload(gameId){
       toast("Could not start game: " + e.message);
     });
 }
+
+/* ---- MFA (TOTP) + notifications ----
+   MFA secret/recovery codes live in memory variables only — never in
+   localStorage. Every MFA change re-checks the current password
+   server-side, so each form asks for it. */
+var mfaEnrollData = null; /* {secret, otpauthUri, recoveryCodes} once */
+var mfaUseRecovery = false;
+function mfaMsg(id, msg, ok){
+  var el = $(id); if (!el) return;
+  el.textContent = msg || "";
+  el.style.display = msg ? "block" : "none";
+  el.style.background = ok ? "#14532d" : "#4a1030";
+  el.style.color = ok ? "#bbf7d0" : "#ffb3c8";
+}
+function copyText(text, what){
+  function fallback(){ toast("Copy failed — long-press the " + what + " to copy it manually"); }
+  if (navigator.clipboard && navigator.clipboard.writeText)
+    navigator.clipboard.writeText(text).then(function(){ toast(what + " copied"); }, fallback);
+  else fallback();
+}
+function mfaHtml(){
+  var h = '<div class="card"><b>Two-factor authentication (MFA)</b>' +
+   '<p class="muted" style="margin-top:8px">Protect your account with an authenticator app. ' +
+   'The secret and recovery codes are shown once and are never saved on this phone.</p>' +
+   '<label>Current password</label>' +
+   '<input id="mfaPass" type="password" autocomplete="current-password" placeholder="Required for every MFA change" />' +
+   '<button class="btn outline" id="mfaEnrollBtn">Start MFA enrollment</button>' +
+   '<div id="mfaSecretBox"></div>' +
+   '<label>Authenticator code (to enable MFA)</label>' +
+   '<input id="mfaVerifyCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="6-digit code" />' +
+   '<button class="btn" id="mfaVerifyBtn">Verify &amp; enable MFA</button>' +
+   '<h2 style="margin-top:26px">Disable MFA</h2>' +
+   '<div id="mfaDisableCodeWrap"><label>Authenticator code</label>' +
+   '<input id="mfaDisableCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="6-digit code" /></div>' +
+   '<div id="mfaDisableRecoveryWrap" style="display:none"><label>Recovery code</label>' +
+   '<input id="mfaDisableRecovery" autocomplete="off" placeholder="One saved recovery code" /></div>' +
+   '<p class="center"><button class="link" id="mfaDisableToggle" type="button">Use a recovery code instead</button></p>' +
+   '<button class="btn outline" id="mfaDisableBtn">Disable MFA</button>' +
+   '<div id="mfaErr" class="err"></div></div>';
+  return h;
+}
+function renderMfaSecret(){
+  var box = $("mfaSecretBox"); if (!box) return;
+  if (!mfaEnrollData) { box.innerHTML = ""; return; }
+  box.innerHTML = '<div class="mfaBox"><b>Save this now — shown only once.</b>' +
+   '<p class="small" style="margin-top:8px">Secret key (add it to your authenticator app):</p>' +
+   '<div class="secretText">' + esc(mfaEnrollData.secret) + '</div>' +
+   '<button class="btn outline" id="mfaCopySecret">Copy secret</button>' +
+   '<p class="small" style="margin-top:14px">Authenticator setup link (otpauth):</p>' +
+   '<div class="secretText">' + esc(mfaEnrollData.otpauthUri) + '</div>' +
+   '<button class="btn outline" id="mfaCopyUri">Copy setup link</button>' +
+   '<p class="small" style="margin-top:14px"><b>Recovery codes</b> (each works once):</p>' +
+   '<div class="secretText">' + esc((mfaEnrollData.recoveryCodes || []).join("\n")) + '</div>' +
+   '<button class="btn outline" id="mfaCopyRecovery">Copy recovery codes</button>' +
+   '<button class="btn outline" id="mfaHideSecret">Hide secret &amp; codes</button></div>';
+  $("mfaCopySecret").onclick = function(){ copyText(mfaEnrollData.secret, "Secret key"); };
+  $("mfaCopyUri").onclick = function(){ copyText(mfaEnrollData.otpauthUri, "Setup link"); };
+  $("mfaCopyRecovery").onclick = function(){
+    copyText((mfaEnrollData.recoveryCodes || []).join("\n"), "Recovery codes"); };
+  $("mfaHideSecret").onclick = function(){ mfaEnrollData = null; renderMfaSecret(); };
+}
+function bindMfa(){
+  if (!$("mfaEnrollBtn")) return;
+  renderMfaSecret();
+  function password(){
+    var pw = $("mfaPass").value;
+    if (!pw) mfaMsg("mfaErr", "Enter your current password first — the server re-checks it for every MFA change.");
+    return pw;
+  }
+  $("mfaEnrollBtn").onclick = function(){
+    var pw = password(); if (!pw) return;
+    mfaMsg("mfaErr", "");
+    api("/api/auth/mfa/enroll", { method:"POST", body:{ password:pw } })
+    .then(function(d){
+      mfaEnrollData = { secret:d.secret, otpauthUri:d.otpauthUri,
+        recoveryCodes:d.recoveryCodes || [] };
+      renderMfaSecret();
+      mfaMsg("mfaErr", "Enrollment started. Save the secret and recovery codes, then verify a code below. MFA does not protect login until you verify.", true);
+    })
+    .catch(function(e){ mfaMsg("mfaErr", e.status === 503
+      ? "MFA is not available yet on the server. Please try again later." : e.message); });
+  };
+  $("mfaVerifyBtn").onclick = function(){
+    var pw = password(); if (!pw) return;
+    var code = $("mfaVerifyCode").value.trim();
+    if (!code) { mfaMsg("mfaErr", "Enter the 6-digit code from your authenticator app."); return; }
+    api("/api/auth/mfa/verify", { method:"POST", body:{ password:pw, code:code } })
+    .then(function(){
+      mfaEnrollData = null; renderMfaSecret();
+      $("mfaPass").value = ""; $("mfaVerifyCode").value = "";
+      mfaMsg("mfaErr", "MFA is now enabled. You will be asked for a code at every login.", true);
+    })
+    .catch(function(e){ mfaMsg("mfaErr", e.message); });
+  };
+  $("mfaDisableToggle").onclick = function(){
+    mfaUseRecovery = !mfaUseRecovery;
+    $("mfaDisableCodeWrap").style.display = mfaUseRecovery ? "none" : "block";
+    $("mfaDisableRecoveryWrap").style.display = mfaUseRecovery ? "block" : "none";
+    $("mfaDisableToggle").textContent = mfaUseRecovery
+      ? "Use authenticator code instead" : "Use a recovery code instead";
+  };
+  $("mfaDisableBtn").onclick = function(){
+    var pw = password(); if (!pw) return;
+    var body = { password:pw };
+    if (mfaUseRecovery) body.recoveryCode = $("mfaDisableRecovery").value.trim();
+    else body.code = $("mfaDisableCode").value.trim();
+    api("/api/auth/mfa/disable", { method:"POST", body:body })
+    .then(function(){
+      mfaEnrollData = null; renderMfaSecret();
+      $("mfaPass").value = ""; $("mfaDisableCode").value = "";
+      $("mfaDisableRecovery").value = "";
+      mfaMsg("mfaErr", "MFA has been disabled for this account.", true);
+    })
+    .catch(function(e){ mfaMsg("mfaErr", e.message); });
+  };
+}
+
+/* Notifications: assumed endpoints; honest empty state on 404/503
+   until the backend route is live. */
+var notifItems = [];
+function notifIsRead(n){
+  return !!(n.read_at || n.read === true || n.read === 1 ||
+    n.is_read === true || n.is_read === 1);
+}
+function setNotifBadge(count){
+  Array.prototype.forEach.call(document.querySelectorAll(".notifBadge"), function(el){
+    el.textContent = count > 99 ? "99+" : String(count);
+    el.classList.toggle("show", count > 0);
+  });
+}
+function refreshNotifBadge(){
+  if (!state.token) { setNotifBadge(0); return; }
+  api("/api/notifications/unread-count").then(function(d){
+    setNotifBadge(Number(d.unread != null ? d.unread
+      : d.unreadCount != null ? d.unreadCount : d.count) || 0);
+  }).catch(function(){ setNotifBadge(0); });
+}
+function renderNotifications(note){
+  var box = $("notifList"); if (!box) return;
+  var unread = notifItems.filter(function(n){ return !notifIsRead(n); }).length;
+  setNotifBadge(unread);
+  var allBtn = $("notifReadAll");
+  if (allBtn) {
+    allBtn.style.display = unread > 0 ? "block" : "none";
+    allBtn.textContent = "Mark all read (" + unread + ")";
+  }
+  if (!notifItems.length) {
+    box.innerHTML = '<div class="empty"><div class="big">' + gvIcon("chat","xl") +
+     '</div><b style="color:#fff">No notifications</b><br/>' +
+     esc(note || "Friend requests, game updates and purchases will appear here.") + '</div>';
+    return;
+  }
+  box.innerHTML = notifItems.map(function(n){
+    var read = notifIsRead(n);
+    var title = n.title || n.type || n.kind || "Notification";
+    var body = n.body || n.message || "";
+    var when = n.created_at ? new Date(n.created_at).toLocaleString() : "";
+    return '<div class="notifItem' + (read ? " read" : "") + '"><b>' + esc(title) +
+     (read ? "" : '<span class="newTag">new</span>') + '</b>' +
+     (body ? '<p class="muted" style="margin-top:4px">' + esc(body) + '</p>' : "") +
+     (when ? '<p class="small" style="margin-top:4px">' + esc(when) + '</p>' : "") +
+     (read ? "" : '<button class="btn outline smallBtn" style="margin-top:10px" data-notif-read="' +
+       esc(n.id) + '">Mark read</button>') + '</div>';
+  }).join("");
+  Array.prototype.forEach.call(box.querySelectorAll("[data-notif-read]"), function(btn){
+    btn.onclick = function(){ markNotificationRead(btn.getAttribute("data-notif-read")); };
+  });
+}
+function loadNotifications(){
+  var box = $("notifList"); if (!box) return;
+  setErr("notifErr", "");
+  if (!state.token) {
+    notifItems = [];
+    renderNotifications("Log in to see your notifications.");
+    return;
+  }
+  box.innerHTML = '<div class="empty">Loading notifications…</div>';
+  api("/api/notifications?limit=30&offset=0").then(function(d){
+    notifItems = d.notifications || d.items || [];
+    renderNotifications();
+  }).catch(function(e){
+    notifItems = [];
+    if (e.status === 404 || e.status === 503)
+      renderNotifications("The notifications service isn't live on the server yet, so nothing can appear here for now.");
+    else { renderNotifications(); setErr("notifErr", e.message); }
+  });
+}
+function markNotificationRead(id){
+  var prev = notifItems;
+  notifItems = notifItems.map(function(n){
+    return n.id === id ? Object.assign({}, n,
+      { read:true, read_at:new Date().toISOString() }) : n; });
+  renderNotifications(); setErr("notifErr", "");
+  api("/api/notifications/" + encodeURIComponent(id) + "/read",
+    { method:"POST", body:{} })
+  .catch(function(e){
+    notifItems = prev; renderNotifications(); setErr("notifErr", e.message);
+  });
+}
+function markAllNotificationsRead(){
+  var prev = notifItems;
+  notifItems = notifItems.map(function(n){
+    return Object.assign({}, n, { read:true,
+      read_at:n.read_at || new Date().toISOString() }); });
+  renderNotifications(); setErr("notifErr", "");
+  api("/api/notifications/read-all", { method:"POST", body:{} })
+  .catch(function(e){
+    notifItems = prev; renderNotifications(); setErr("notifErr", e.message);
+  });
+}
+
 /* Settings */
 var SETTINGS = [
  ["account","profile","Account","Username, Email, Password"],
+ ["security","settings","Security / MFA","Two-factor authentication"],
  ["privacy","settings","Privacy","Online Status, Permissions"],
  ["notifications","chat","Notifications","Notification Preferences"],
  ["appearance","controller","Appearance","Dark Theme, Language"],
@@ -1622,12 +1857,15 @@ function openSetting(key){
   if (key === "account") html = '<div class="card"><b>Account</b><p class="muted" style="margin-top:8px">Username: ' + esc(username()) +
     (state.user ? '<br/>Email: ' + esc(state.user.email) : '<br/>Guest account') +
     '<br/>Change password on the GameVerse website.</p></div>';
+  else if (key === "security") html = state.token ? mfaHtml()
+    : '<div class="card"><b>Security / MFA</b><p class="muted" style="margin-top:8px">Log in to manage two-factor authentication.</p></div>';
   else if (key === "privacy") html = '<div class="card" style="padding:6px 18px">' + toggleRow("online","Show online status","Friends can see when you play") + toggleRow("mic","Microphone","Ask before using mic in voice chat") + '</div>';
   else if (key === "notifications") html = '<div class="card" style="padding:6px 18px">' + toggleRow("notif","Push notifications","Game updates and friend requests") + toggleRow("notif_promo","Offers & events","Double rewards and special events") + '</div>';
   else if (key === "appearance") html = '<div class="card" style="padding:6px 18px">' + toggleRow("dark","Dark theme","GameVerse purple dark theme") + toggleRow("quality","High quality graphics","Smoother 3D rendering") + '</div>';
   else if (key === "help") html = '<div class="card"><b>Help & Support</b><p class="muted" style="margin-top:8px">Visit the GameVerse website Help page, or report an issue to the platform team.</p><button class="btn outline" onclick="window.open(WEBSITE,\'_blank\')">Open website</button></div>';
   else html = '<div class="card"><b>About GameVerse</b><p class="muted" style="margin-top:8px">Your World. Your Games.<br/>App Version 1.0.0<br/>Every game is deployed by a developer account — the app has no built-in games.</p></div>';
   d.innerHTML = html;
+  if (key === "security" && state.token) bindMfa();
   Array.prototype.forEach.call(d.querySelectorAll("[data-toggle]"), function(el){
     el.onclick = function(){ var k = "gv_set_" + el.getAttribute("data-toggle");
       var on = localStorage.getItem(k) !== "off";
@@ -1645,11 +1883,43 @@ $("goRegister").onclick = function(){ setErr("loginErr",""); show("registerScree
 $("goLogin").onclick = function(){ setErr("regErr",""); show("loginScreen"); };
 function guest(){ state.guest = true; state.user = null; enterHome(); }
 $("guestBtn").onclick = guest; $("guestBtn2").onclick = guest;
+var loginMfaRequired = false, loginUseRecovery = false;
+$("loginMfaToggle").onclick = function(){
+  loginUseRecovery = !loginUseRecovery;
+  $("loginMfaCodeWrap").style.display = loginUseRecovery ? "none" : "block";
+  $("loginRecoveryWrap").style.display = loginUseRecovery ? "block" : "none";
+  $("loginMfaToggle").textContent = loginUseRecovery
+    ? "Use authenticator code instead" : "Use a recovery code instead";
+  setErr("loginErr", "");
+};
 $("loginBtn").onclick = function(){
   var btn = $("loginBtn"); btn.disabled = true; setErr("loginErr","");
-  api("/api/auth/login", { method:"POST", body:{ email:$("loginEmail").value.trim(), password:$("loginPass").value } })
-  .then(function(d){ saveSession(d.token, d.user); enterHome(); })
-  .catch(function(e){ setErr("loginErr", e.message); })
+  var body = { email:$("loginEmail").value.trim(), password:$("loginPass").value };
+  if (loginMfaRequired) {
+    if (loginUseRecovery) body.recoveryCode = $("loginRecoveryCode").value.trim();
+    else body.mfaCode = $("loginMfaCode").value.trim();
+  }
+  api("/api/auth/login", { method:"POST", body:body })
+  .then(function(d){
+    loginMfaRequired = false; $("loginMfa").style.display = "none";
+    $("loginMfaCode").value = ""; $("loginRecoveryCode").value = "";
+    btn.textContent = "Log in";
+    saveSession(d.token, d.user); enterHome();
+  })
+  .catch(function(e){
+    if (e.data && e.data.mfaRequired === true) {
+      var wasRequired = loginMfaRequired;
+      loginMfaRequired = true;
+      $("loginMfa").style.display = "block";
+      btn.textContent = "Verify & log in";
+      $("loginMfaCode").value = "";
+      setErr("loginErr", wasRequired
+        ? "That code was not accepted. Enter a fresh 6-digit code, or use a recovery code."
+        : "MFA code required — enter it above, then tap Verify & log in.");
+      var focusEl = loginUseRecovery ? $("loginRecoveryCode") : $("loginMfaCode");
+      if (focusEl) focusEl.focus();
+    } else setErr("loginErr", e.message);
+  })
   .then(function(){ btn.disabled = false; });
 };
 $("regBtn").onclick = function(){
@@ -1660,7 +1930,10 @@ $("regBtn").onclick = function(){
   .catch(function(e){ setErr("regErr", e.message); })
   .then(function(){ btn.disabled = false; });
 };
+$("notifRefresh").onclick = loadNotifications;
+$("notifReadAll").onclick = markAllNotificationsRead;
 $("logoutBtn").onclick = function(){
+  mfaEnrollData = null; notifItems = []; setNotifBadge(0);
   if (state.guest) { show("loginScreen"); return; }
   if (state.token) api("/api/auth/logout", { method:"POST", body:{} }).catch(function(){});
   saveSession("", null); state.guest = false; show("welcomeScreen");
