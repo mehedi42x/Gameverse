@@ -108,6 +108,13 @@ input:focus{border-color:var(--vio)}
 .hudIconBtn:active{transform:scale(.9);background:rgba(124,58,237,.75)}
 .hudIconBtn svg{width:27px;height:27px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 5px rgba(0,0,0,.55))}
 #chatBtn{left:calc(14px + env(safe-area-inset-left))}
+#micBtn{left:calc(78px + env(safe-area-inset-left))}
+#micBtn .micSlash{display:none}
+#micBtn.muted{opacity:.75}
+#micBtn.muted .micSlash{display:block;stroke:#f43f5e}
+#micBtn.live{border-color:#4ade80;background:rgba(20,83,45,.55)}
+#micBtn.speaking{box-shadow:0 0 0 4px rgba(74,222,128,.55),0 8px 26px rgba(0,0,0,.4)}
+#voiceStatus{position:fixed;top:calc(74px + env(safe-area-inset-top));left:calc(14px + env(safe-area-inset-left));z-index:8;max-width:46vw;background:rgba(13,7,38,.55);backdrop-filter:blur(10px);border:1px solid rgba(168,85,247,.4);border-radius:999px;padding:5px 12px;color:#e9d5ff;font-size:11.5px;font-weight:700;pointer-events:none;display:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #gameSettingsBtn{right:calc(14px + env(safe-area-inset-right))}
 #chatDot{position:absolute;top:5px;right:6px;width:13px;height:13px;border-radius:50%;background:#f43f5e;border:2.5px solid #fff;display:none;box-shadow:0 0 12px rgba(244,63,94,.9)}
 .gamePopup{position:fixed;inset:0;z-index:20;display:none;background:rgba(5,2,20,.38)}
@@ -398,6 +405,8 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 
 <section id="gameScreen" class="screen">
  <button class="hudIconBtn" id="chatBtn" aria-label="Open chat"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></svg><span id="chatDot"></span></button>
+ <button class="hudIconBtn muted" id="micBtn" aria-label="Proximity voice chat"><svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/><path class="micSlash" d="M4 4l16 16"/></svg></button>
+ <div id="voiceStatus"></div>
  <div id="hudCenter"><span id="hudTime">0.0s</span><span class="sep">|</span><span id="hudCp">Checkpoint 0/0</span><span id="hudScoreWrap" style="display:none"><span class="sep">|</span> <span id="hudScore"></span></span><span id="hudLivesWrap" style="display:none"><span class="sep">|</span> <span id="hudLives"></span></span></div>
  <button class="hudIconBtn" id="gameSettingsBtn" aria-label="Open settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09c.24.72.86 1.24 1.51 1.51.6.22 1.3.1 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06c-.44.57-.56 1.27-.34 1.87.27.65.79 1.27 1.51 1.51H21a2 2 0 1 1 0 4h-.09c-.72.24-1.24.86-1.51 1.51z"/></svg></button>
  <div id="farmHud">
@@ -2463,6 +2472,223 @@ function respawn(){
   if (target) { game.yaw = Math.atan2(target.x - game.x, target.z - game.z); cam.yaw = game.yaw; }
   cam.init = false;
 }
+
+/* ===== Proximity voice chat (engine-controlled HUD) =====
+   Audio-only WebRTC mesh. Media peer-to-peer; API relays signals +
+   presence. Hearing 20u (bands 0-5/5-10/10-15/15-20), subscribe <18u,
+   unsubscribe >22u. STUN only (no TURN/SFU yet): strict-NAT pairs may
+   fail to connect - status shows that honestly. */
+var voice = { joined:false, muted:true, stream:null, ctx:null, analyser:null,
+  peers:{}, nearby:[], timers:[], speaking:false, status:"" };
+function voiceSetStatus(msg){
+  voice.status = msg || "";
+  var el = $("voiceStatus"); if (!el) return;
+  el.textContent = voice.status;
+  el.style.display = voice.status && state.currentScreen === "gameScreen" ? "block" : "none";
+}
+function voiceRenderBtn(){
+  var b = $("micBtn"); if (!b) return;
+  b.classList.toggle("muted", voice.muted || !voice.joined);
+  b.classList.toggle("live", voice.joined && !voice.muted);
+  b.classList.toggle("speaking", voice.speaking && !voice.muted);
+  b.setAttribute("aria-label", !voice.joined ? "Join proximity voice"
+    : voice.muted ? "Unmute microphone" : "Mute microphone");
+}
+function voiceOnEnterGame(){
+  voiceRenderBtn();
+  if (!state.token || !state.user) voiceSetStatus("🎙 Voice: log in to talk");
+  else voiceSetStatus("🎙 Tap mic — lobby voice only");
+}
+function voiceVolumeFor(d){ /* mirrors shared-types proximityVolume */
+  if (d > 20) return 0; if (d <= 5) return 1; if (d <= 10) return 0.7;
+  if (d <= 15) return 0.4; return 0.15;
+}
+function voiceSignal(toUser, type, payload){
+  return api("/api/voice/signal", { method:"POST", body:{
+    gameId: currentGame.id, roomId:"main", toUser:toUser, type:type, payload:payload } })
+    .catch(function(){});
+}
+function voicePresence(){
+  if (!voice.joined || !currentGame || !game) return Promise.resolve();
+  return api("/api/voice/presence", { method:"POST", body:{
+    gameId: currentGame.id, roomId:"main",
+    x: game.x, y: game.y, z: game.z, muted: voice.muted } })
+  .then(function(){
+    return api("/api/voice/presence?gameId=" + encodeURIComponent(currentGame.id) + "&roomId=main");
+  }).then(function(d){
+    voice.nearby = d.nearby || [];
+    voiceSyncPeers();
+    var names = voice.nearby.filter(function(n){ return n.distance <= 20; })
+      .map(function(n){ return n.username + (n.muted ? " 🔇" : ""); });
+    voiceSetStatus(voice.muted ? "🎙 Muted" + (names.length ? " · near: " + names.join(", ") : "")
+      : "🎙 Live" + (names.length ? " · " + names.join(", ") : " · nobody in earshot"));
+  }).catch(function(){ voiceSetStatus("🎙 Voice connection problem"); });
+}
+function voiceSyncPeers(){
+  var seen = {};
+  voice.nearby.forEach(function(n){
+    seen[n.userId] = n;
+    var peer = voice.peers[n.userId];
+    if (!peer && n.distance <= 18) peer = voiceCreatePeer(n.userId, n.username);
+    if (peer) {
+      peer.distance = n.distance;
+      if (peer.gain) peer.gain.gain.value = voiceVolumeFor(n.distance);
+      if (n.distance > 22) voiceClosePeer(n.userId);
+    }
+  });
+  Object.keys(voice.peers).forEach(function(id){
+    if (!seen[id]) voiceClosePeer(id); /* left room / stale presence */
+  });
+}
+function voiceCreatePeer(userId, username){
+  var pc = new RTCPeerConnection({ iceServers:[
+    { urls:"stun:stun.l.google.com:19302" },
+    { urls:"stun:stun1.l.google.com:19302" } ] });
+  var peer = { pc:pc, username:username || "Player", gain:null,
+    audio:null, pendingIce:[], distance:99 };
+  voice.peers[userId] = peer;
+  if (voice.stream) voice.stream.getAudioTracks().forEach(function(t){
+    pc.addTrack(t, voice.stream); });
+  pc.onicecandidate = function(e){
+    if (e.candidate) voiceSignal(userId, "ice", { candidate:e.candidate.toJSON() });
+  };
+  pc.ontrack = function(e){
+    var stream = e.streams[0];
+    peer.audio = document.createElement("audio");
+    peer.audio.autoplay = true; peer.audio.srcObject = stream;
+    peer.audio.muted = true; /* playout through GainNode for proximity */
+    document.body.appendChild(peer.audio);
+    try {
+      if (!voice.ctx) voice.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      var src = voice.ctx.createMediaStreamSource(stream);
+      peer.gain = voice.ctx.createGain();
+      peer.gain.gain.value = voiceVolumeFor(peer.distance);
+      src.connect(peer.gain); peer.gain.connect(voice.ctx.destination);
+      peer.analyser = voice.ctx.createAnalyser(); peer.analyser.fftSize = 512;
+      src.connect(peer.analyser);
+    } catch(err) { peer.audio.muted = false; peer.audio.volume = voiceVolumeFor(peer.distance); }
+  };
+  pc.onconnectionstatechange = function(){
+    if (pc.connectionState === "failed") {
+      voiceSetStatus("🎙 Couldn't connect to " + peer.username + " (network/NAT)");
+      voiceClosePeer(userId);
+    }
+  };
+  /* Deterministic initiator avoids offer glare. */
+  if (state.user && state.user.id < userId) {
+    pc.createOffer().then(function(offer){
+      return pc.setLocalDescription(offer).then(function(){
+        voiceSignal(userId, "offer", { sdp: pc.localDescription.sdp, type:"offer" });
+      });
+    }).catch(function(){});
+  }
+  return peer;
+}
+function voiceClosePeer(userId){
+  var peer = voice.peers[userId]; if (!peer) return;
+  delete voice.peers[userId];
+  try { peer.pc.close(); } catch(e) {}
+  if (peer.audio) peer.audio.remove();
+}
+function voicePollSignals(){
+  if (!voice.joined || !currentGame) return;
+  api("/api/voice/signal?gameId=" + encodeURIComponent(currentGame.id) + "&roomId=main")
+  .then(function(d){
+    (d.signals || []).forEach(function(sig){
+      var peer = voice.peers[sig.fromUser]
+        || voiceCreatePeer(sig.fromUser, "Player");
+      var pc = peer.pc, pl = sig.payload || {};
+      if (sig.type === "offer") {
+        pc.setRemoteDescription({ type:"offer", sdp:pl.sdp }).then(function(){
+          peer.pendingIce.forEach(function(c){ pc.addIceCandidate(c).catch(function(){}); });
+          peer.pendingIce = [];
+          return pc.createAnswer();
+        }).then(function(ans){
+          return pc.setLocalDescription(ans);
+        }).then(function(){
+          voiceSignal(sig.fromUser, "answer",
+            { sdp: pc.localDescription.sdp, type:"answer" });
+        }).catch(function(){});
+      } else if (sig.type === "answer") {
+        pc.setRemoteDescription({ type:"answer", sdp:pl.sdp }).then(function(){
+          peer.pendingIce.forEach(function(c){ pc.addIceCandidate(c).catch(function(){}); });
+          peer.pendingIce = [];
+        }).catch(function(){});
+      } else if (sig.type === "ice" && pl.candidate) {
+        if (pc.remoteDescription) pc.addIceCandidate(pl.candidate).catch(function(){});
+        else peer.pendingIce.push(pl.candidate);
+      }
+    });
+  }).catch(function(){});
+}
+function voiceSpeakingLoop(){
+  if (!voice.joined) return;
+  var speaking = false;
+  if (voice.analyser && !voice.muted) {
+    var buf = new Uint8Array(voice.analyser.fftSize);
+    voice.analyser.getByteTimeDomainData(buf);
+    var sum = 0;
+    for (var i = 0; i < buf.length; i++) { var v = (buf[i] - 128) / 128; sum += v * v; }
+    speaking = Math.sqrt(sum / buf.length) > 0.04;
+  }
+  if (speaking !== voice.speaking) { voice.speaking = speaking; voiceRenderBtn(); }
+}
+function voiceJoin(){
+  if (!state.token || !state.user) {
+    toast("Log in to use proximity voice chat");
+    voiceSetStatus("🎙 Voice: log in to talk"); return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia
+      || typeof RTCPeerConnection === "undefined") {
+    toast("Voice chat is not supported on this device");
+    voiceSetStatus("🎙 Voice not supported here"); return;
+  }
+  voiceSetStatus("🎙 Asking microphone permission…");
+  navigator.mediaDevices.getUserMedia({ audio:{
+      echoCancellation:true, noiseSuppression:true, autoGainControl:true },
+    video:false })
+  .then(function(stream){
+    voice.stream = stream; voice.joined = true; voice.muted = false;
+    try {
+      if (!voice.ctx) voice.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (voice.ctx.state === "suspended") voice.ctx.resume();
+      var src = voice.ctx.createMediaStreamSource(stream);
+      voice.analyser = voice.ctx.createAnalyser(); voice.analyser.fftSize = 512;
+      src.connect(voice.analyser); /* analyser only, no local playback */
+    } catch(e) {}
+    voiceRenderBtn(); voicePresence().then(voicePollSignals); /* lobby presence first: signaling is lobby-scoped */
+    voice.timers.push(setInterval(voicePresence, 2000));
+    voice.timers.push(setInterval(voicePollSignals, 1500));
+    voice.timers.push(setInterval(voiceSpeakingLoop, 150));
+    toast("🎙 Lobby voice on — nearby lobby players can hear you");
+  }).catch(function(){
+    voice.joined = false; voice.muted = true; voiceRenderBtn();
+    voiceSetStatus("🎙 Microphone permission denied");
+    toast("Microphone permission denied — voice stays off");
+  });
+}
+function voiceSetMuted(m){
+  voice.muted = m;
+  if (voice.stream) voice.stream.getAudioTracks().forEach(function(t){ t.enabled = !m; });
+  voiceRenderBtn(); voicePresence();
+}
+function voiceLeave(){
+  if (!voice.joined && !voice.stream) { voiceSetStatus(""); return; }
+  var gid = currentGame ? currentGame.id : null;
+  voice.timers.forEach(clearInterval); voice.timers = [];
+  Object.keys(voice.peers).forEach(voiceClosePeer);
+  if (voice.stream) voice.stream.getTracks().forEach(function(t){ t.stop(); });
+  voice.stream = null; voice.joined = false; voice.muted = true;
+  voice.speaking = false; voice.nearby = [];
+  voiceRenderBtn(); voiceSetStatus("");
+  if (gid && state.token) api("/api/voice/presence?gameId="
+    + encodeURIComponent(gid) + "&roomId=main", { method:"DELETE" }).catch(function(){});
+}
+on("micBtn", function(){
+  if (!voice.joined) voiceJoin();
+  else voiceSetMuted(!voice.muted);
+});
+
 function startGame(gameInfo, sceneData){
   if (gameInfo && sceneData) {
     if (sceneData.format !== "3d") {
@@ -2506,7 +2732,7 @@ function startGame(gameInfo, sceneData){
   $("winTitle").textContent = "🏆 Finished!"; $("againBtn").textContent = "Play again";
   closePopups();
   setOrientation("landscape");
-  show("gameScreen"); resize(); initGL();
+  show("gameScreen"); resize(); initGL(); voiceOnEnterGame();
   setTimeout(resize, 350); setTimeout(resize, 800);
   perfStats.cpuMs = 0; perfStats.drawMs = 0; perfStats.physMs = 0;
   perfStats.frameMs = 0; perfStats.fps = 0;
@@ -2519,6 +2745,7 @@ function stopGame(){
   var fb = $("farmInteractBtn"); if (fb) fb.style.display = "none";
   var fh = $("farmHud"); if (fh) fh.style.display = "none";
   var hb = $("farmHotbar"); if (hb) hb.style.display = "none";
+  voiceLeave();
   cancelAnimationFrame(raf); closePopups(); setOrientation("portrait");
   var po = $("profilerOverlay"); if (po) po.style.display = "none";
 }
