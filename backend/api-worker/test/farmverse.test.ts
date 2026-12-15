@@ -247,7 +247,7 @@ test("generated games/farmverse/scene.json is a valid farming scene", () => {
   assert.equal(scene.farming.enabled, true);
   assert.equal(scene.farming.currencyName, "Farm Coins");
   assert.equal(scene.farming.startingCoins, 500);
-  assert.equal(scene.farming.plots.length, 24);
+  assert.equal(scene.farming.plots.length, 72);
   assert.equal(scene.farming.crops.length, 28);
   assert.deepEqual(scene.farming.crops.map((c: any) => c.id),
     ["carrot", "potato", "tomato", "wheat", "corn", "cabbage",
@@ -269,24 +269,30 @@ test("generated games/farmverse/scene.json is a valid farming scene", () => {
   }
   assert.equal((byId.get("shop") as any).type, "shop");
   assert.equal((byId.get("market") as any).type, "market");
-  assert.equal((byId.get("barn") as any).type, "barn");
+  assert.equal(byId.get("barn"), undefined); // v2: no houses/barns
+  assert.ok(!scene.objects.some((o: any) => o.type === "house"));
   assert.equal(scene.finish, undefined);
   assert.equal(scene.rules.lives, undefined); // no health bar
   assert.equal(scene.voidY, -25);
   assert.deepEqual(scene.bounds,
-    { minX: -45.6, maxX: 45.6, minZ: -33.6, maxZ: 33.6 });
+    { minX: -40.6, maxX: 40.6, minZ: -60.6, maxZ: 60.6 });
   assert.equal(scene.farming.ownerName, "Mehedi");
-  // Small dense plots: 12 unlocked start, 12 locked expansion.
-  assert.equal(scene.farming.plots.filter((p: any) => !p.locked).length, 12);
-  assert.equal(scene.farming.plots.filter((p: any) => p.locked).length, 12);
+  // v2 multiplayer: 6 lands x 12 plots, every land fully unlocked.
+  assert.equal(scene.farming.multiplayer.enabled, true);
+  assert.equal(scene.farming.multiplayer.maxPlayers, 6);
+  assert.equal(scene.farming.plots.filter((p: any) => p.locked).length, 0);
+  for (let slot = 0; slot < 6; slot++) {
+    assert.equal(scene.farming.plots.filter((p: any) => p.land === slot).length, 12);
+    assert.equal((byId.get(`board-land-${slot}`) as any).type, "sign");
+  }
   assert.equal(scene.farming.crops.filter((c: any) => c.premium).length, 18);
   for (const t of ["rare", "epic", "legendary", "mythic"])
     assert.equal(scene.farming.crops.filter((c: any) => c.tier === t).length, 3, t);
   assert.equal((byId.get("shop") as any).solid, true);
   assert.equal((byId.get("market") as any).solid, true);
-  // Owner name only on house-front board.
+  // Owner name is rendered on the land board in 3D, not in messages.
   for (const o of scene.objects) {
-    if (o.logic?.message?.includes("Mehedi")) assert.equal(o.id, "sign-owner");
+    assert.ok(!o.logic?.message?.includes("Mehedi"), o.id);
   }
   assert.equal((byId.get("shopkeeper") as any).type, "npc");
   assert.equal((byId.get("marketkeeper") as any).type, "npc");
