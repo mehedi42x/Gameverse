@@ -5,7 +5,7 @@
  * developer account. Deterministic (seeded PRNG for flowers only;
  * everything else is fixed layout). NO level data is built into the app.
  *
- * Layout v2.1 MULTIPLAYER (units ~metres, ground top y=0):
+ * Layout v2.2 MULTIPLAYER (units ~metres, ground top y=0):
  *   - One long central road; 6 lands, 3 on each side of the road.
  *     Lobby max 6 players, one land (slot 0-5) per player, 36 small
  *     plots per land: first 12 open, then groups of 12 unlock by
@@ -109,23 +109,20 @@ const add = (o) => objects.push({
 });
 const msg = (message) => ({ onTouch: "message", amount: 0, message, target: "" });
 
-// Small stores at the north end. Solid AABB incl. counter: the
-// character CANNOT enter; buying happens at the front counter point.
-add({ id: "shop", type: "shop", x: -10, y: 2.6, z: -54.2, sx: 6, sy: 5.2, sz: 6.4,
+// Square shop rooms at the north end: open front, high awning,
+// interior visible, NO front display stall. Solid AABB incl.
+// counter: character CANNOT enter; buy at the front counter.
+add({ id: "shop", type: "shop", x: -10, y: 2.6, z: -54.2, sx: 6.4, sy: 5.2, sz: 6.4,
   color: "#fde68a", texture: "wood", solid: true, logic: msg("STORE") });
 add({ id: "shopkeeper", type: "npc", x: -10, y: 0.9, z: -53.2, sx: 0.9, sy: 1.8, sz: 0.9,
   color: "#0284c7", texture: "none", solid: true, logic: msg("STORE") });
-add({ id: "market", type: "market", x: 10, y: 2.6, z: -54.2, sx: 6, sy: 5.2, sz: 6.4,
+add({ id: "market", type: "market", x: 10, y: 2.6, z: -54.2, sx: 6.4, sy: 5.2, sz: 6.4,
   color: "#f59e0b", texture: "wood", solid: true, logic: msg("SELL STORE") });
 add({ id: "marketkeeper", type: "npc", x: 10, y: 0.9, z: -53.2, sx: 0.9, sy: 1.8, sz: 0.9,
   color: "#d97706", texture: "none", solid: true, logic: msg("SELL STORE") });
 const SHOP_POINT = { x: -10, y: 0, z: -49.7 };
 const MARKET_POINT = { x: 10, y: 0, z: -49.7 };
 const SPAWN = { x: 0, y: 0, z: 50 };
-for (const [i, [x, z]] of [[-14.2, -50.6], [-5.8, -50.6], [5.8, -50.6], [14.2, -50.6]].entries()) {
-  add({ id: `crate-${i + 1}`, type: "box", x, y: 0.45, z, sx: 0.9, sy: 0.9, sz: 0.9,
-    color: "#b45309", texture: "wood", solid: true });
-}
 
 // 6 lands x 36 small plots (same 1.6 size). First 12 open; plots
 // 13-24 and 25-36 unlock as groups of 12 for one group price.
@@ -323,7 +320,7 @@ for (let slot = 0; slot < 6; slot++) {
 }
 for (const id of ["shop", "market"]) {
   const o = objects.find((x) => x.id === id);
-  if (!o || !o.solid || o.sy < 5) throw new Error(`${id} must be tall + solid`);
+  if (!o || !o.solid || o.sy < 5 || o.sx !== o.sz) throw new Error(`${id} must be tall, square + solid`);
 }
 for (const o of objects) {
   if (o.id.includes("-vine-")) continue; // vines grow ON the fence
@@ -365,7 +362,7 @@ const out = join(dirname(fileURLToPath(import.meta.url)), "..",
   "games", "farmverse", "scene.json");
 writeFileSync(out, JSON.stringify(scene, null, 1) + "\n");
 console.log(JSON.stringify({
-  game: "FarmVerse", version: "2.1.0", multiplayer: true,
+  game: "FarmVerse", version: "2.2.0", multiplayer: true,
   lands: 6, plotsPerLand: 36, plots: plots.length, crops: CROPS.length,
   objects: objects.length, platforms: platforms.length, flowers,
   spawn: SPAWN, shop: SHOP_POINT, market: MARKET_POINT,
