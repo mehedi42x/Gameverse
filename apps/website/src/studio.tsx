@@ -15,7 +15,8 @@
  // animation speed is deg/sec for spin, units/sec otherwise.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { api, getToken, ApiError, type ApiAsset, type ApiGame, type ApiUser } from "./api";
+import { api, getToken, ApiError, type ApiAsset, type ApiAuditFinding,
+  type ApiAuditReport, type ApiGame, type ApiUser } from "./api";
 import VisualCanvas, { VISUAL_NODE_TYPES, VISUAL_EVENTS, makeVisualNode,
   parseVisualGraph } from "./visual-canvas";
 import "./studio.css";
@@ -488,6 +489,47 @@ function nextVersion(v?: string | null): string {
   return m ? `${m[1]}.${m[2]}.${Number(m[3]) + 1}` : "1.0.0";
 }
 
+/* -------------------------------------------------------- audit panel */
+/** Honest status wording: never claim an audit ran/passed unless the
+ *  server status actually says so. queued_disabled = recorded, but the
+ *  auditor is not configured yet, so nothing has been audited. */
+function auditStatusText(status?: string | null, message?: string | null): string {
+  const s = (status ?? "").trim().toLowerCase();
+  const extra = message?.trim() ? ` ${message.trim()}` : "";
+  switch (s) {
+    case "queued_disabled":
+      return `Queued — the auditor is not configured yet, so this submission has not been audited yet.${extra}`;
+    case "queued": case "pending":
+      return `Queued — waiting for the auditor to run.${extra}`;
+    case "running": case "in_progress": case "processing":
+      return `Audit running…${extra}`;
+    case "completed": case "complete": case "done": case "finished":
+      return `Audit completed — see the report below.${extra}`;
+    case "passed": case "pass":
+      return `Audit passed.${extra}`;
+    case "failed": case "error":
+      return `Audit failed.${extra}`;
+    case "":
+      return message?.trim() ?? "Submitted — refresh the reports list for its status.";
+    default:
+      return `Status: ${status}.${extra}`;
+  }
+}
+const auditReportSource = (r: ApiAuditReport) => r.sourceUrl ?? r.source_url ?? "";
+const auditReportMarkdown = (r: ApiAuditReport) =>
+  r.markdown ?? r.reportMarkdown ?? r.report_markdown ?? "";
+function auditFindingText(f: ApiAuditFinding | string): string {
+  if (typeof f === "string") return f;
+  const head = [f.severity ? `[${f.severity}]` : "", f.title ?? f.message ?? f.rule ?? ""]
+    .filter(Boolean).join(" ");
+  const where = (f.file ?? f.path)
+    ? `${f.file ?? f.path}${typeof f.line === "number" ? `:${f.line}` : ""}` : "";
+  const body = f.detail ?? f.description ??
+    (f.title && f.message && f.message !== f.title ? f.message : "");
+  return [head, where, body].filter(Boolean).join(" — ") ||
+    JSON.stringify(f);
+}
+
 /* ------------------------------------------------------------ viewport */
 interface Cam { yaw: number; pitch: number; zoom: number; cx: number; cy: number; tx: number; tz: number }
 function project(cam: Cam, w: number, h: number, x: number, y: number, z: number) {
@@ -575,6 +617,15 @@ function Studio() {
   const [assets, setAssets] = useState<ApiAsset[] | null>(null);
   const [assetNote, setAssetNote] = useState("");
   const [assetBusy, setAssetBusy] = useState(false);
+  // Source-code auditor panel (selected game only).
+  const [auditUrl, setAuditUrl] = useState("");
+  const [auditStatus, setAuditStatus] = useState("");
+  const [auditBusy, setAuditBusy] = useState(false);
+  const [auditReports, setAuditReports] = useState<ApiAuditReport[] | null>(null);
+  const [auditNote, setAuditNote] = useState("");
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditSelectedId, setAuditSelectedId] = useState("");
+  const auditGameRef = useRef("");
   // Assumed asset endpoint takes base64 JSON, so uploads are capped
   // small on the client; bigger files are reported, never silently sent.
   const ASSET_UPLOAD_CAP = 2_000_000;
@@ -666,6 +717,59 @@ function Studio() {
   const game = games.find((g) => g.id === gameId);
   const errors = useMemo(() => validate(scene), [scene]);
 
+  const loadAuditReports = useCallback(async (gameIdToLoad: string) => {
+    if (!gameIdToLoad) { setAuditReports(null); return; }
+    setAuditLoading(true);
+    try {
+      const r = await api.auditReports(gameIdToLoad);
+      if (auditGameRef.current !== gameIdToLoad) return; // game switched
+      setAuditReports(r.reports ?? r.items ?? []); setAuditNote("");
+    } catch (e) {
+      if (auditGameRef.current !== gameIdToLoad) return;
+      const st = (e as ApiError)?.status;
+      setAuditReports([]);
+      setAuditNote(st === 404 || st === 503
+        ? "The audit reports endpoint isn't live on the server yet, so there are no reports to list."
+        : `Could not load audit reports: ${(e as Error).message}`);
+    } finally {
+      if (auditGameRef.current === gameIdToLoad) setAuditLoading(false);
+    }
+  }, []);
+  const submitAudit = async () => {
+    if (!game || auditBusy) return;
+    const sourceUrl = auditUrl.trim();
+    let parsed: URL;
+    try { parsed = new URL(sourceUrl); } catch {
+      setAuditStatus("Enter a valid GitHub repository or archive URL first."); return;
+    }
+    if (parsed.protocol !== "https:" ||
+        !["github.com", "codeload.github.com", "api.github.com"].includes(parsed.hostname)) {
+      setAuditStatus("Source must be an https:// GitHub repository or archive URL " +
+        "(github.com / codeload.github.com)."); return;
+    }
+    setAuditBusy(true); setAuditStatus("Submitting for audit…");
+    try {
+      const r = await api.submitAudit(game.id, sourceUrl);
+      const status = r.status ?? r.report?.status ?? r.audit?.status ?? r.job?.status;
+      setAuditStatus(auditStatusText(status, r.message));
+      const reportId = r.report?.id ?? r.audit?.id ?? r.id;
+      if (reportId) setAuditSelectedId(reportId);
+    } catch (e) {
+      // queued_disabled may arrive as an error body — surface it honestly
+      // instead of calling the submission a failure or a success.
+      const payload = (e as ApiError)?.payload as
+        { status?: string; message?: string } | undefined;
+      const st = (e as ApiError)?.status;
+      setAuditStatus(payload?.status
+        ? auditStatusText(payload.status, payload.message)
+        : st === 404 || st === 503
+          ? "The audit submit endpoint isn't live on the server yet — nothing was submitted."
+          : `Submit failed: ${(e as Error).message}`);
+    } finally { setAuditBusy(false); }
+    loadAuditReports(game.id);
+  };
+  const auditSelected = (auditReports ?? []).find((r) => r.id === auditSelectedId) ?? null;
+
   const commit = useCallback((next: Scene) => {
     undoRef.current.push(clone(scene)); if (undoRef.current.length > 60) undoRef.current.shift();
     redoRef.current = []; lastEditRef.current = { key: "", at: 0 };
@@ -698,6 +802,12 @@ function Studio() {
   }, [gameId]);
   useEffect(() => { if (user?.developerEnabled) loadGames().catch((e) => setError((e as Error).message)); }, [user, loadGames]);
   useEffect(() => { if (gameId) loadAssets(gameId); }, [gameId, loadAssets]);
+  useEffect(() => {
+    auditGameRef.current = gameId;
+    setAuditStatus(""); setAuditReports(null); setAuditNote("");
+    setAuditSelectedId(""); setAuditLoading(false);
+    if (gameId) loadAuditReports(gameId);
+  }, [gameId, loadAuditReports]);
 
   // Load scene: local autosave first, else published scene, else template.
   // v3 scenes are migrated to v4 in memory (objects/triggers/rules/sky defaults).
@@ -1622,6 +1732,76 @@ function Studio() {
           </div>
         ))}
       </section>
+      {game && (
+      <section className="codepanel auditpanel">
+        <h3>🔍 Source-code audit — {game.title}</h3>
+        <p className="muted">Submit a GitHub repository or archive URL for this
+          game and the auditor checks that source. Reports are shown as plain
+          text below.</p>
+        <form className="row auditrow" onSubmit={(e) => { e.preventDefault(); submitAudit(); }}>
+          <input type="url" value={auditUrl} disabled={auditBusy}
+            aria-label="GitHub repository or archive URL"
+            placeholder="https://github.com/owner/repo  or  https://github.com/owner/repo/archive/refs/heads/main.zip"
+            onChange={(e) => setAuditUrl(e.target.value)} />
+          <button type="submit" className="primary"
+            disabled={auditBusy || !auditUrl.trim()}>
+            {auditBusy ? "Submitting…" : "Submit for audit"}</button>
+          <button type="button" disabled={auditLoading}
+            onClick={() => loadAuditReports(game.id)}>
+            {auditLoading ? "Refreshing…" : "↻ Refresh reports"}</button>
+        </form>
+        {auditStatus && <p className="auditstatus" role="status">{auditStatus}</p>}
+        <h4>Audit reports</h4>
+        {auditReports === null && <p className="muted">Loading audit reports…</p>}
+        {auditNote && <p className="muted">{auditNote}</p>}
+        {auditReports !== null && auditReports.length === 0 && !auditNote &&
+          <p className="muted">No audit reports for this game yet — submit a source URL above.</p>}
+        <div className="auditlist">
+          {(auditReports ?? []).map((r) => (
+            <button key={r.id} type="button"
+              className={`audititem${r.id === auditSelectedId ? " on" : ""}`}
+              onClick={() => setAuditSelectedId(r.id === auditSelectedId ? "" : r.id)}>
+              <span>{auditStatusText(r.status)}</span>
+              <small>
+                {r.created_at ? new Date(r.created_at).toLocaleString() : r.id}
+                {auditReportSource(r) ? ` · ${auditReportSource(r)}` : ""}
+                {Array.isArray(r.findings)
+                  ? ` · ${r.findings.length} finding(s)` : ""}
+              </small>
+            </button>
+          ))}
+        </div>
+        {auditSelected && (
+          <div className="auditdetail">
+            <h4>Report — {auditStatusText(auditSelected.status)}</h4>
+            {auditReportSource(auditSelected) &&
+              <p className="muted">Source: {auditReportSource(auditSelected)}</p>}
+            {typeof auditSelected.summary === "string" && auditSelected.summary &&
+              <><h5>Summary</h5><pre className="audittext">{auditSelected.summary}</pre></>}
+            {auditSelected.summary && typeof auditSelected.summary === "object" &&
+              <><h5>Summary</h5>
+                <pre className="audittext">{JSON.stringify(auditSelected.summary, null, 2)}</pre></>}
+            {Array.isArray(auditSelected.findings) && auditSelected.findings.length > 0 &&
+              <><h5>Findings ({auditSelected.findings.length})</h5>
+                <ul className="auditfindings">
+                  {auditSelected.findings.map((f, i) => (
+                    <li key={i}>{auditFindingText(f)}</li>))}
+                </ul></>}
+            {typeof auditSelected.findings === "string" && auditSelected.findings &&
+              <><h5>Findings</h5><pre className="audittext">{auditSelected.findings}</pre></>}
+            {auditReportMarkdown(auditSelected) &&
+              <><h5>Report (markdown, shown as text)</h5>
+                <pre className="audittext">{auditReportMarkdown(auditSelected)}</pre></>}
+            {!auditSelected.summary &&
+              !(Array.isArray(auditSelected.findings) && auditSelected.findings.length) &&
+              !(typeof auditSelected.findings === "string" && auditSelected.findings) &&
+              !auditReportMarkdown(auditSelected) &&
+              <p className="muted">No findings, summary or report text returned
+                for this report yet — {auditStatusText(auditSelected.status)}</p>}
+          </div>
+        )}
+      </section>
+      )}
     </div>
   );
 }

@@ -84,6 +84,32 @@ export interface ApiAsset {
   size?: number; kind?: string; url?: string | null; created_at?: string;
   [key: string]: unknown;
 }
+// Developer source-code audit (Studio auditor panel). Field spellings are
+// tolerated in both camelCase and snake_case; the UI renders every value
+// as plain text, never HTML. `queued_disabled` means the submission was
+// recorded but no auditor is configured to run it yet.
+export interface ApiAuditFinding {
+  id?: string; severity?: string; title?: string; message?: string;
+  detail?: string; description?: string; file?: string; path?: string;
+  line?: number; rule?: string; category?: string;
+  [key: string]: unknown;
+}
+export interface ApiAuditReport {
+  id: string; game_id?: string; gameId?: string; status?: string;
+  source_url?: string; sourceUrl?: string;
+  summary?: string | Record<string, unknown> | null;
+  markdown?: string | null; report_markdown?: string | null;
+  reportMarkdown?: string | null;
+  findings?: ApiAuditFinding[] | string[] | string | null;
+  created_at?: string; updated_at?: string; completed_at?: string | null;
+  [key: string]: unknown;
+}
+export interface ApiAuditSubmitResult {
+  ok?: boolean; status?: string; message?: string; id?: string;
+  report?: ApiAuditReport; audit?: ApiAuditReport;
+  job?: { id?: string; status?: string; [key: string]: unknown };
+  [key: string]: unknown;
+}
 
 async function call<T>(path: string, init: RequestInit = {}, base = API): Promise<T> {
   const token = getToken();
@@ -147,6 +173,16 @@ export const api = {
     call<{ asset?: ApiAsset; assets?: ApiAsset[] }>(
       `/api/developer/games/${encodeURIComponent(gameId)}/assets`,
       { method: "POST", body: JSON.stringify(asset) }),
+  // Source-code audit: submit a GitHub repo/archive URL for the selected
+  // game, then list its audit reports. Owner-only on the backend; the
+  // session token rides along via call() like every other developer route.
+  submitAudit: (gameId: string, sourceUrl: string) =>
+    call<ApiAuditSubmitResult>(
+      `/api/developer/games/${encodeURIComponent(gameId)}/audit/submit`,
+      { method: "POST", body: JSON.stringify({ sourceUrl }) }),
+  auditReports: (gameId: string) =>
+    call<{ reports?: ApiAuditReport[]; items?: ApiAuditReport[] }>(
+      `/api/developer/games/${encodeURIComponent(gameId)}/audit/reports`),
   logout: async () => { try { return await call("/api/auth/logout", { method: "POST", body: "{}" }); } finally { setToken(null); } },
   enableDeveloper: () => call("/api/me/developer", { method: "POST", body: "{}" }),
   setCharacter: (characterType: "boy" | "girl") =>
