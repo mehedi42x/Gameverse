@@ -530,3 +530,152 @@ export function validateAsset(name: string, size: number): { ok: boolean; kind?:
   if (/[\\/]|\.\./.test(name)) return { ok: false, error: "Asset name must not contain paths" };
   return { ok: true, kind: rule.kind };
 }
+
+/* ---- C++20 developer mode (Phase 4/5 transition) ----
+   Studio C++ surface over the same sandboxed bytecode: #include "gv/sdk.hpp",
+   gv::sdk::message/add_score/... , bool/auto/constexpr, using namespace.
+   Honest scope: safe C++ subset, NOT full ISO C++ -> WASM yet (no classes
+   with vtables, templates, exceptions, STL containers, pointers/references
+   to host memory). Target pipeline remains C++20 -> restricted WASM. */
+export const GV_CPP_HEADER = `/* gv/sdk.hpp - GameVerse C++20 SDK (capability API only) */
+namespace gv::sdk {
+void message(const char*); int score(); void add_score(int);
+int lives(); void heal(int); void damage(int); void win(); void lose();
+void teleport(float,float,float); float player_x(); float player_y(); float player_z();
+float time(); int random_int(int); int collected_count(); void play_sound(const char*);
+}
+extern "C" { void gv_on_start(); void gv_on_update(float); void gv_on_collect(int); void gv_on_touch(int); }
+`;
+const CPP_SDK_MAP: Record<string, string> = {
+  message: "gv_message", score: "gv_score", add_score: "gv_add_score",
+  lives: "gv_lives", heal: "gv_heal", damage: "gv_damage", win: "gv_win",
+  lose: "gv_lose", teleport: "gv_teleport", player_x: "gv_player_x",
+  player_y: "gv_player_y", player_z: "gv_player_z", time: "gv_time",
+  time_seconds: "gv_time", random_int: "gv_random",
+  collected_count: "gv_collected", play_sound: "gv_play_sound",
+};
+export function compileCpp(source: string): CompileResult {
+  const flags: CFlag[] = [];
+  const lines = source.split("\n");
+  const usingSdk = /using\s+namespace\s+gv::sdk\s*;/.test(source);
+  const out: string[] = [];
+  lines.forEach((raw, i) => {
+    let s = raw;
+    if (/^\s*#\s*include\s*[<"]/.test(s)) {
+      if (/^\s*#\s*include\s*"gv\/sdk\.hpp"\s*$/.test(s)) { out.push('#include "gv.h"'); return; }
+      flags.push({ line: i + 1, kind: "preprocessor", severity: "block",
+        detail: 'Only #include "gv/sdk.hpp" is allowed in GameVerse C++' });
+      out.push(""); return;
+    }
+    if (/^\s*using\s+namespace\s+gv::sdk\s*;/.test(s)) { out.push(""); return; }
+    if (/\b(class|template|virtual|throw|try|catch|new|delete|reinterpret_cast|const_cast|dynamic_cast|std::)\b/.test(s))
+      flags.push({ line: i + 1, kind: "unsupported-cpp", severity: "block",
+        detail: "Classes/templates/exceptions/STL/new are not in the safe C++ subset yet" });
+    s = s.replace(/extern\s+"C"\s*\{?/g, "").replace(/^\s*}\s*\/\/\s*extern.*$/, "");
+    s = s.replace(/\bgv::sdk::([a-z_]+)/g, (_m, n) => CPP_SDK_MAP[n] ?? `gv_unknown_${n}`);
+    if (usingSdk) for (const [bare, mapped] of Object.entries(CPP_SDK_MAP))
+      s = s.replace(new RegExp(`\\b${bare}\\s*\\(`, "g"), `${mapped}(`);
+    s = s.replace(/\bconstexpr\b/g, "const").replace(/\bauto\b/g, "int")
+         .replace(/\bbool\b/g, "int").replace(/\btrue\b/g, "1").replace(/\bfalse\b/g, "0")
+         .replace(/\bnullptr\b/g, "0");
+    out.push(s);
+  });
+  const r = compileC(out.join("\n"));
+  const allFlags = [...flags, ...r.flags];
+  const ok = r.ok && !flags.some((f) => f.severity === "block");
+  return { ...r, ok, flags: allFlags, program: ok ? r.program : null };
+}
+
+/* ---- Visual scripting graph -> same sandboxed bytecode IR (Phase 6) ---- */
+export interface VisualNode { id: string; type: string; value?: number; text?: string;
+  x?: number; y?: number; z?: number }
+export interface VisualGraph { nodes: VisualNode[];
+  edges: { from: string; to: string; port?: string }[] }
+const VISUAL_EVENTS: Record<string, string> = {
+  on_start: "gv_on_start", on_update: "gv_on_update",
+  on_collect: "gv_on_collect", on_touch: "gv_on_touch",
+};
+export function compileVisual(graph: VisualGraph): CompileResult {
+  const errors: CError[] = []; const flags: CFlag[] = [];
+  const fail = (message: string): CompileResult => ({ ok: false,
+    errors: [{ line: 1, message }], flags, program: null,
+    stats: { lines: 0, functions: 0, instructions: 0 } });
+  if (!graph || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges))
+    return fail("Visual graph must have nodes[] and edges[]");
+  if (graph.nodes.length === 0 || graph.nodes.length > 200)
+    return fail("Visual graph must have 1..200 nodes");
+  const byId = new Map<string, VisualNode>();
+  for (const n of graph.nodes) {
+    if (!n.id || byId.has(n.id)) return fail(`Duplicate/empty node id ${n.id}`);
+    if (String(n.text ?? "").length > 200) return fail(`Node ${n.id} text too long`);
+    byId.set(n.id, n);
+  }
+  const outEdges = new Map<string, Map<string, string>>();
+  for (const e of graph.edges) {
+    if (!byId.has(e.from) || !byId.has(e.to)) return fail(`Dangling edge ${e.from}->${e.to}`);
+    const port = e.port ?? "next";
+    if (!["next", "true", "false"].includes(port)) return fail(`Bad port ${port}`);
+    if (VISUAL_EVENTS[byId.get(e.to)!.type]) return fail(`Edge into event node ${e.to}`);
+    if (!outEdges.has(e.from)) outEdges.set(e.from, new Map());
+    if (outEdges.get(e.from)!.has(port)) return fail(`Duplicate ${port} edge from ${e.from}`);
+    outEdges.get(e.from)!.set(port, e.to);
+  }
+  const strings: string[] = [];
+  const strIdx = (s: string) => { strings.push(s); return strings.length - 1; };
+  const emit = (id: string, code: Instr[], path: Set<string>, depth: number): boolean => {
+    if (depth > 64) { errors.push({ line: 1, message: "Graph chain too deep" }); return false; }
+    if (path.has(id)) { errors.push({ line: 1, message: `Cycle at node ${id}` }); return false; }
+    path.add(id);
+    const n = byId.get(id)!;
+    const next = (port: string) => outEdges.get(id)?.get(port) ?? "";
+    const val = Math.max(-100000, Math.min(100000, Math.round(Number(n.value ?? 0)) || 0));
+    let ok = true;
+    switch (n.type) {
+      case "add_score": code.push(["const", val], ["api", "gv_add_score", 1], ["pop"]); break;
+      case "message": code.push(["str", strIdx(String(n.text ?? ""))], ["api", "gv_message", 1], ["pop"]); break;
+      case "heal": code.push(["const", val], ["api", "gv_heal", 1], ["pop"]); break;
+      case "damage": code.push(["const", val], ["api", "gv_damage", 1], ["pop"]); break;
+      case "win": code.push(["api", "gv_win", 0], ["pop"]); break;
+      case "lose": code.push(["api", "gv_lose", 0], ["pop"]); break;
+      case "play_sound": code.push(["str", strIdx(String(n.text ?? ""))], ["api", "gv_play_sound", 1], ["pop"]); break;
+      case "teleport":
+        code.push(["const", Number(n.x ?? 0)], ["const", Number(n.y ?? 0)],
+          ["const", Number(n.z ?? 0)], ["api", "gv_teleport", 3], ["pop"]); break;
+      case "branch_score_ge": {
+        code.push(["api", "gv_score", 0], ["const", val], ["ge"]);
+        const jf = code.length; code.push(["jmpf", 0]);
+        const t = next("true"), f = next("false");
+        if (!t && !f) { errors.push({ line: 1, message: `Branch ${id} has no true/false edge` }); return false; }
+        if (t) ok = emit(t, code, path, depth + 1);
+        const jmp = code.length; code.push(["jmp", 0]);
+        code[jf][1] = code.length;
+        if (ok && f) ok = emit(f, code, path, depth + 1);
+        code[jmp][1] = code.length;
+        path.delete(id); return ok;
+      }
+      default:
+        errors.push({ line: 1, message: `Unknown node type ${n.type}` }); return false;
+    }
+    const nx = next("next");
+    if (ok && nx) ok = emit(nx, code, path, depth + 1);
+    path.delete(id);
+    return ok;
+  };
+  const functions: Record<string, CFunction> = {}; let instructions = 0; let anyEvent = false;
+  for (const n of graph.nodes) {
+    const ev = VISUAL_EVENTS[n.type]; if (!ev) continue;
+    anyEvent = true;
+    const code: Instr[] = [];
+    const first = outEdges.get(n.id)?.get("next") ?? "";
+    if (first && !emit(first, code, new Set(), 0))
+      return { ok: false, errors, flags, program: null,
+        stats: { lines: 0, functions: 0, instructions: 0 } };
+    code.push(["const", 0], ["ret"]);
+    functions[ev] = { params: ev === "gv_on_start" ? 0 : 1, locals: 1, code };
+    instructions += code.length;
+  }
+  if (!anyEvent) return fail("Visual graph has no event node");
+  return { ok: true, errors: [], flags,
+    program: { format: "gv-c-bytecode", version: 1, globals: 0, globalInit: [], functions, strings },
+    stats: { lines: graph.nodes.length, functions: Object.keys(functions).length, instructions } };
+}

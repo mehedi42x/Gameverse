@@ -18,8 +18,8 @@ import { handleEconomyRequest } from "../../economy-service/src/index.ts";
 import { RoomCore, decodeMove, encodePing, MSG_PING, MSG_PONG,
   MOVE_LIMITS } from "./room.ts";
 export { RoomCore } from "./room.ts";
-import { compileC, validateAsset, GV_HEADER } from "./clogic.ts";
-export { compileC, scanC, validateAsset, runC, GV_HEADER } from "./clogic.ts";
+import { compileC, compileCpp, compileVisual, validateAsset, GV_HEADER } from "./clogic.ts";
+export { compileC, compileCpp, compileVisual, scanC, validateAsset, runC, GV_HEADER } from "./clogic.ts";
 
 export interface Env {
   DB: D1Database;
@@ -1703,7 +1703,9 @@ export default {
           return reply(json({ ok: results.every((r: any) => r.ok), results }));
         }
         const src = typeof b.source === "string" ? b.source : "";
-        const compiled = compileC(src);
+        const language = b.language === "cpp" ? "cpp" : b.language === "visual" ? "visual" : "c";
+        const compiled = language === "cpp" ? compileCpp(src)
+          : language === "visual" ? compileVisual(b.graph as never) : compileC(src);
         try { await env.DB.prepare(
           `INSERT INTO code_scans (id, game_id, developer_id, ok, flags_json, source_hash)
            VALUES (?, ?, ?, ?, ?, ?)`)
@@ -1713,7 +1715,7 @@ export default {
         if (!compiled.ok && compiled.flags.some(f => f.severity === "block"))
           await auditLog(env, user.id, "clogic.blocked", "game", game.id,
             compiled.flags.map(f=>f.kind).join(",")).catch(()=>{});
-        return reply(json({ ok: compiled.ok, errors: compiled.errors,
+        return reply(json({ ok: compiled.ok, language, errors: compiled.errors,
           flags: compiled.flags, stats: compiled.stats, header: GV_HEADER }));
       }
 
@@ -1742,9 +1744,15 @@ export default {
         // Malicious/blocked code can never deploy or publish.
         let sceneObj = b.scene as Record<string, unknown> | null;
         if (b.clogic !== undefined && b.clogic !== null) {
-          const src = (b.clogic as Record<string, unknown>)?.source;
-          if (typeof src !== "string") return reply(fail(400, "clogic.source (C code) is required"));
-          const compiled = compileC(src);
+          const clogicIn = b.clogic as Record<string, unknown>;
+          const language = clogicIn?.language === "cpp" ? "cpp"
+            : clogicIn?.language === "visual" ? "visual" : "c";
+          const src = language === "visual" ? JSON.stringify(clogicIn?.graph ?? null)
+            : clogicIn?.source;
+          if (typeof src !== "string" || src === "null")
+            return reply(fail(400, "clogic.source (C/C++ code) or clogic.graph (visual) is required"));
+          const compiled = language === "cpp" ? compileCpp(src)
+            : language === "visual" ? compileVisual(clogicIn.graph as never) : compileC(src);
           try { await env.DB.prepare(
             `INSERT INTO code_scans (id, game_id, developer_id, ok, flags_json, source_hash)
              VALUES (?, ?, ?, ?, ?, ?)`)
@@ -1757,7 +1765,7 @@ export default {
             return reply(json({ ok:false, error:"C logic blocked by security scan/compile",
               errors: compiled.errors, flags: compiled.flags }, 400));
           }
-          sceneObj = { ...(sceneObj ?? {}), clogic: { language:"c", source: src,
+          sceneObj = { ...(sceneObj ?? {}), clogic: { language, source: src,
             program: compiled.program, sourceHash: await sha256Hex(src) } };
         }
         const sceneJson = JSON.stringify(sceneObj ?? null);
@@ -1833,7 +1841,10 @@ export default {
         if (version.status === "rejected") return reply(fail(403, "This version was rejected by moderation"));
         // Re-scan embedded C at publish (defense in depth / tamper check).
         try { const sc = JSON.parse(version.scene_json ?? "{}");
-          if (sc?.clogic?.source) { const re = compileC(String(sc.clogic.source));
+          if (sc?.clogic?.source) { const lang = sc.clogic.language;
+            const re = lang === "cpp" ? compileCpp(String(sc.clogic.source))
+              : lang === "visual" ? compileVisual(JSON.parse(String(sc.clogic.source)))
+              : compileC(String(sc.clogic.source));
             if (!re.ok) return reply(fail(403, "C logic failed security scan; publish blocked")); }
         } catch { return reply(fail(400, "Stored scene is corrupted")); }
         // Owner self-publish for now; admin review/takedown exists separately
