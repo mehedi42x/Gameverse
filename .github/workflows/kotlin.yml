@@ -10,7 +10,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Compile Kotlin app (side-by-side, does not replace live APK)
         working-directory: apps/android-kotlin
         run: gradle :app:assembleDebug --stacktrace
