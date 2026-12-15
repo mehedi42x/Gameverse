@@ -202,12 +202,16 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 .nearBtn .gvIcon{width:19px;height:19px}
 #nameplates{position:fixed;inset:0;z-index:5;pointer-events:none;overflow:hidden}
 .nameplate{position:absolute;transform:translate(-50%,-100%);padding:3px 10px;border-radius:999px;background:rgba(13,7,38,.62);border:1px solid rgba(196,181,253,.65);color:#fff;font-size:12px;font-weight:850;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.7);backdrop-filter:blur(4px)}
-.createRoomCard{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin-top:16px;padding:14px 16px;border-radius:20px;border:1.5px solid rgba(168,85,247,.65);background:linear-gradient(120deg,rgba(124,58,237,.5),rgba(219,39,119,.35));color:#fff;font-family:inherit;cursor:pointer}
-.createRoomCard:active{transform:scale(.98)}
-.createRoomCard b{font-size:17px;display:block}
-.createRoomCard small{color:#e9d5ff;font-size:12.5px}
-.roomGameRow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 4px;border:0;border-bottom:1px solid rgba(139,92,246,.3);background:none;color:#fff;font-family:inherit;cursor:pointer}
-.roomGameRow b{flex:1;font-size:15.5px}
+.roomModeRow{display:flex;gap:10px;margin-top:12px}
+.roomModeBtn{flex:1 1 0;min-width:0;height:48px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 8px;border-radius:15px;border:1.5px solid rgba(168,85,247,.65);background:rgba(124,58,237,.28);color:#fff;font-family:inherit;font-size:13.5px;font-weight:900;cursor:pointer;white-space:nowrap;overflow:hidden}
+.roomModeBtn:active{transform:scale(.97)}
+.roomModeBtn.on{background:linear-gradient(120deg,#7c3aed,#db2777);border-color:#f0abfc}
+.roomModeBtn img{width:19px;height:19px;flex:none}
+#roomPanel{margin-top:10px}
+.roomPanelCard{padding:6px 16px 16px;border-radius:20px;border:1.5px solid rgba(168,85,247,.55);background:rgba(30,20,80,.55)}
+.roomTick{color:#4ade80;font-weight:900;font-size:15px;white-space:nowrap}
+.roomSpin{display:inline-block;width:15px;height:15px;border-radius:50%;border:2.5px solid rgba(255,255,255,.3);border-top-color:#fff;animation:roomSpin .7s linear infinite;vertical-align:-3px;margin-right:6px}
+@keyframes roomSpin{to{transform:rotate(360deg)}}
 #farmInteractBtn{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(118px + env(safe-area-inset-bottom));z-index:7;display:none;min-width:132px;max-width:56vw;padding:15px 20px;border-radius:999px;border:2px solid rgba(254,240,138,.85);background:linear-gradient(90deg,#16a34a,#65a30d);color:#fff;font-size:16px;font-weight:900;font-family:inherit;cursor:pointer;box-shadow:0 12px 34px rgba(22,101,52,.65);touch-action:none;user-select:none;-webkit-user-select:none}
 #farmInteractBtn:active{transform:scale(.94)}
 #farmPopup .panel{left:0;right:0;margin:0 auto;width:min(440px,92vw)}
@@ -319,8 +323,8 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 
 /* Game details redesign */
-.detailChips{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 4px}
-.detailChips .chip{padding:8px 15px;font-size:13px;cursor:default}
+.detailChips{display:flex;gap:6px;flex-wrap:nowrap;margin:14px 0 4px}
+.detailChips .chip{flex:1 1 0;min-width:0;padding:8px 4px;font-size:12px;cursor:default;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .detailTop{display:flex;align-items:center;gap:10px;margin-top:12px}
 .ratingBtn{display:flex;align-items:center;gap:7px;background:rgba(30,20,80,.75);border:1.5px solid var(--line);color:#fff;border-radius:999px;padding:10px 16px;font-weight:850;font-size:14.5px;cursor:pointer;font-family:inherit}
 .ratingBtn .star{color:var(--gold);font-size:18px;line-height:1}
@@ -425,7 +429,6 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 
 <section id="friendsScreen" class="screen">
  <h1>Friends</h1>
- <button class="createRoomCard" id="createRoomBtn"><img class="gvIcon xl" src="assets/icons/friends.png" alt="" /><span style="flex:1"><b>Create Room</b><small>Choose a game · invite friends · play together</small></span><span style="font-size:22px;font-weight:900">›</span></button>
  <div class="search" style="margin-top:16px"><input id="friendSearch" placeholder="Search friends…" /></div>
  <div class="tabs" id="friendTabs"></div>
  <div id="friendsBody"><div class="card"><div class="empty">Loading friends…</div></div></div>
@@ -815,12 +818,13 @@ function openDetails(id){
    '<span class="chip">' + gameModeText(g) + '</span>' +
    '<span class="chip" id="onlineChip">' + gameOnlineText(g) + '</span>' +
    (g.current_version ? '<span class="chip">v' + esc(g.current_version) + '</span>' : '') + '</div>' +
-   '<button class="btn playGameBtn" data-id="' + esc(g.id) + '">▶ Play</button>' +
    ((g.max_players || 1) > 1
-     ? '<div style="display:flex;gap:10px;margin-top:10px">' +
-       '<button class="btn outline" id="privateRoomBtn" style="flex:1">Create private room</button>' +
-       '<button class="btn outline" id="joinCodeBtn" style="flex:1">Join with code</button></div>'
+     ? '<div class="roomModeRow">' +
+       '<button class="roomModeBtn" id="playFriendBtn"><img src="assets/icons/friends.png" alt="" />Play with Friend</button>' +
+       '<button class="roomModeBtn" id="createRoomBtn"><img src="assets/icons/controller.png" alt="" />Create Room</button></div>' +
+       '<div id="roomPanel"></div>'
      : '') +
+   '<button class="btn playGameBtn" data-id="' + esc(g.id) + '">▶ Play</button>' +
    '<h2>Screenshots</h2><div class="hscroll">' +
    screenshotsFor(g).map(function(src, i){
      return '<div class="shotCard"><div class="t" style="--g:' + GRADS[i%GRADS.length] + '">' +
@@ -834,21 +838,14 @@ function openDetails(id){
   };
   $("shareBtn").onclick = function(){ shareGame(g); };
   $("ratingBtn").onclick = function(){ openRatingPopup(g); };
-  if ($("privateRoomBtn")) $("privateRoomBtn").onclick = function(){
-    if (!state.token) { toast("Log in to create a private room"); show("loginScreen"); return; }
-    pendingRoom = { mode:"private", gameId:id }; playGame(id);
-  };
-  if ($("joinCodeBtn")) $("joinCodeBtn").onclick = function(){
-    openModal('<h2>Join private room</h2><p class="muted">Enter the room code your friend shared.</p>' +
-      '<div class="search" style="margin:14px 0"><input id="roomCodeInput" placeholder="Room code" maxlength="12" style="text-transform:uppercase" /></div>' +
-      '<button class="btn" id="roomCodeGo">Join room</button>');
-    $("roomCodeGo").onclick = function(){
-      var code = ($("roomCodeInput").value || "").trim().toUpperCase();
-      if (!code) { toast("Enter a room code"); return; }
-      closeModal(); pendingRoom = { mode:"code", gameId:id, code:code };
-      playGame(id);
-    };
-  };
+  if ($("playFriendBtn")) $("playFriendBtn").onclick = function(){
+    openRoomMode(id, "party"); };
+  if ($("createRoomBtn")) $("createRoomBtn").onclick = function(){
+    openRoomMode(id, "private"); };
+  if (typeof roomSetup !== "undefined" && roomSetup
+      && roomSetup.gameId === id) renderRoomPanel();
+  else if (typeof friendReady !== "undefined" && friendReady
+      && friendReady.gameId === id) renderFriendReady();
   bindCards($("detailsBody")); show("detailsScreen");
   // Fill offline/version from manifest only if the list payload lacked it
   // (older backend); never adds duplicate chips.
@@ -1714,116 +1711,179 @@ function searchFriends(){
     });
   }).catch(function(e){ toast(e.message); });
 }
-/* ---- Create Room (Friends page top) ----
-   Choose a multiplayer game -> private room is created on the server
-   -> invite friends from the same sheet -> Start enters that exact
-   room. A heartbeat keeps the owner's seat while inviting (lobby
-   presence expires after 15s); closing the sheet leaves the room. */
-var roomSetup = null; /* {gameId,lobbyId,code,timer,started} */
+/* ---- Play with Friend / Create Room (game details, inline) ----
+   Two buttons below the chips, above Play. Clicking either creates
+   the room and shows the friend list BELOW on the same page:
+   Invite -> loading spinner -> friend accepts -> tick mark ->
+   friend arrives in the room -> Start. Create Room = private
+   (only invited friends, outsiders never). Play with Friend =
+   public party (invited friends same lobby, random players fill
+   the rest). Heartbeat keeps the owner's seat while inviting;
+   invite-status polling drives spinner/tick. */
+var roomSetup = null; /* {gameId,mode,lobbyId,code,friends,states,
+                          members,capacity,timer,poll,started} */
 function roomSetupCleanup(leave){
   if (!roomSetup) return;
-  clearInterval(roomSetup.timer);
+  clearInterval(roomSetup.timer); clearInterval(roomSetup.poll);
   if (leave && !roomSetup.started && state.token)
     api("/api/games/" + encodeURIComponent(roomSetup.gameId)
       + "/lobby/leave", { method:"POST", body:{} }).catch(function(){});
   roomSetup = null;
 }
-function openCreateRoom(){
-  if (!state.token) { toast("Log in to create a room"); show("loginScreen"); return; }
-  var draw = function(){
-    var games = state.games.filter(function(g){
-      return (g.max_players || 1) > 1; });
-    openModal('<h2 style="margin-top:0">Create Room</h2>'
-      + '<p class="muted">Choose a game</p>'
-      + (games.length ? games.map(function(g){
-          return '<button class="roomGameRow" data-room-game="'
-            + esc(g.id) + '">' + iconFor(g) + '<b>' + esc(g.title)
-            + '</b><span class="small">Up to ' + esc(g.max_players)
-            + ' players</span><span style="font-size:20px;font-weight:900">›</span></button>';
-        }).join("")
-        : '<p class="muted">No multiplayer games yet.</p>')
-      + '<button class="btn outline" id="roomChooseCancelBtn" style="margin-top:14px">Cancel</button>');
-    $("roomChooseCancelBtn").onclick = closeModal;
-    Array.prototype.forEach.call(
-      $("modalSheet").querySelectorAll("[data-room-game]"), function(el){
-        el.onclick = function(){
-          createPrivateRoom(el.getAttribute("data-room-game")); };
-      });
-  };
-  if (state.games.length) draw();
-  else {
-    openModal('<h2 style="margin-top:0">Create Room</h2><p class="muted">Loading games…</p>');
-    api("/api/games").then(function(d){
-      state.games = d.games || []; draw();
-    }).catch(function(e){ toast(e.message); closeModal(); });
-  }
+function roomModeButtons(){
+  var pf = $("playFriendBtn"), cr = $("createRoomBtn");
+  if (pf) pf.classList.toggle("on", !!roomSetup && roomSetup.mode === "party");
+  if (cr) cr.classList.toggle("on", !!roomSetup && roomSetup.mode === "private");
 }
-function createPrivateRoom(gameId){
-  var g = state.games.filter(function(x){ return x.id === gameId; })[0];
-  openModal('<h2 style="margin-top:0">Create Room</h2><p class="muted">Creating your private room…</p>');
-  api("/api/games/" + encodeURIComponent(gameId) + "/lobby/private",
+function openRoomMode(gameId, mode){
+  if (!state.token) { toast("Log in to play with friends"); show("loginScreen"); return; }
+  if (roomSetup && roomSetup.gameId === gameId && roomSetup.mode === mode) {
+    roomSetupCleanup(true); /* tap again: close panel, leave room */
+    var p0 = $("roomPanel"); if (p0) p0.innerHTML = "";
+    roomModeButtons(); return;
+  }
+  roomSetupCleanup(true);
+  var panel = $("roomPanel");
+  if (panel) panel.innerHTML = '<div class="roomPanelCard"><p class="muted">'
+    + '<span class="roomSpin"></span>'
+    + (mode === "private" ? "Creating your room…" : "Creating party…")
+    + '</p></div>';
+  roomModeButtons();
+  api("/api/games/" + encodeURIComponent(gameId) + "/lobby/"
+      + (mode === "private" ? "private" : "party"),
     { method:"POST", body:{ x:0, y:0, z:0, rot:0,
       character:state.character } })
   .then(function(d){
-    roomSetupCleanup(false);
-    roomSetup = { gameId:gameId, lobbyId:d.lobbyId,
-      code:d.inviteCode || "", started:false, timer:0 };
+    roomSetup = { gameId:gameId, mode:mode, lobbyId:d.lobbyId,
+      code:d.inviteCode || "", friends:[], states:{},
+      members:(d.members || []).length, capacity:d.capacity || 0,
+      started:false, timer:0, poll:0 };
     roomSetup.timer = setInterval(function(){
       if (!roomSetup || roomSetup.started) return;
-      if (!$("modal").classList.contains("open")) {
-        roomSetupCleanup(true); return; // sheet closed: leave room
+      if (state.currentScreen !== "detailsScreen") {
+        roomSetupCleanup(true); return; /* left page: leave room */
       }
       api("/api/games/" + encodeURIComponent(roomSetup.gameId)
         + "/lobby/heartbeat",
         { method:"POST", body:{ x:0, y:0, z:0, rot:0,
           character:state.character } }).catch(function(){});
     }, 5000);
+    roomSetup.poll = setInterval(pollInviteStatus, 2500);
     return api("/api/friends").then(function(fd){
-      openModal('<h2 style="margin-top:0">'
-        + esc(g ? g.title : "Private room") + '</h2>'
-        + '<p class="muted">Private room · code <b>'
-        + esc(roomSetup.code) + '</b><br/>Invite friends, then start.</p>'
-        + (fd.friends.length ? fd.friends.map(function(f){
-            return '<div class="row"><span class="tt"><b>'
-              + esc(f.username) + '</b><span class="small">'
-              + (f.online ? "Online" : "Offline") + '</span></span>'
-              + '<button class="btn smallBtn" data-room-invite="'
-              + esc(f.username) + '">Invite</button></div>';
-          }).join("")
-          : '<p class="muted">No friends yet — add friends first, or share the room code.</p>')
-        + '<button class="btn" id="roomStartBtn" style="margin-top:16px">▶ Start game</button>'
-        + '<button class="btn outline" id="roomCancelBtn" style="margin-top:10px">Cancel room</button>');
-      $("roomStartBtn").onclick = function(){
-        if (!roomSetup) return;
-        roomSetup.started = true;
-        var gid = roomSetup.gameId, lid = roomSetup.lobbyId;
-        roomSetupCleanup(false);
-        closeModal();
-        pendingRoom = { mode:"invite", gameId:gid, lobbyId:lid };
-        playGame(gid);
-      };
-      $("roomCancelBtn").onclick = function(){
-        roomSetupCleanup(true); closeModal(); };
-      Array.prototype.forEach.call(
-        $("modalSheet").querySelectorAll("[data-room-invite]"),
-        function(el){
-          el.onclick = function(){
-            var name = el.getAttribute("data-room-invite");
-            el.disabled = true;
-            api("/api/games/" + encodeURIComponent(gameId) + "/lobby/invite",
-              { method:"POST", body:{ username:name } })
-            .then(function(){
-              el.textContent = "Invited";
-              toast("Invite sent to " + name);
-            }).catch(function(e){
-              el.disabled = false; toast(e.message); });
-          };
-        });
+      if (!roomSetup) return;
+      roomSetup.friends = fd.friends || [];
+      renderRoomPanel();
     });
-  }).catch(function(e){ toast(e.message); closeModal(); });
+  }).catch(function(e){
+    toast(e.message);
+    var p1 = $("roomPanel"); if (p1) p1.innerHTML = "";
+    roomSetupCleanup(false); roomModeButtons();
+  });
 }
-if ($("createRoomBtn")) $("createRoomBtn").onclick = openCreateRoom;
+function pollInviteStatus(){
+  if (!roomSetup || roomSetup.started) return;
+  api("/api/games/" + encodeURIComponent(roomSetup.gameId)
+      + "/lobby/invite-status")
+  .then(function(d){
+    if (!roomSetup) return;
+    var changed = false;
+    (d.invites || []).forEach(function(inv){
+      if (roomSetup.states[inv.username] !== inv.status) {
+        roomSetup.states[inv.username] = inv.status; changed = true;
+      }
+    });
+    var n = (d.members || []).length;
+    if (n !== roomSetup.members) { roomSetup.members = n; changed = true; }
+    if (changed) renderRoomPanel();
+  }).catch(function(){});
+}
+function renderRoomPanel(){
+  roomModeButtons();
+  var panel = $("roomPanel");
+  if (!panel || !roomSetup) return;
+  var rs = roomSetup;
+  var rows = rs.friends.length ? rs.friends.map(function(f){
+    var st = rs.states[f.username] || "";
+    var act;
+    if (st === "joined") act = '<span class="roomTick">✓ In room</span>';
+    else if (st === "accepted") act = '<span class="roomTick">✓ Ready</span>';
+    else if (st === "pending")
+      act = '<span class="small"><span class="roomSpin"></span>Invited…</span>';
+    else act = '<button class="btn smallBtn" data-room-invite="'
+      + esc(f.username) + '">'
+      + (st === "declined" || st === "expired" ? "Invite again" : "Invite")
+      + '</button>';
+    return '<div class="row"><span class="ic"><img class="gvIcon lg" '
+      + 'src="assets/icons/profile.png" alt="" /></span>'
+      + '<span class="tt"><b>' + esc(f.username) + '</b>'
+      + '<span class="small">' + (f.online ? "Online" : "Offline")
+      + '</span></span>' + act + '</div>';
+  }).join("")
+    : '<p class="muted">No friends yet — add friends from the Friends tab, '
+      + 'or share the code.</p>';
+  panel.innerHTML = '<div class="roomPanelCard">'
+    + '<p class="muted" style="margin:14px 0 2px">'
+    + (rs.mode === "private"
+        ? "Private room — only invited friends can join."
+        : "Party — friends join you, other players fill the lobby.")
+    + ' Code <b>' + esc(rs.code) + '</b>'
+    + (rs.capacity ? ' · ' + rs.members + '/' + rs.capacity + ' in room' : '')
+    + '</p>' + rows
+    + '<button class="btn" id="roomStartBtn" style="margin-top:14px">▶ Start</button>'
+    + '<button class="btn outline" id="roomCancelBtn" style="margin-top:8px">Cancel</button>'
+    + '</div>';
+  $("roomStartBtn").onclick = function(){
+    if (!roomSetup) return;
+    roomSetup.started = true;
+    var gid = roomSetup.gameId, lid = roomSetup.lobbyId;
+    roomSetupCleanup(false);
+    pendingRoom = { mode:"invite", gameId:gid, lobbyId:lid };
+    playGame(gid);
+  };
+  $("roomCancelBtn").onclick = function(){
+    roomSetupCleanup(true);
+    var p2 = $("roomPanel"); if (p2) p2.innerHTML = "";
+    roomModeButtons();
+  };
+  Array.prototype.forEach.call(
+    panel.querySelectorAll("[data-room-invite]"),
+    function(el){
+      el.onclick = function(){
+        var name = el.getAttribute("data-room-invite");
+        if (!roomSetup) return;
+        roomSetup.states[name] = "pending"; /* loading spinner */
+        renderRoomPanel();
+        api("/api/games/" + encodeURIComponent(rs.gameId) + "/lobby/invite",
+          { method:"POST", body:{ username:name } })
+        .then(function(){ toast("Invite sent to " + name); })
+        .catch(function(e){
+          if (roomSetup) { delete roomSetup.states[name]; renderRoomPanel(); }
+          toast(e.message);
+        });
+      };
+    });
+}
 var invitePollTimer = 0, shownInvites = {};
+var friendReady = null; /* accepted invite: waiting on details page */
+function renderFriendReady(){
+  var panel = $("roomPanel");
+  if (!panel || !friendReady) return;
+  panel.innerHTML = '<div class="roomPanelCard">'
+    + '<p style="margin:14px 0 2px"><span class="roomTick">✓ Ready</span>'
+    + ' <span class="muted">Room with <b>' + esc(friendReady.from)
+    + '</b> — tap Start to join together.</span></p>'
+    + '<button class="btn" id="friendStartBtn" style="margin-top:12px">▶ Start</button>'
+    + '<button class="btn outline" id="friendCancelBtn" style="margin-top:8px">Cancel</button>'
+    + '</div>';
+  $("friendStartBtn").onclick = function(){
+    var fr = friendReady; friendReady = null;
+    pendingRoom = { mode:"invite", gameId:fr.gameId, lobbyId:fr.lobbyId };
+    playGame(fr.gameId);
+  };
+  $("friendCancelBtn").onclick = function(){
+    friendReady = null; panel.innerHTML = "";
+  };
+}
 function pollRoomInvites(){
   if (!state.token || state.currentScreen === "gameScreen") return;
   api("/api/room-invites").then(function(d){
@@ -1832,16 +1892,22 @@ function pollRoomInvites(){
     if (!inv) return;
     shownInvites[inv.id] = true;
     openModal('<h2>Room invite</h2><p class="muted"><b>' + esc(inv.from) +
-      '</b> invited you to play <b>' + esc(inv.gameTitle) +
-      '</b> in a private room.</p>' +
+      '</b> invited you to play <b>' + esc(inv.gameTitle) + '</b>'
+      + (inv.isPrivate ? ' in a private room.' : ' together.') + '</p>' +
       '<button class="btn" id="inviteAcceptBtn" style="margin-top:16px">Join room</button>' +
       '<button class="btn outline" id="inviteDeclineBtn" style="margin-top:10px">Decline</button>');
     $("inviteAcceptBtn").onclick = function(){
       closeModal();
       api("/api/room-invites/" + encodeURIComponent(inv.id) + "/accept",
         { method:"POST", body:{} }).then(function(r){
-          pendingRoom = { mode:"invite", gameId:r.gameId, lobbyId:r.lobbyId };
-          playGame(r.gameId);
+          /* Arrive on the same details page, tick Ready, then Start. */
+          friendReady = { gameId:r.gameId, lobbyId:r.lobbyId, from:inv.from };
+          var go = function(){ openDetails(r.gameId); renderFriendReady(); };
+          if (state.games.some(function(g){ return g.id === r.gameId; })) go();
+          else api("/api/games").then(function(d){
+            state.games = d.games || []; go();
+          }).catch(function(){ pendingRoom = { mode:"invite",
+            gameId:r.gameId, lobbyId:r.lobbyId }; playGame(r.gameId); });
         }).catch(function(e){ toast(e.message); });
     };
     $("inviteDeclineBtn").onclick = function(){
@@ -2746,7 +2812,7 @@ var farmPanelMode = null, farmSeedPlotId = null, farmSyncTimer = 0;
 /* Multiplayer lobby (6 players, one land each). Voice room = lobbyId.
    Remote members render as Boy/Girl with a nameplate above their
    head (never above your own character). */
-var pendingRoom = null; /* {mode:private|code|invite, gameId, code, lobbyId} */
+var pendingRoom = null; /* {mode:code|invite, gameId, code, lobbyId} */
 var lobby = { joined:false, lobbyId:null, slot:0, members:{}, timers:[], isPrivate:false, inviteCode:null,
               gameId:null, guest:false };
 function farmApplyLandSlot(){
@@ -2968,7 +3034,8 @@ function lobbyJoin(){
     lobbyApplyState(d, true);
     if (d.wsUrl) netConnect(d.wsUrl);
     pollGiftDrops();
-    if (d.isPrivate) toast("Private room ready — code " + (d.inviteCode || ""));
+    if (d.isPrivate) toast("Private room — code " + (d.inviteCode || ""));
+    else if (d.isParty) toast("Party joined — friends + other players");
     else toast("Lobby joined — " + (d.members || []).length
       + "/" + (d.capacity || 6) + " players, your land is ready");
   }).catch(function(e){
