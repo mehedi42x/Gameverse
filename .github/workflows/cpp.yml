@@ -7,7 +7,7 @@ jobs:
   cpp:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build native/build -j
       - run: ctest --test-dir native/build --output-on-failure
