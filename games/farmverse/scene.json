@@ -133,7 +133,7 @@
    "x": -10,
    "y": 2.6,
    "z": -54.2,
-   "sx": 6,
+   "sx": 6.4,
    "sy": 5.2,
    "sz": 6.4,
    "color": "#fde68a"
@@ -185,7 +185,7 @@
    "x": 10,
    "y": 2.6,
    "z": -54.2,
-   "sx": 6,
+   "sx": 6.4,
    "sy": 5.2,
    "sz": 6.4,
    "color": "#f59e0b"
@@ -215,110 +215,6 @@
    "sy": 1.8,
    "sz": 0.9,
    "color": "#d97706"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "crate-1",
-   "type": "box",
-   "x": -14.2,
-   "y": 0.45,
-   "z": -50.6,
-   "sx": 0.9,
-   "sy": 0.9,
-   "sz": 0.9,
-   "color": "#b45309"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "crate-2",
-   "type": "box",
-   "x": -5.8,
-   "y": 0.45,
-   "z": -50.6,
-   "sx": 0.9,
-   "sy": 0.9,
-   "sz": 0.9,
-   "color": "#b45309"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "crate-3",
-   "type": "box",
-   "x": 5.8,
-   "y": 0.45,
-   "z": -50.6,
-   "sx": 0.9,
-   "sy": 0.9,
-   "sz": 0.9,
-   "color": "#b45309"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "crate-4",
-   "type": "box",
-   "x": 14.2,
-   "y": 0.45,
-   "z": -50.6,
-   "sx": 0.9,
-   "sy": 0.9,
-   "sz": 0.9,
-   "color": "#b45309"
   },
   {
    "rotY": 0,
