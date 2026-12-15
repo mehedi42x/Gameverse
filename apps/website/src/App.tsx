@@ -4,6 +4,7 @@ import {
   type ApiGame, type ApiUser, type ApiVersion, type Row,
   type ApiRelease, type ApiPublicUser, type ApiSession,
   type ApiSupportTicket, type ApiAdminStats, type ApiAdminUser, type LooseRow,
+  type ApiNotification, type MfaEnrollResult,
 } from "./api";
 
 function useRoute(): [string, (p: string) => void] {
@@ -130,6 +131,7 @@ const TITLES: Record<string, string> = {
   "/dashboard": "Your Profile — GameVerse",
   "/settings": "Your Profile — GameVerse",
   "/wallet": "GV Wallet — GameVerse",
+  "/notifications": "Notifications — GameVerse",
   "/admin": "Admin — GameVerse",
   "/help": "Help & FAQ — GameVerse",
   "/contact": "Contact Support — GameVerse",
@@ -151,8 +153,16 @@ export default function App() {
   const [user, setUser] = useState<ApiUser | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [unread, setUnread] = useState(0);
   useEffect(() => { api.me().then((r) => setUser(r.user)).catch(() => setUser(null)); }, []);
   useEffect(() => { document.title = titleFor(path); setDrawer(false); setMenu(false); }, [path]);
+  // Unread badge; silently 0 while the notifications endpoint is not live.
+  useEffect(() => {
+    if (!user) { setUnread(0); return; }
+    api.notificationsUnreadCount()
+      .then((r) => setUnread(Number(r.unread ?? r.unreadCount ?? r.count ?? 0) || 0))
+      .catch(() => setUnread(0));
+  }, [user, path]);
 
   const link = (p: string) => (e: React.MouseEvent) => { e.preventDefault(); go(p); };
   const logout = () => api.logout().then(() => { setUser(null); go("/"); });
@@ -174,7 +184,11 @@ export default function App() {
           ))}
         </nav>
         <div className="account">
-          {user ? (
+          {user ? (<>
+            <a href="/notifications" onClick={link("/notifications")}
+              aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}>
+              Notifications{unread > 0 &&
+                <span className="badge ok" aria-hidden="true">{unread}</span>}</a>
             <div className="avatarWrap">
               <button className="avatarBtn" aria-haspopup="menu" aria-expanded={menu}
                 onClick={() => setMenu(!menu)}>
@@ -185,6 +199,8 @@ export default function App() {
               {menu && (
                 <div className="avatarMenu" role="menu">
                   <a href="/profile" onClick={link("/profile")}>Profile</a>
+                  <a href="/notifications" onClick={link("/notifications")}>
+                    Notifications{unread > 0 ? ` (${unread})` : ""}</a>
                   <a href="/wallet" onClick={link("/wallet")}>Wallet</a>
                   <a href="/developer" onClick={link("/developer")}>Developer</a>
                   {user.isAdmin &&
@@ -193,7 +209,7 @@ export default function App() {
                 </div>
               )}
             </div>
-          ) : (
+          </>) : (
             <>
               <a href="/login" onClick={link("/login")}>Log in</a>
               <a className="btn small" href="/register" onClick={link("/register")}>Sign up</a>
@@ -215,6 +231,8 @@ export default function App() {
             <hr />
             {user ? (<>
               <a href="/profile" onClick={link("/profile")}>Profile ({user.username})</a>
+              <a href="/notifications" onClick={link("/notifications")}>
+                Notifications{unread > 0 ? ` (${unread} unread)` : ""}</a>
               <a href="/wallet" onClick={link("/wallet")}>Wallet</a>
               <a href="/developer" onClick={link("/developer")}>Developer</a>
               {user.isAdmin && <a href="/admin.html">Admin</a>}
@@ -234,6 +252,8 @@ export default function App() {
           <GameDetails id={decodeURIComponent(path.slice("/games/".length))}
             user={user} go={go} />}
         {path === "/wallet" && <Wallet user={user} go={go} />}
+        {path === "/notifications" &&
+          <Notifications user={user} go={go} onUnread={setUnread} />}
         {path === "/download" && <Download go={go} />}
         {path === "/developers" && <Developers go={go} />}
         {path === "/login" && <AuthForm mode="login" go={go} setUser={setUser} />}
@@ -642,6 +662,12 @@ function AuthForm({ mode, go, setUser }: {
   const [terms, setTerms] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // MFA second factor (login only): shown after the server answers
+  // 401 { mfaRequired: true }; codes live in component state only.
+  const [mfaRequired, setMfaRequired] = useState(false);
+  const [mfaCode, setMfaCode] = useState("");
+  const [recoveryCode, setRecoveryCode] = useState("");
+  const [useRecovery, setUseRecovery] = useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setError("");
     if (mode === "register") {
@@ -654,10 +680,22 @@ function AuthForm({ mode, go, setUser }: {
     setBusy(true);
     try {
       const r = mode === "login"
-        ? await api.login(email, password)
+        ? await api.login(email, password, mfaRequired
+            ? (useRecovery ? { recoveryCode: recoveryCode.trim() }
+                           : { mfaCode: mfaCode.trim() })
+            : undefined)
         : await api.register(email, username, password);
+      setMfaCode(""); setRecoveryCode("");
       setUser(r.user); go("/profile");
-    } catch (err) { setError(errMsg(err, "Signing in")); }
+    } catch (err) {
+      const payload = (err as ApiError)?.payload;
+      if (mode === "login" && payload?.mfaRequired === true) {
+        setError(mfaRequired
+          ? "That code was not accepted. Enter a fresh 6-digit code from your authenticator app, or use a recovery code."
+          : "This account has two-factor authentication (MFA) enabled. Enter the 6-digit code from your authenticator app.");
+        setMfaRequired(true); setMfaCode("");
+      } else setError(errMsg(err, "Signing in"));
+    }
     finally { setBusy(false); }
   };
   const nav = (p: string) => (e: React.MouseEvent) => { e.preventDefault(); go(p); };
@@ -689,9 +727,33 @@ function AuthForm({ mode, go, setUser }: {
               onClick={nav("/guidelines")}>Community Guidelines</a>.</span>
           </label>
         </>)}
+        {mode === "login" && mfaRequired && (
+          <div className="card">
+            <p><strong>Two-factor authentication</strong></p>
+            {!useRecovery ? (
+              <label>Authenticator code
+                <input required inputMode="numeric" autoComplete="one-time-code"
+                  pattern="[0-9 ]*" maxLength={10} value={mfaCode} autoFocus
+                  onChange={(e) => setMfaCode(e.target.value)}
+                  placeholder="6-digit code" /></label>
+            ) : (
+              <label>Recovery code
+                <input required autoComplete="off" value={recoveryCode} autoFocus
+                  onChange={(e) => setRecoveryCode(e.target.value)}
+                  placeholder="One of your saved recovery codes" /></label>
+            )}
+            <p className="muted small">Recovery codes are single-use.</p>
+            <button className="btn small ghost" type="button"
+              onClick={() => { setUseRecovery(!useRecovery); setError(""); }}>
+              {useRecovery ? "Use authenticator code instead"
+                           : "Use a recovery code instead"}</button>
+          </div>
+        )}
         {error && <p className="error">{error}</p>}
         <button className="btn" type="submit" disabled={busy}>
-          {busy ? "Please wait…" : mode === "login" ? "Log in" : "Sign up"}</button>
+          {busy ? "Please wait…"
+            : mode === "login" ? (mfaRequired ? "Verify & log in" : "Log in")
+            : "Sign up"}</button>
       </form>
       {mode === "login" ? (<>
         <p><a href="/forgot-password" onClick={nav("/forgot-password")}>Forgot password?</a></p>
@@ -904,6 +966,7 @@ function Profile({ user, setUser, go, onLogout }: {
         <button className="btn ghost" type="submit">Change password</button>
       </form>
 
+      <MfaPanel />
       <h2>Active sessions</h2>
       {sessErr && <p className="muted">{sessErr}</p>}
       {sessions === null && !sessErr && <p className="muted">Loading sessions…</p>}
@@ -922,6 +985,229 @@ function Profile({ user, setUser, go, onLogout }: {
       <p className="muted">Friends, recently played games and achievements arrive
         with the social features in later phases.</p>
       <p><button className="btn ghost" onClick={onLogout}>Log out</button></p>
+    </section>
+  );
+}
+
+
+/** Two-factor authentication (TOTP) management. The enroll secret and
+ * recovery codes are kept in component state only — never localStorage —
+ * and are shown exactly once, as returned by the server. */
+function MfaPanel() {
+  const [password, setPassword] = useState("");
+  const [enroll, setEnroll] = useState<MfaEnrollResult | null>(null);
+  const [code, setCode] = useState("");
+  const [disableCode, setDisableCode] = useState("");
+  const [disableRecovery, setDisableRecovery] = useState("");
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [msg, setMsg] = useState(""); const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const copy = async (text: string, what: string) => {
+    try { await navigator.clipboard.writeText(text); setMsg(`${what} copied.`); }
+    catch { setErr(`Could not copy automatically — select and copy the ${what} manually.`); }
+  };
+  const needPassword = () => {
+    if (password) return false;
+    setErr("Enter your current password first — the server re-checks it for every MFA change.");
+    return true;
+  };
+  const startEnroll = async () => {
+    setErr(""); setMsg(""); if (needPassword()) return;
+    setBusy(true);
+    try {
+      const r = await api.mfaEnroll(password);
+      setEnroll(r); setEnabled(false);
+      setMsg("Enrollment started. Add the secret to your authenticator app, save the recovery codes, then verify a code below. MFA does not protect login until you verify.");
+    } catch (e) {
+      if ((e as ApiError)?.status === 409) setEnabled(true);
+      setErr(errMsg(e, "MFA enrollment"));
+    } finally { setBusy(false); }
+  };
+  const verify = async () => {
+    setErr(""); setMsg(""); if (needPassword()) return;
+    if (!code.trim()) { setErr("Enter the 6-digit code from your authenticator app."); return; }
+    setBusy(true);
+    try {
+      await api.mfaVerify(password, code.trim());
+      setEnabled(true); setEnroll(null); setCode(""); setPassword("");
+      setMsg("MFA is now enabled. You will be asked for a code at every login.");
+    } catch (e) { setErr(errMsg(e, "MFA verification")); }
+    finally { setBusy(false); }
+  };
+  const disable = async () => {
+    setErr(""); setMsg(""); if (needPassword()) return;
+    setBusy(true);
+    try {
+      await api.mfaDisable(password, useRecovery
+        ? { recoveryCode: disableRecovery.trim() }
+        : { code: disableCode.trim() });
+      setEnabled(false); setEnroll(null);
+      setDisableCode(""); setDisableRecovery(""); setPassword("");
+      setMsg("MFA has been disabled for this account.");
+    } catch (e) { setErr(errMsg(e, "Disabling MFA")); }
+    finally { setBusy(false); }
+  };
+  return (
+    <>
+      <h2>Two-factor authentication (MFA)</h2>
+      <p className="muted">
+        {enabled === true ? "MFA is enabled on this account."
+          : enabled === false ? "MFA is not enabled yet."
+          : "Protect your account with an authenticator app (TOTP). "
+            + "If MFA is already enabled, starting enrollment will say so."}
+      </p>
+      <div className="narrow" style={{ display: "grid", gap: "1rem" }}>
+        <label>Current password
+          <input type="password" autoComplete="current-password" value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Required for every MFA change" /></label>
+        <div className="row left">
+          <button className="btn ghost" type="button" disabled={busy}
+            onClick={startEnroll}>Start MFA enrollment</button>
+        </div>
+        {enroll && (
+          <div className="card">
+            <p><strong>Save this now — shown only once.</strong> It is not
+              stored in this browser.</p>
+            <p>Secret key:<br /><code className="prewrap">{enroll.secret}</code></p>
+            <div className="row left">
+              <button className="btn small ghost" type="button"
+                onClick={() => copy(enroll.secret, "Secret key")}>Copy secret</button>
+            </div>
+            <p>Authenticator setup link (otpauth):<br />
+              <code className="prewrap">{enroll.otpauthUri}</code></p>
+            <div className="row left">
+              <button className="btn small ghost" type="button"
+                onClick={() => copy(enroll.otpauthUri, "Setup link")}>Copy setup link</button>
+            </div>
+            <p><strong>Recovery codes</strong> (each works once if you lose
+              your authenticator):</p>
+            <pre className="prewrap">{enroll.recoveryCodes.join("\n")}</pre>
+            <div className="row left">
+              <button className="btn small ghost" type="button"
+                onClick={() => copy(enroll.recoveryCodes.join("\n"), "Recovery codes")}>
+                Copy recovery codes</button>
+              <button className="btn small ghost" type="button"
+                onClick={() => setEnroll(null)}>Hide secret &amp; codes</button>
+            </div>
+          </div>
+        )}
+        <label>Authenticator code (to enable MFA)
+          <input inputMode="numeric" autoComplete="one-time-code" maxLength={10}
+            value={code} onChange={(e) => setCode(e.target.value)}
+            placeholder="6-digit code" /></label>
+        <div className="row left">
+          <button className="btn" type="button" disabled={busy}
+            onClick={verify}>Verify &amp; enable MFA</button>
+        </div>
+        <h3>Disable MFA</h3>
+        {!useRecovery ? (
+          <label>Authenticator code
+            <input inputMode="numeric" autoComplete="one-time-code" maxLength={10}
+              value={disableCode} onChange={(e) => setDisableCode(e.target.value)}
+              placeholder="6-digit code" /></label>
+        ) : (
+          <label>Recovery code
+            <input autoComplete="off" value={disableRecovery}
+              onChange={(e) => setDisableRecovery(e.target.value)}
+              placeholder="One saved recovery code" /></label>
+        )}
+        <div className="row left">
+          <button className="btn small ghost" type="button"
+            onClick={() => setUseRecovery(!useRecovery)}>
+            {useRecovery ? "Use authenticator code instead"
+                         : "Use a recovery code instead"}</button>
+          <button className="btn ghost dangerBtn" type="button" disabled={busy}
+            onClick={disable}>Disable MFA</button>
+        </div>
+        {err && <p className="error">{err}</p>}
+        {msg && <p className="success">{msg}</p>}
+      </div>
+    </>
+  );
+}
+
+const notifRead = (n: ApiNotification) =>
+  Boolean(n.read_at) || n.read === true || n.read === 1
+  || n.is_read === true || n.is_read === 1;
+
+function Notifications({ user, go, onUnread }: {
+  user: ApiUser | null; go: (p: string) => void;
+  onUnread: (n: number) => void;
+}) {
+  const [items, setItems] = useState<ApiNotification[] | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  const [error, setError] = useState("");
+  const syncUnread = (list: ApiNotification[]) =>
+    onUnread(list.filter((n) => !notifRead(n)).length);
+  const load = () => {
+    setError(""); setUnavailable(false);
+    api.notifications(30, 0).then((r) => {
+      const list = r.notifications ?? r.items ?? [];
+      setItems(list); syncUnread(list);
+    }).catch((e) => {
+      const st = (e as ApiError)?.status;
+      if (st === 404 || st === 503) {
+        // Endpoint not live yet: honest empty state, no fake data.
+        setItems([]); setUnavailable(true); onUnread(0);
+      } else { setItems([]); setError(errMsg(e, "Notifications")); }
+    });
+  };
+  useEffect(() => { if (user) load(); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!user) return (
+    <section className="page"><h1>Notifications</h1><p>Please log in first.</p>
+      <button className="btn" onClick={() => go("/login")}>Log in</button></section>
+  );
+  const markRead = async (n: ApiNotification) => {
+    if (notifRead(n)) return;
+    const prev = items ?? [];
+    const next = prev.map((x) => x.id === n.id
+      ? { ...x, read: true, read_at: new Date().toISOString() } : x);
+    setItems(next); syncUnread(next); setError("");
+    try { await api.notificationRead(n.id); }
+    catch (e) { setItems(prev); syncUnread(prev); setError(errMsg(e, "Marking read")); }
+  };
+  const markAll = async () => {
+    const prev = items ?? [];
+    const next = prev.map((x) => ({ ...x, read: true,
+      read_at: x.read_at ?? new Date().toISOString() }));
+    setItems(next); onUnread(0); setError("");
+    try { await api.notificationsReadAll(); }
+    catch (e) { setItems(prev); syncUnread(prev); setError(errMsg(e, "Marking all read")); }
+  };
+  const unreadCount = (items ?? []).filter((n) => !notifRead(n)).length;
+  return (
+    <section className="page">
+      <h1>Notifications</h1>
+      <div className="row left">
+        <button className="btn small ghost" onClick={load}>Refresh</button>
+        {unreadCount > 0 &&
+          <button className="btn small" onClick={markAll}>
+            Mark all read ({unreadCount})</button>}
+      </div>
+      {error && <p className="error">{error}</p>}
+      {items === null && !error && <p className="muted">Loading notifications…</p>}
+      {items !== null && items.length === 0 && (
+        <p className="muted">{unavailable
+          ? "No notifications yet. (The notifications service isn't live on the server yet, so nothing can appear here for now.)"
+          : "No notifications yet. Friend requests, game updates and purchases will appear here."}</p>
+      )}
+      {(items ?? []).map((n) => (
+        <div className="listRow" key={n.id}
+          style={notifRead(n) ? { opacity: .65 } : undefined}>
+          <span>
+            <strong>{n.title ?? n.type ?? n.kind ?? "Notification"}</strong>
+            {(n.body ?? n.message) && <><br />{n.body ?? n.message}</>}
+            {n.created_at && <><br /><span className="muted small">
+              {new Date(n.created_at).toLocaleString()}</span></>}
+            {!notifRead(n) && <> <span className="badge ok">new</span></>}
+          </span>
+          {!notifRead(n) &&
+            <button className="btn small ghost" onClick={() => markRead(n)}>
+              Mark read</button>}
+        </div>
+      ))}
     </section>
   );
 }

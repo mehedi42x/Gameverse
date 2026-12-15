@@ -15,7 +15,9 @@
  // animation speed is deg/sec for spin, units/sec otherwise.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { api, getToken, type ApiGame, type ApiUser } from "./api";
+import { api, getToken, ApiError, type ApiAsset, type ApiGame, type ApiUser } from "./api";
+import VisualCanvas, { VISUAL_NODE_TYPES, VISUAL_EVENTS, makeVisualNode,
+  parseVisualGraph } from "./visual-canvas";
 import "./studio.css";
 
 /* ---------------------------------------------------------------- types */
@@ -543,19 +545,98 @@ function Studio() {
       { from: "b1", to: "w1", port: "true" }, { from: "b1", to: "m1", port: "false" }] }, null, 2);
   const [visualGraph, setVisualGraph] = useState(() =>
     localStorage.getItem("gv_studio_visual") || VISUAL_DEFAULT);
+  const [visualJson, setVisualJson] = useState(false);
+  // Single sync point: canvas, JSON editor and palette all write the
+  // graph text + localStorage together. Compile/deploy read visualGraph
+  // exactly as before.
+  const setVisual = (text: string) => {
+    setVisualGraph(text); localStorage.setItem("gv_studio_visual", text);
+  };
   const addVisualNode = (type: string) => {
-    try { const g = JSON.parse(visualGraph);
-      const id = "n" + (g.nodes.length + 1) + "_" + type;
-      g.nodes.push({ id, type, value: type === "add_score" ? 10 : 0,
-        text: type === "message" ? "Hello" : undefined });
-      const prev = g.nodes[g.nodes.length - 2];
-      if (prev) g.edges.push({ from: prev.id, to: id });
-      const text = JSON.stringify(g, null, 2);
-      setVisualGraph(text); localStorage.setItem("gv_studio_visual", text);
-    } catch { setCompileOut("Visual graph JSON is invalid — fix it before adding nodes."); }
+    const g = parseVisualGraph(visualGraph);
+    if (!g) { setCompileOut("Visual graph JSON is invalid — fix it before adding nodes."); return; }
+    let id = "n" + (g.nodes.length + 1) + "_" + type;
+    let suffix = 1;
+    while (g.nodes.some((n) => n.id === id)) id = `n${g.nodes.length + 1}_${type}_${++suffix}`;
+    const idx = g.nodes.length;
+    g.nodes.push(makeVisualNode(type, id,
+      30 + (idx % 4) * 200, 30 + Math.floor(idx / 4) * 110));
+    // Auto-connect from the previous node only when that edge is valid:
+    // never into an event, never a second "next" edge, and branch nodes
+    // need an explicit true/false choice on the canvas.
+    const prev = g.nodes[g.nodes.length - 2];
+    if (prev && !VISUAL_EVENTS.includes(type) && prev.type !== "branch_score_ge"
+        && !g.edges.some((e) => e.from === prev.id && (e.port ?? "next") === "next"))
+      g.edges.push({ from: prev.id, to: id });
+    setVisual(JSON.stringify(g, null, 2));
   };
   const [compileOut, setCompileOut] = useState("");
   const [assetOut, setAssetOut] = useState("");
+  const [assets, setAssets] = useState<ApiAsset[] | null>(null);
+  const [assetNote, setAssetNote] = useState("");
+  const [assetBusy, setAssetBusy] = useState(false);
+  // Assumed asset endpoint takes base64 JSON, so uploads are capped
+  // small on the client; bigger files are reported, never silently sent.
+  const ASSET_UPLOAD_CAP = 2_000_000;
+  const loadAssets = useCallback(async (gameIdToLoad: string) => {
+    if (!gameIdToLoad) { setAssets(null); return; }
+    try {
+      const r = await api.listAssets(gameIdToLoad);
+      setAssets(r.assets ?? r.items ?? []); setAssetNote("");
+    } catch (e) {
+      const st = (e as ApiError)?.status;
+      setAssets([]);
+      setAssetNote(st === 404 || st === 503
+        ? "Asset storage isn't live on the server yet, so there are no uploaded assets to list."
+        : `Could not list assets: ${(e as Error).message}`);
+    }
+  }, []);
+  const importAssets = async (files: File[]) => {
+    if (!game || !files.length) return;
+    setAssetBusy(true);
+    const lines: string[] = [];
+    try {
+      // 1) Server-side validation first (type/size rules), exactly as
+      // before. A mixed batch answers ok:false, which api.call throws —
+      // the per-file results ride along in ApiError.payload.
+      let results: { name: string; ok: boolean; kind?: string; error?: string }[] = [];
+      try {
+        results = (await api.validateAssets(game.id,
+          files.map((f) => ({ name: f.name, size: f.size })))).results;
+      } catch (e) {
+        const payload = (e as ApiError)?.payload as
+          { results?: typeof results } | undefined;
+        if (!payload?.results) throw e;
+        results = payload.results;
+      }
+      // 2) Upload each valid, small-enough file as base64 JSON.
+      for (const f of files) {
+        const v = results.find((r) => r.name === f.name);
+        if (!v?.ok) { lines.push(`✗ ${f.name}: ${v?.error ?? "validation failed"}`); continue; }
+        if (f.size > ASSET_UPLOAD_CAP) {
+          lines.push(`✗ ${f.name}: valid ${v.kind ?? "asset"}, but ${(f.size / 1e6).toFixed(1)} MB is over the ${(ASSET_UPLOAD_CAP / 1e6).toFixed(0)} MB upload cap — not uploaded.`);
+          continue;
+        }
+        try {
+          const buf = new Uint8Array(await f.arrayBuffer());
+          let bin = "";
+          for (let i = 0; i < buf.length; i += 0x8000)
+            bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+          await api.uploadAsset(game.id, { name: f.name,
+            contentType: f.type || undefined, dataBase64: btoa(bin) });
+          lines.push(`✓ ${f.name} (${v.kind}) uploaded`);
+        } catch (e) {
+          const st = (e as ApiError)?.status;
+          lines.push(st === 404 || st === 503
+            ? `✗ ${f.name}: validated as ${v.kind}, but the asset upload endpoint isn't live on the server yet — not uploaded.`
+            : `✗ ${f.name}: upload failed — ${(e as Error).message}`);
+        }
+      }
+    } catch (err) { lines.push((err as Error).message); }
+    setAssetOut(lines.join("\n"));
+    setAssetBusy(false);
+    loadAssets(game.id);
+  };
   const highlightC = (src: string) => src
     .replace(/&/g,"&amp;").replace(/</g,"&lt;")
     .replace(/(\/\/[^\n]*|\/\*[\s\S]*?\*\/)/g,'<span style="color:#6b7280">$1</span>')
@@ -616,6 +697,7 @@ function Studio() {
     if (r.games.length && !gameId) setGameId(r.games[0].id);
   }, [gameId]);
   useEffect(() => { if (user?.developerEnabled) loadGames().catch((e) => setError((e as Error).message)); }, [user, loadGames]);
+  useEffect(() => { if (gameId) loadAssets(gameId); }, [gameId, loadAssets]);
 
   // Load scene: local autosave first, else published scene, else template.
   // v3 scenes are migrated to v4 in memory (objects/triggers/rules/sky defaults).
@@ -1487,33 +1569,58 @@ function Studio() {
           {langMode !== "visual" && Object.keys(langMode === "cpp" ? CPP_TEMPLATES : C_TEMPLATES).map((n) => (
             <button key={n} onClick={() => setCode(
               (langMode === "cpp" ? CPP_TEMPLATES : C_TEMPLATES)[n])}>{n} template</button>))}
-          {langMode === "visual" && ["on_start","on_collect","add_score","message","branch_score_ge","win","lose","heal","damage","teleport"].map((t) => (
+          {langMode === "visual" && VISUAL_NODE_TYPES.map((t) => (
             <button key={t} onClick={() => addVisualNode(t)}>+ {t}</button>))}
+          {langMode === "visual" && (
+            <button className={visualJson ? "primary" : ""}
+              onClick={() => setVisualJson(!visualJson)}>
+              {visualJson ? "🖼 Canvas view" : "{ } JSON view"}</button>)}
           <button className="primary" onClick={compileCode}>▶ Compile / Validate</button>
-          <label className="filebtn">Import assets (model/texture/sound)
-            <input type="file" multiple hidden
+          <label className="filebtn">
+            {assetBusy ? "Uploading assets…" : "Import assets (model/texture/sound, ≤2 MB each)"}
+            <input type="file" multiple hidden disabled={assetBusy}
               accept=".glb,.gltf,.obj,.fbx,.png,.jpg,.jpeg,.webp,.wav,.mp3,.ogg"
-              onChange={async (e) => { const files = [...(e.target.files ?? [])];
-                if (!game || !files.length) return;
-                try { const r = await api.validateAssets(game.id,
-                    files.map(f => ({ name: f.name, size: f.size })));
-                  setAssetOut(r.results.map(x => x.ok
-                    ? `✓ ${x.name} (${x.kind})` : `✗ ${x.name}: ${x.error}`).join("\n"));
-                } catch (err) { setAssetOut((err as Error).message); } }} /></label>
+              onChange={(e) => { const files = [...(e.target.files ?? [])];
+                e.target.value = ""; importAssets(files); }} /></label>
+          <button disabled={!game || assetBusy}
+            onClick={() => game && loadAssets(game.id)}>↻ List assets</button>
         </div>
+        {langMode === "visual" && !visualJson
+          ? <VisualCanvas graphText={visualGraph} onChange={setVisual}
+              onShowJson={() => setVisualJson(true)} />
+          : (
         <div className="codewrap">
           <pre aria-hidden dangerouslySetInnerHTML={{ __html:
             highlightC(langMode === "visual" ? visualGraph : code) + "\n" }} />
           <textarea value={langMode === "visual" ? visualGraph : code} spellCheck={false}
             aria-label="Game logic editor"
             onChange={(e) => { if (langMode === "visual") {
-                setVisualGraph(e.target.value);
-                localStorage.setItem("gv_studio_visual", e.target.value);
+                setVisual(e.target.value);
               } else { setCode(e.target.value);
                 localStorage.setItem("gv_studio_code", e.target.value); } }} />
-        </div>
+        </div>)}
         {compileOut && <pre className="compileout">{compileOut}</pre>}
         {assetOut && <pre className="compileout">{assetOut}</pre>}
+        <h4>Uploaded assets{game ? ` — ${game.title}` : ""}</h4>
+        {!game && <p className="muted">Select a game to see its uploaded assets.</p>}
+        {game && assets === null && <p className="muted">Loading assets…</p>}
+        {game && assetNote && <p className="muted">{assetNote}</p>}
+        {game && assets !== null && assets.length === 0 && !assetNote &&
+          <p className="muted">No assets uploaded for this game yet.</p>}
+        {game && (assets ?? []).map((a, i) => (
+          <div className="vedge" key={a.id ?? `${a.name}-${i}`}>
+            <span>{a.name}
+              {a.kind ? ` · ${a.kind}` : ""}
+              {(a.contentType ?? a.content_type)
+                ? ` · ${a.contentType ?? a.content_type}` : ""}
+              {typeof a.size === "number"
+                ? ` · ${a.size < 1024 ? `${a.size} B`
+                    : `${(a.size / 1024).toFixed(1)} KB`}` : ""}
+              {a.created_at ? ` · ${new Date(a.created_at).toLocaleDateString()}` : ""}
+            </span>
+            {a.url && <a href={a.url} target="_blank" rel="noreferrer">Open</a>}
+          </div>
+        ))}
       </section>
     </div>
   );

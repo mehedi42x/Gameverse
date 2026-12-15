@@ -358,3 +358,7 @@ footer {
   footer { grid-template-columns: 1fr; }
   .avatarBtn { padding-right: .5rem; }
 }
+
+/* MFA / notifications */
+.account .badge{margin-left:.4rem}
+code.prewrap,pre.prewrap{overflow-wrap:anywhere;white-space:pre-wrap}

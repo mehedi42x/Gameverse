@@ -60,9 +60,29 @@ const ECONOMY = API;
 
 export class ApiError extends Error {
   code?: string; status?: number;
-  constructor(message: string, code?: string, status?: number) {
-    super(message); this.code = code; this.status = status;
+  /** Full parsed response body, so flags like mfaRequired survive. */
+  payload?: Record<string, unknown>;
+  constructor(message: string, code?: string, status?: number,
+      payload?: Record<string, unknown>) {
+    super(message); this.code = code; this.status = status; this.payload = payload;
   }
+}
+
+export interface MfaEnrollResult {
+  enabled: boolean; secret: string; otpauthUri: string;
+  recoveryCodes: string[]; message?: string;
+}
+export interface ApiNotification {
+  id: string; title?: string; body?: string; message?: string;
+  type?: string; kind?: string; read?: boolean | number;
+  read_at?: string | null; is_read?: boolean | number;
+  created_at?: string; link?: string | null; url?: string | null;
+  [key: string]: unknown;
+}
+export interface ApiAsset {
+  id?: string; name: string; content_type?: string; contentType?: string;
+  size?: number; kind?: string; url?: string | null; created_at?: string;
+  [key: string]: unknown;
 }
 
 async function call<T>(path: string, init: RequestInit = {}, base = API): Promise<T> {
@@ -75,7 +95,8 @@ async function call<T>(path: string, init: RequestInit = {}, base = API): Promis
     { ok?: boolean; error?: string; code?: string; token?: string } & T;
   if (data.token) setToken(data.token);
   if (!res.ok || data.ok === false) {
-    throw new ApiError(data.error ?? `Request failed (${res.status})`, data.code, res.status);
+    throw new ApiError(data.error ?? `Request failed (${res.status})`, data.code,
+      res.status, data as Record<string, unknown>);
   }
   return data;
 }
@@ -84,8 +105,48 @@ export const api = {
   me: () => call<{ user: ApiUser }>("/api/me"),
   register: (email: string, username: string, password: string) =>
     call<{ user: ApiUser }>("/api/auth/register", { method: "POST", body: JSON.stringify({ email, username, password }) }),
-  login: (email: string, password: string) =>
-    call<{ user: ApiUser }>("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
+  login: (email: string, password: string,
+      proof?: { mfaCode?: string; recoveryCode?: string }) =>
+    call<{ user: ApiUser }>("/api/auth/login", { method: "POST",
+      body: JSON.stringify({ email, password,
+        ...(proof?.mfaCode ? { mfaCode: proof.mfaCode } : {}),
+        ...(proof?.recoveryCode ? { recoveryCode: proof.recoveryCode } : {}) }) }),
+  // MFA (TOTP). Every step re-checks the current password server-side.
+  // The enroll secret/recovery codes are returned once — callers must
+  // keep them in memory only, never localStorage.
+  mfaEnroll: (password: string) =>
+    call<MfaEnrollResult>("/api/auth/mfa/enroll",
+      { method: "POST", body: JSON.stringify({ password }) }),
+  mfaVerify: (password: string, code: string) =>
+    call<{ enabled: boolean; alreadyEnabled?: boolean }>("/api/auth/mfa/verify",
+      { method: "POST", body: JSON.stringify({ password, code }) }),
+  mfaDisable: (password: string, proof?: { code?: string; recoveryCode?: string }) =>
+    call<{ enabled: boolean }>("/api/auth/mfa/disable",
+      { method: "POST", body: JSON.stringify({ password,
+        ...(proof?.code ? { code: proof.code } : {}),
+        ...(proof?.recoveryCode ? { recoveryCode: proof.recoveryCode } : {}) }) }),
+  // Notifications (assumed contract; UI degrades to an honest empty
+  // state on 404/503 until the backend route is live).
+  notifications: (limit = 30, offset = 0) =>
+    call<{ notifications?: ApiNotification[]; items?: ApiNotification[] }>(
+      `/api/notifications?limit=${limit}&offset=${offset}`),
+  notificationsUnreadCount: () =>
+    call<{ unread?: number; unreadCount?: number; count?: number }>(
+      "/api/notifications/unread-count"),
+  notificationRead: (id: string) =>
+    call(`/api/notifications/${encodeURIComponent(id)}/read`,
+      { method: "POST", body: "{}" }),
+  notificationsReadAll: () =>
+    call("/api/notifications/read-all", { method: "POST", body: "{}" }),
+  // Developer game assets (assumed contract; small files as base64 JSON).
+  listAssets: (gameId: string) =>
+    call<{ assets?: ApiAsset[]; items?: ApiAsset[] }>(
+      `/api/developer/games/${encodeURIComponent(gameId)}/assets`),
+  uploadAsset: (gameId: string, asset: {
+      name: string; contentType?: string; dataBase64: string }) =>
+    call<{ asset?: ApiAsset; assets?: ApiAsset[] }>(
+      `/api/developer/games/${encodeURIComponent(gameId)}/assets`,
+      { method: "POST", body: JSON.stringify(asset) }),
   logout: async () => { try { return await call("/api/auth/logout", { method: "POST", body: "{}" }); } finally { setToken(null); } },
   enableDeveloper: () => call("/api/me/developer", { method: "POST", body: "{}" }),
   setCharacter: (characterType: "boy" | "girl") =>
