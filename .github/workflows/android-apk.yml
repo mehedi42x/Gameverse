@@ -64,6 +64,10 @@ jobs:
           print(p.read_text())
           PY
 
+      - name: Generate launcher icons + splash from brand assets
+        working-directory: apps/android
+        run: npx -y @capacitor/assets@3.0.5 generate --android
+
       - name: Sync web assets
         working-directory: apps/android
         run: npx cap sync android
