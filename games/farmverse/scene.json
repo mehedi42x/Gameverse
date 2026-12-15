@@ -15,92 +15,68 @@
    "w": 96,
    "d": 72,
    "h": 1,
-   "color": "#4ade80",
-   "texture": "grass"
-  },
-  {
-   "x": -30,
-   "y": -0.99,
-   "z": -22,
-   "w": 18,
-   "d": 14,
-   "h": 1,
-   "color": "#22c55e",
-   "texture": "grass"
-  },
-  {
-   "x": -32,
-   "y": -0.99,
-   "z": 16,
-   "w": 20,
-   "d": 15,
-   "h": 1,
-   "color": "#22c55e",
+   "color": "#57b34c",
    "texture": "grass"
   },
   {
    "x": 0,
-   "y": -0.99,
-   "z": 0,
-   "w": 36,
-   "d": 28,
-   "h": 1,
-   "color": "#65a30d",
-   "texture": "grass"
-  },
-  {
-   "x": 0,
-   "y": -0.98,
+   "y": -0.96,
    "z": -14,
-   "w": 76,
+   "w": 84,
    "d": 4,
    "h": 1,
-   "color": "#a16207",
+   "color": "#b08968",
    "texture": "checker"
   },
   {
    "x": 0,
-   "y": -0.98,
+   "y": -0.96,
    "z": 10,
-   "w": 76,
+   "w": 84,
    "d": 4,
    "h": 1,
-   "color": "#a16207",
+   "color": "#b08968",
    "texture": "checker"
   },
   {
    "x": 0,
-   "y": -0.98,
+   "y": -0.96,
    "z": -2,
    "w": 4,
-   "d": 28,
+   "d": 20,
    "h": 1,
-   "color": "#92400e",
-   "texture": "wood"
+   "color": "#a97c50",
+   "texture": "checker"
   },
   {
    "x": 30,
-   "y": -0.98,
+   "y": -0.96,
    "z": -2,
    "w": 4,
-   "d": 28,
+   "d": 20,
    "h": 1,
-   "color": "#92400e",
-   "texture": "wood"
+   "color": "#a97c50",
+   "texture": "checker"
   },
   {
    "x": -31,
-   "y": -0.98,
+   "y": -0.96,
    "z": -2,
    "w": 4,
-   "d": 28,
+   "d": 20,
    "h": 1,
-   "color": "#92400e",
-   "texture": "wood"
+   "color": "#a97c50",
+   "texture": "checker"
   }
  ],
  "checkpoints": [],
- "voidY": -10,
+ "voidY": -25,
+ "bounds": {
+  "minX": -45.6,
+  "maxX": 45.6,
+  "minZ": -33.6,
+  "maxZ": 33.6
+ },
  "sky": {
   "color": "#87ceeb",
   "fog": 170
@@ -161,7 +137,7 @@
   {
    "rotY": 0,
    "texture": "wood",
-   "solid": true,
+   "solid": false,
    "animation": {
     "kind": "none",
     "axis": "y",
@@ -171,7 +147,7 @@
    "logic": {
     "onTouch": "message",
     "amount": 0,
-    "message": "Seed Shop — buy seeds here with Farm Coins.",
+    "message": "🏪 STORE — Owner: Mehedi. Walk in and tap the button to buy seeds.",
     "target": ""
    },
    "id": "shop",
@@ -182,7 +158,7 @@
    "sx": 8,
    "sy": 5,
    "sz": 7,
-   "color": "#0ea5e9"
+   "color": "#fde68a"
   },
   {
    "rotY": 0,
@@ -195,9 +171,113 @@
     "speed": 0
    },
    "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "shop-wall-l",
+   "type": "box",
+   "x": 26.2,
+   "y": 1.5,
+   "z": -20,
+   "sx": 0.5,
+   "sy": 3,
+   "sz": 7,
+   "color": "#b45309"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "shop-wall-r",
+   "type": "box",
+   "x": 33.8,
+   "y": 1.5,
+   "z": -20,
+   "sx": 0.5,
+   "sy": 3,
+   "sz": 7,
+   "color": "#b45309"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "shop-wall-back",
+   "type": "box",
+   "x": 30,
+   "y": 1.5,
+   "z": -23.3,
+   "sx": 7,
+   "sy": 3,
+   "sz": 0.5,
+   "color": "#b45309"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
     "onTouch": "message",
     "amount": 0,
-    "message": "Farmers Market — sell your harvested crops here for Farm Coins.",
+    "message": "🏪 Welcome to Mehedi's STORE! Tap the button to buy seeds.",
+    "target": ""
+   },
+   "id": "shopkeeper",
+   "type": "npc",
+   "x": 30,
+   "y": 0.9,
+   "z": -19.5,
+   "sx": 0.9,
+   "sy": 1.8,
+   "sz": 0.9,
+   "color": "#0284c7"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "message",
+    "amount": 0,
+    "message": "💰 Market — Owner: Mehedi. Sell your harvested crops here.",
     "target": ""
    },
    "id": "market",
@@ -212,7 +292,59 @@
   },
   {
    "rotY": 0,
-   "texture": "checker",
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "market-counter",
+   "type": "box",
+   "x": 32,
+   "y": 0.55,
+   "z": 13.4,
+   "sx": 8,
+   "sy": 1.1,
+   "sz": 0.8,
+   "color": "#92400e"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "message",
+    "amount": 0,
+    "message": "💰 Welcome to Mehedi's Market! Tap the button to sell crops.",
+    "target": ""
+   },
+   "id": "marketkeeper",
+   "type": "npc",
+   "x": 32,
+   "y": 0.9,
+   "z": 15.2,
+   "sx": 0.9,
+   "sy": 1.8,
+   "sz": 0.9,
+   "color": "#d97706"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
    "solid": false,
    "animation": {
     "kind": "none",
@@ -234,11 +366,11 @@
    "sx": 4,
    "sy": 0.3,
    "sz": 4,
-   "color": "#78350f"
+   "color": "#7a4a21"
   },
   {
    "rotY": 0,
-   "texture": "checker",
+   "texture": "none",
    "solid": false,
    "animation": {
     "kind": "none",
@@ -260,11 +392,11 @@
    "sx": 4,
    "sy": 0.3,
    "sz": 4,
-   "color": "#78350f"
+   "color": "#7a4a21"
   },
   {
    "rotY": 0,
-   "texture": "checker",
+   "texture": "none",
    "solid": false,
    "animation": {
     "kind": "none",
@@ -286,11 +418,11 @@
    "sx": 4,
    "sy": 0.3,
    "sz": 4,
-   "color": "#78350f"
+   "color": "#7a4a21"
   },
   {
    "rotY": 0,
-   "texture": "checker",
+   "texture": "none",
    "solid": false,
    "animation": {
     "kind": "none",
@@ -312,11 +444,11 @@
    "sx": 4,
    "sy": 0.3,
    "sz": 4,
-   "color": "#78350f"
+   "color": "#7a4a21"
   },
   {
    "rotY": 0,
-   "texture": "checker",
+   "texture": "none",
    "solid": false,
    "animation": {
     "kind": "none",
@@ -338,11 +470,11 @@
    "sx": 4,
    "sy": 0.3,
    "sz": 4,
-   "color": "#78350f"
+   "color": "#7a4a21"
   },
   {
    "rotY": 0,
-   "texture": "checker",
+   "texture": "none",
    "solid": false,
    "animation": {
     "kind": "none",
@@ -364,11 +496,11 @@
    "sx": 4,
    "sy": 0.3,
    "sz": 4,
-   "color": "#78350f"
+   "color": "#7a4a21"
   },
   {
    "rotY": 0,
-   "texture": "checker",
+   "texture": "none",
    "solid": false,
    "animation": {
     "kind": "none",
@@ -390,11 +522,11 @@
    "sx": 4,
    "sy": 0.3,
    "sz": 4,
-   "color": "#78350f"
+   "color": "#7a4a21"
   },
   {
    "rotY": 0,
-   "texture": "checker",
+   "texture": "none",
    "solid": false,
    "animation": {
     "kind": "none",
@@ -416,11 +548,11 @@
    "sx": 4,
    "sy": 0.3,
    "sz": 4,
-   "color": "#78350f"
+   "color": "#7a4a21"
   },
   {
    "rotY": 0,
-   "texture": "checker",
+   "texture": "none",
    "solid": false,
    "animation": {
     "kind": "none",
@@ -442,11 +574,11 @@
    "sx": 4,
    "sy": 0.3,
    "sz": 4,
-   "color": "#78350f"
+   "color": "#7a4a21"
   },
   {
    "rotY": 0,
-   "texture": "checker",
+   "texture": "none",
    "solid": false,
    "animation": {
     "kind": "none",
@@ -468,11 +600,11 @@
    "sx": 4,
    "sy": 0.3,
    "sz": 4,
-   "color": "#78350f"
+   "color": "#7a4a21"
   },
   {
    "rotY": 0,
-   "texture": "checker",
+   "texture": "none",
    "solid": false,
    "animation": {
     "kind": "none",
@@ -494,11 +626,11 @@
    "sx": 4,
    "sy": 0.3,
    "sz": 4,
-   "color": "#78350f"
+   "color": "#7a4a21"
   },
   {
    "rotY": 0,
-   "texture": "checker",
+   "texture": "none",
    "solid": false,
    "animation": {
     "kind": "none",
@@ -520,7 +652,7 @@
    "sx": 4,
    "sy": 0.3,
    "sz": 4,
-   "color": "#78350f"
+   "color": "#7a4a21"
   },
   {
    "rotY": 0,
@@ -540,10 +672,10 @@
    },
    "id": "fence-n1",
    "type": "box",
-   "x": -9,
+   "x": -9.35,
    "y": 0.5,
    "z": -13,
-   "sx": 14,
+   "sx": 12.7,
    "sy": 1,
    "sz": 0.3,
    "color": "#92400e"
@@ -566,10 +698,10 @@
    },
    "id": "fence-n2",
    "type": "box",
-   "x": 9,
+   "x": 9.35,
    "y": 0.5,
    "z": -13,
-   "sx": 14,
+   "sx": 12.7,
    "sy": 1,
    "sz": 0.3,
    "color": "#92400e"
@@ -592,10 +724,10 @@
    },
    "id": "fence-s1",
    "type": "box",
-   "x": -9,
+   "x": -9.35,
    "y": 0.5,
    "z": 13,
-   "sx": 14,
+   "sx": 12.7,
    "sy": 1,
    "sz": 0.3,
    "color": "#92400e"
@@ -618,10 +750,10 @@
    },
    "id": "fence-s2",
    "type": "box",
-   "x": 9,
+   "x": 9.35,
    "y": 0.5,
    "z": 13,
-   "sx": 14,
+   "sx": 12.7,
    "sy": 1,
    "sz": 0.3,
    "color": "#92400e"
@@ -646,10 +778,10 @@
    "type": "box",
    "x": -16,
    "y": 0.5,
-   "z": -7.5,
+   "z": -7.55,
    "sx": 0.3,
    "sy": 1,
-   "sz": 11,
+   "sz": 10.1,
    "color": "#92400e"
   },
   {
@@ -672,10 +804,10 @@
    "type": "box",
    "x": -16,
    "y": 0.5,
-   "z": 7.5,
+   "z": 7.55,
    "sx": 0.3,
    "sy": 1,
-   "sz": 11,
+   "sz": 10.1,
    "color": "#92400e"
   },
   {
@@ -698,10 +830,10 @@
    "type": "box",
    "x": 16,
    "y": 0.5,
-   "z": -7.5,
+   "z": -7.55,
    "sx": 0.3,
    "sy": 1,
-   "sz": 11,
+   "sz": 10.1,
    "color": "#92400e"
   },
   {
@@ -724,10 +856,10 @@
    "type": "box",
    "x": 16,
    "y": 0.5,
-   "z": 7.5,
+   "z": 7.55,
    "sx": 0.3,
    "sy": 1,
-   "sz": 11,
+   "sz": 10.1,
    "color": "#92400e"
   },
   {
@@ -940,7 +1072,7 @@
   },
   {
    "rotY": 0,
-   "texture": "checker",
+   "texture": "none",
    "solid": false,
    "animation": {
     "kind": "none",
@@ -962,7 +1094,7 @@
    "sx": 13,
    "sy": 0.12,
    "sz": 13,
-   "color": "#fde68a"
+   "color": "#e7c98a"
   },
   {
    "rotY": 0,
@@ -1008,9 +1140,9 @@
    },
    "id": "pond-rock-1",
    "type": "rock",
-   "x": 33.5,
+   "x": 31.4,
    "y": 0.7,
-   "z": -7.5,
+   "z": -9.4,
    "sx": 1.4,
    "sy": 1.4,
    "sz": 1.4,
@@ -1034,9 +1166,9 @@
    },
    "id": "pond-rock-2",
    "type": "rock",
-   "x": 44,
+   "x": 44.6,
    "y": 0.9,
-   "z": 3.5,
+   "z": 6.2,
    "sx": 1.8,
    "sy": 1.8,
    "sz": 1.8,
@@ -1060,9 +1192,9 @@
    },
    "id": "pond-rock-3",
    "type": "rock",
-   "x": 35,
+   "x": 33.4,
    "y": 0.55,
-   "z": 4,
+   "z": 5.4,
    "sx": 1.1,
    "sy": 1.1,
    "sz": 1.1,
@@ -1084,41 +1216,15 @@
     "message": "",
     "target": ""
    },
-   "id": "hill-1",
-   "type": "sphere",
-   "x": -44,
-   "y": -4,
-   "z": -31,
-   "sx": 16,
-   "sy": 16,
-   "sz": 16,
-   "color": "#16a34a"
-  },
-  {
-   "rotY": 0,
-   "texture": "grass",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "hill-2",
+   "id": "mound-1",
    "type": "cone",
-   "x": 44,
-   "y": -4.5,
-   "z": -31,
-   "sx": 18,
-   "sy": 18,
-   "sz": 18,
-   "color": "#15803d"
+   "x": -40.5,
+   "y": 1.8,
+   "z": -29,
+   "sx": 8,
+   "sy": 3.6,
+   "sz": 8,
+   "color": "#3f9e4d"
   },
   {
    "rotY": 0,
@@ -1136,41 +1242,15 @@
     "message": "",
     "target": ""
    },
-   "id": "hill-3",
-   "type": "sphere",
-   "x": -44,
-   "y": -4.5,
-   "z": 31,
-   "sx": 18,
-   "sy": 18,
-   "sz": 18,
-   "color": "#15803d"
-  },
-  {
-   "rotY": 0,
-   "texture": "grass",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "hill-4",
+   "id": "mound-2",
    "type": "cone",
-   "x": 45,
-   "y": -3.75,
-   "z": 30,
-   "sx": 15,
-   "sy": 15,
-   "sz": 15,
-   "color": "#16a34a"
+   "x": 40.5,
+   "y": 1.8,
+   "z": -29,
+   "sx": 8,
+   "sy": 3.6,
+   "sz": 8,
+   "color": "#359145"
   },
   {
    "rotY": 0,
@@ -1188,15 +1268,145 @@
     "message": "",
     "target": ""
    },
-   "id": "hill-5",
-   "type": "sphere",
+   "id": "mound-3",
+   "type": "cone",
+   "x": -40.5,
+   "y": 1.8,
+   "z": 29,
+   "sx": 8,
+   "sy": 3.6,
+   "sz": 8,
+   "color": "#359145"
+  },
+  {
+   "rotY": 0,
+   "texture": "grass",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "mound-4",
+   "type": "cone",
+   "x": 40.5,
+   "y": 1.8,
+   "z": 29,
+   "sx": 8,
+   "sy": 3.6,
+   "sz": 8,
+   "color": "#3f9e4d"
+  },
+  {
+   "rotY": 0,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "hedge-n",
+   "type": "box",
    "x": 0,
-   "y": -3.5,
-   "z": -33,
-   "sx": 14,
-   "sy": 14,
-   "sz": 14,
-   "color": "#22c55e"
+   "y": 0.6,
+   "z": -34.5,
+   "sx": 94,
+   "sy": 1.2,
+   "sz": 1,
+   "color": "#2f7d32"
+  },
+  {
+   "rotY": 0,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "hedge-s",
+   "type": "box",
+   "x": 0,
+   "y": 0.6,
+   "z": 34.5,
+   "sx": 94,
+   "sy": 1.2,
+   "sz": 1,
+   "color": "#2f7d32"
+  },
+  {
+   "rotY": 0,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "hedge-w",
+   "type": "box",
+   "x": -46.5,
+   "y": 0.6,
+   "z": 0,
+   "sx": 1,
+   "sy": 1.2,
+   "sz": 68,
+   "color": "#2f7d32"
+  },
+  {
+   "rotY": 0,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "hedge-e",
+   "type": "box",
+   "x": 46.5,
+   "y": 0.6,
+   "z": 0,
+   "sx": 1,
+   "sy": 1.2,
+   "sz": 68,
+   "color": "#2f7d32"
   },
   {
    "rotY": 0,
@@ -1218,14 +1428,14 @@
    "type": "tree",
    "x": -40,
    "y": 2.5,
-   "z": -16,
+   "z": -18,
    "sx": 2.2,
    "sy": 5,
    "sz": 2.2,
    "color": "#15803d"
   },
   {
-   "rotY": 37,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1251,7 +1461,7 @@
    "color": "#15803d"
   },
   {
-   "rotY": 74,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1270,14 +1480,14 @@
    "type": "tree",
    "x": -40,
    "y": 2.5,
-   "z": 26,
+   "z": 21.5,
    "sx": 3.2,
    "sy": 5,
    "sz": 3.2,
    "color": "#15803d"
   },
   {
-   "rotY": 111,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1294,7 +1504,7 @@
    },
    "id": "tree-4",
    "type": "tree",
-   "x": -20,
+   "x": -19,
    "y": 2.5,
    "z": -28,
    "sx": 2.2,
@@ -1303,7 +1513,7 @@
    "color": "#65a30d"
   },
   {
-   "rotY": 148,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1320,16 +1530,16 @@
    },
    "id": "tree-5",
    "type": "tree",
-   "x": -14,
+   "x": -13,
    "y": 2.5,
-   "z": -24,
+   "z": -25,
    "sx": 2.7,
    "sy": 5,
    "sz": 2.7,
    "color": "#15803d"
   },
   {
-   "rotY": 185,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1346,16 +1556,16 @@
    },
    "id": "tree-6",
    "type": "tree",
-   "x": -20,
+   "x": -19,
    "y": 2.5,
-   "z": 24,
+   "z": 25,
    "sx": 3.2,
    "sy": 5,
    "sz": 3.2,
    "color": "#15803d"
   },
   {
-   "rotY": 222,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1372,16 +1582,16 @@
    },
    "id": "tree-7",
    "type": "tree",
-   "x": -14,
+   "x": -13,
    "y": 2.5,
-   "z": 28,
+   "z": 29,
    "sx": 2.2,
    "sy": 5,
    "sz": 2.2,
    "color": "#15803d"
   },
   {
-   "rotY": 259,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1400,14 +1610,14 @@
    "type": "tree",
    "x": 18,
    "y": 2.5,
-   "z": -26,
+   "z": -27,
    "sx": 2.7,
    "sy": 5,
    "sz": 2.7,
    "color": "#65a30d"
   },
   {
-   "rotY": 296,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1426,14 +1636,14 @@
    "type": "tree",
    "x": 22,
    "y": 2.5,
-   "z": -28,
+   "z": -29,
    "sx": 3.2,
    "sy": 5,
    "sz": 3.2,
    "color": "#15803d"
   },
   {
-   "rotY": 333,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1450,16 +1660,16 @@
    },
    "id": "tree-10",
    "type": "tree",
-   "x": 40,
+   "x": 38,
    "y": 2.5,
-   "z": -26,
+   "z": -21,
    "sx": 2.2,
    "sy": 5,
    "sz": 2.2,
    "color": "#15803d"
   },
   {
-   "rotY": 10,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1476,16 +1686,16 @@
    },
    "id": "tree-11",
    "type": "tree",
-   "x": 20,
+   "x": 19,
    "y": 2.5,
-   "z": 26,
+   "z": 27,
    "sx": 2.7,
    "sy": 5,
    "sz": 2.7,
    "color": "#15803d"
   },
   {
-   "rotY": 47,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1504,14 +1714,14 @@
    "type": "tree",
    "x": 24,
    "y": 2.5,
-   "z": 24,
+   "z": 25,
    "sx": 3.2,
    "sy": 5,
    "sz": 3.2,
    "color": "#65a30d"
   },
   {
-   "rotY": 84,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1530,14 +1740,14 @@
    "type": "tree",
    "x": 42,
    "y": 2.5,
-   "z": 24,
+   "z": 22,
    "sx": 2.2,
    "sy": 5,
    "sz": 2.2,
    "color": "#15803d"
   },
   {
-   "rotY": 121,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1563,7 +1773,7 @@
    "color": "#15803d"
   },
   {
-   "rotY": 158,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1589,7 +1799,7 @@
    "color": "#15803d"
   },
   {
-   "rotY": 195,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1608,14 +1818,14 @@
    "type": "tree",
    "x": -24,
    "y": 2.5,
-   "z": 6,
+   "z": 5,
    "sx": 2.2,
    "sy": 5,
    "sz": 2.2,
    "color": "#65a30d"
   },
   {
-   "rotY": 232,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1641,7 +1851,7 @@
    "color": "#15803d"
   },
   {
-   "rotY": 269,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1658,7 +1868,7 @@
    },
    "id": "tree-18",
    "type": "tree",
-   "x": 8,
+   "x": 7,
    "y": 2.5,
    "z": -28,
    "sx": 3.2,
@@ -1667,7 +1877,7 @@
    "color": "#15803d"
   },
   {
-   "rotY": 306,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1693,7 +1903,7 @@
    "color": "#15803d"
   },
   {
-   "rotY": 343,
+   "rotY": 0,
    "texture": "grass",
    "solid": true,
    "animation": {
@@ -1710,7 +1920,7 @@
    },
    "id": "tree-20",
    "type": "tree",
-   "x": 12,
+   "x": 11,
    "y": 2.5,
    "z": 28,
    "sx": 2.7,
@@ -1720,7 +1930,7 @@
   },
   {
    "rotY": 0,
-   "texture": "checker",
+   "texture": "none",
    "solid": true,
    "animation": {
     "kind": "none",
@@ -1742,11 +1952,11 @@
    "sx": 1.6,
    "sy": 1.6,
    "sz": 1.6,
-   "color": "#facc15"
+   "color": "#eab308"
   },
   {
-   "rotY": 40,
-   "texture": "checker",
+   "rotY": 0,
+   "texture": "none",
    "solid": true,
    "animation": {
     "kind": "none",
@@ -1768,11 +1978,11 @@
    "sx": 1.6,
    "sy": 1.6,
    "sz": 1.6,
-   "color": "#facc15"
+   "color": "#eab308"
   },
   {
-   "rotY": 80,
-   "texture": "checker",
+   "rotY": 0,
+   "texture": "none",
    "solid": true,
    "animation": {
     "kind": "none",
@@ -1788,13 +1998,13 @@
    },
    "id": "hay-3",
    "type": "cylinder",
-   "x": -25.5,
+   "x": -24.2,
    "y": 0.8,
-   "z": 21,
+   "z": 21.8,
    "sx": 1.6,
    "sy": 1.6,
    "sz": 1.6,
-   "color": "#facc15"
+   "color": "#eab308"
   },
   {
    "rotY": 0,
@@ -1814,16 +2024,16 @@
    },
    "id": "crate-1",
    "type": "box",
-   "x": 25,
+   "x": 24.6,
    "y": 0.6,
-   "z": -16.5,
+   "z": -18,
    "sx": 1.2,
    "sy": 1.2,
    "sz": 1.2,
    "color": "#b45309"
   },
   {
-   "rotY": 25,
+   "rotY": 0,
    "texture": "wood",
    "solid": true,
    "animation": {
@@ -1840,16 +2050,16 @@
    },
    "id": "crate-2",
    "type": "box",
-   "x": 35,
+   "x": 35.6,
    "y": 0.6,
-   "z": -16.5,
+   "z": -18,
    "sx": 1.2,
    "sy": 1.2,
    "sz": 1.2,
    "color": "#b45309"
   },
   {
-   "rotY": 50,
+   "rotY": 0,
    "texture": "wood",
    "solid": true,
    "animation": {
@@ -1866,16 +2076,16 @@
    },
    "id": "crate-3",
    "type": "box",
-   "x": 26.5,
+   "x": 26.2,
    "y": 0.6,
-   "z": 13,
+   "z": 15,
    "sx": 1.2,
    "sy": 1.2,
    "sz": 1.2,
    "color": "#b45309"
   },
   {
-   "rotY": 75,
+   "rotY": 0,
    "texture": "wood",
    "solid": true,
    "animation": {
@@ -1892,9 +2102,9 @@
    },
    "id": "crate-4",
    "type": "box",
-   "x": 37.5,
+   "x": 37.8,
    "y": 0.6,
-   "z": 13,
+   "z": 15,
    "sx": 1.2,
    "sy": 1.2,
    "sz": 1.2,
@@ -1913,18 +2123,18 @@
    "logic": {
     "onTouch": "message",
     "amount": 0,
-    "message": "FarmVerse — 1) Buy seeds at the blue shop. 2) Plant in the field. 3) Harvest and sell at the market!",
+    "message": "🌾 Farm owner: Mehedi. Welcome to Mehedi's farm!",
     "target": ""
    },
-   "id": "sign-welcome",
+   "id": "sign-owner",
    "type": "sign",
-   "x": -26,
-   "y": 1,
-   "z": -12,
-   "sx": 2,
-   "sy": 2,
-   "sz": 0.3,
-   "color": "#92400e"
+   "x": -25.5,
+   "y": 1.4,
+   "z": -11.2,
+   "sx": 3.4,
+   "sy": 2.8,
+   "sz": 0.35,
+   "color": "#166534"
   },
   {
    "rotY": 0,
@@ -1939,17 +2149,17 @@
    "logic": {
     "onTouch": "message",
     "amount": 0,
-    "message": "Seed Shop ->",
+    "message": "🏪 STORE — Owner: Mehedi. Walk inside to buy seeds.",
     "target": ""
    },
-   "id": "sign-shop",
+   "id": "sign-store",
    "type": "sign",
-   "x": 26.5,
-   "y": 1,
-   "z": -14,
-   "sx": 2,
-   "sy": 2,
-   "sz": 0.3,
+   "x": 24.8,
+   "y": 1.5,
+   "z": -15.6,
+   "sx": 3.6,
+   "sy": 3,
+   "sz": 0.35,
    "color": "#0369a1"
   },
   {
@@ -1965,17 +2175,17 @@
    "logic": {
     "onTouch": "message",
     "amount": 0,
-    "message": "Farmers Market ->",
+    "message": "💰 Market — Owner: Mehedi. Sell harvested crops here.",
     "target": ""
    },
    "id": "sign-market",
    "type": "sign",
-   "x": 27,
-   "y": 1,
-   "z": 10,
-   "sx": 2,
-   "sy": 2,
-   "sz": 0.3,
+   "x": 26.2,
+   "y": 1.5,
+   "z": 10.6,
+   "sx": 3.4,
+   "sy": 3,
+   "sz": 0.35,
    "color": "#b45309"
   },
   {
@@ -1998,7 +2208,7 @@
    "type": "sign",
    "x": 3.5,
    "y": 1,
-   "z": -12,
+   "z": -11.4,
    "sx": 2,
    "sy": 2,
    "sz": 0.3,
@@ -2009,10 +2219,10 @@
    "texture": "none",
    "solid": true,
    "animation": {
-    "kind": "bounce",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.12,
-    "speed": 2
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "message",
@@ -2022,9 +2232,9 @@
    },
    "id": "farmer",
    "type": "npc",
-   "x": -24,
+   "x": -21.8,
    "y": 0.9,
-   "z": 10,
+   "z": 7,
    "sx": 0.9,
    "sy": 1.8,
    "sz": 0.9,
@@ -2046,181 +2256,25 @@
     "message": "",
     "target": ""
    },
-   "id": "sun",
-   "type": "sphere",
-   "x": 34,
-   "y": 30,
-   "z": -34,
-   "sx": 6,
-   "sy": 6,
-   "sz": 6,
-   "color": "#fde047"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "move",
-    "axis": "x",
-    "distance": 3,
-    "speed": 0.4
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "cloud-1",
-   "type": "sphere",
-   "x": -28,
-   "y": 24,
-   "z": -26,
-   "sx": 10,
-   "sy": 3.2,
-   "sz": 6,
-   "color": "#ffffff"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "move",
-    "axis": "x",
-    "distance": 3,
-    "speed": 0.4
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "cloud-2",
-   "type": "sphere",
-   "x": 6,
-   "y": 27,
-   "z": -30,
-   "sx": 12,
-   "sy": 3.84,
-   "sz": 7.199999999999999,
-   "color": "#ffffff"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "move",
-    "axis": "x",
-    "distance": 3,
-    "speed": 0.4
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "cloud-3",
-   "type": "sphere",
-   "x": 30,
-   "y": 23,
-   "z": 18,
-   "sx": 9,
-   "sy": 2.88,
-   "sz": 5.3999999999999995,
-   "color": "#ffffff"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "move",
-    "axis": "x",
-    "distance": 3,
-    "speed": 0.4
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "cloud-4",
-   "type": "sphere",
-   "x": -34,
-   "y": 26,
-   "z": 22,
-   "sx": 11,
-   "sy": 3.52,
-   "sz": 6.6,
-   "color": "#ffffff"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "move",
-    "axis": "x",
-    "distance": 3,
-    "speed": 0.4
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "cloud-5",
-   "type": "sphere",
-   "x": 0,
-   "y": 29,
-   "z": 28,
-   "sx": 10,
-   "sy": 3.2,
-   "sz": 6,
-   "color": "#ffffff"
-  },
-  {
-   "rotY": 144,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "bob",
-    "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
    "id": "flower-1",
-   "type": "star",
-   "x": 20.23,
-   "y": 0.35,
-   "z": 32.86,
+   "type": "cone",
+   "x": 19.78,
+   "y": 0.3,
+   "z": 31.86,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#f43f5e"
   },
   {
-   "rotY": 345,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2230,23 +2284,23 @@
    },
    "id": "flower-2",
    "type": "cone",
-   "x": -40.68,
-   "y": 0.35,
-   "z": -25.72,
+   "x": -8.75,
+   "y": 0.3,
+   "z": 23.84,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#a855f7"
   },
   {
-   "rotY": 104,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2255,24 +2309,24 @@
     "target": ""
    },
    "id": "flower-3",
-   "type": "star",
-   "x": 17.67,
-   "y": 0.35,
-   "z": 15.88,
+   "type": "cone",
+   "x": -12.45,
+   "y": 0.3,
+   "z": -28.93,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#facc15"
   },
   {
-   "rotY": 354,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2282,23 +2336,23 @@
    },
    "id": "flower-4",
    "type": "cone",
-   "x": 6.38,
-   "y": 0.35,
-   "z": -19.38,
+   "x": -34.29,
+   "y": 0.3,
+   "z": 29.43,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#ffffff"
   },
   {
-   "rotY": 43,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2307,24 +2361,24 @@
     "target": ""
    },
    "id": "flower-5",
-   "type": "star",
-   "x": -24.05,
-   "y": 0.35,
-   "z": 32.53,
+   "type": "cone",
+   "x": 17.28,
+   "y": 0.3,
+   "z": 15.4,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#fb923c"
   },
   {
-   "rotY": 279,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2334,23 +2388,23 @@
    },
    "id": "flower-6",
    "type": "cone",
-   "x": 5.25,
-   "y": 0.35,
-   "z": -23.86,
+   "x": -18.34,
+   "y": 0.3,
+   "z": 4.54,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#ec4899"
   },
   {
-   "rotY": 136,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2359,24 +2413,24 @@
     "target": ""
    },
    "id": "flower-7",
-   "type": "star",
-   "x": -5.16,
-   "y": 0.35,
-   "z": -32.18,
+   "type": "cone",
+   "x": -25.84,
+   "y": 0.3,
+   "z": 31.03,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#f43f5e"
   },
   {
-   "rotY": 323,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2386,23 +2440,23 @@
    },
    "id": "flower-8",
    "type": "cone",
-   "x": -39.18,
-   "y": 0.35,
-   "z": -28.87,
+   "x": -23.51,
+   "y": 0.3,
+   "z": 31.54,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#a855f7"
   },
   {
-   "rotY": 87,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2411,24 +2465,24 @@
     "target": ""
    },
    "id": "flower-9",
-   "type": "star",
-   "x": 5.85,
-   "y": 0.35,
-   "z": 30.87,
+   "type": "cone",
+   "x": -5.05,
+   "y": 0.3,
+   "z": -31.2,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#facc15"
   },
   {
-   "rotY": 40,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2438,23 +2492,23 @@
    },
    "id": "flower-10",
    "type": "cone",
-   "x": -36.95,
-   "y": 0.35,
-   "z": -7.19,
+   "x": -16.42,
+   "y": 0.3,
+   "z": 28.59,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#ffffff"
   },
   {
-   "rotY": 76,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2463,24 +2517,24 @@
     "target": ""
    },
    "id": "flower-11",
-   "type": "star",
-   "x": 41.95,
-   "y": 0.35,
-   "z": -17.22,
+   "type": "cone",
+   "x": 5.72,
+   "y": 0.3,
+   "z": 29.94,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#fb923c"
   },
   {
-   "rotY": 153,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2490,23 +2544,23 @@
    },
    "id": "flower-12",
    "type": "cone",
-   "x": 8.33,
-   "y": 0.35,
-   "z": 27.3,
+   "x": -22.62,
+   "y": 0.3,
+   "z": 25.73,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#ec4899"
   },
   {
-   "rotY": 46,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2515,24 +2569,24 @@
     "target": ""
    },
    "id": "flower-13",
-   "type": "star",
-   "x": -36.75,
-   "y": 0.35,
-   "z": -32.27,
+   "type": "cone",
+   "x": -34.99,
+   "y": 0.3,
+   "z": 25.55,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#f43f5e"
   },
   {
-   "rotY": 182,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2542,23 +2596,23 @@
    },
    "id": "flower-14",
    "type": "cone",
-   "x": -19.16,
-   "y": 0.35,
-   "z": 2.49,
+   "x": -9.66,
+   "y": 0.3,
+   "z": 19.78,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#a855f7"
   },
   {
-   "rotY": 340,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2567,24 +2621,24 @@
     "target": ""
    },
    "id": "flower-15",
-   "type": "star",
-   "x": -41.26,
-   "y": 0.35,
-   "z": -22.78,
+   "type": "cone",
+   "x": 38.3,
+   "y": 0.3,
+   "z": 20.88,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#facc15"
   },
   {
-   "rotY": 226,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2594,23 +2648,23 @@
    },
    "id": "flower-16",
    "type": "cone",
-   "x": -42.33,
-   "y": 0.35,
-   "z": -30.95,
+   "x": -41.39,
+   "y": 0.3,
+   "z": -9.46,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#ffffff"
   },
   {
-   "rotY": 219,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2619,24 +2673,24 @@
     "target": ""
    },
    "id": "flower-17",
-   "type": "star",
-   "x": -4.91,
-   "y": 0.35,
-   "z": 24.92,
+   "type": "cone",
+   "x": -9.58,
+   "y": 0.3,
+   "z": -24.72,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#fb923c"
   },
   {
-   "rotY": 203,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2646,23 +2700,23 @@
    },
    "id": "flower-18",
    "type": "cone",
-   "x": 43.44,
-   "y": 0.35,
-   "z": -24.45,
+   "x": -25.19,
+   "y": 0.3,
+   "z": -2.41,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#ec4899"
   },
   {
-   "rotY": 201,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2671,24 +2725,24 @@
     "target": ""
    },
    "id": "flower-19",
-   "type": "star",
-   "x": -17.74,
-   "y": 0.35,
-   "z": -24.46,
+   "type": "cone",
+   "x": 22.65,
+   "y": 0.3,
+   "z": 5.93,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#f43f5e"
   },
   {
-   "rotY": 296,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2698,23 +2752,23 @@
    },
    "id": "flower-20",
    "type": "cone",
-   "x": 40.22,
-   "y": 0.35,
-   "z": -28.52,
+   "x": -15.93,
+   "y": 0.3,
+   "z": -24.3,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#a855f7"
   },
   {
-   "rotY": 69,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2723,24 +2777,24 @@
     "target": ""
    },
    "id": "flower-21",
-   "type": "star",
-   "x": 20.76,
-   "y": 0.35,
-   "z": -21.82,
+   "type": "cone",
+   "x": -40.35,
+   "y": 0.3,
+   "z": -22.09,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#facc15"
   },
   {
-   "rotY": 209,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2750,23 +2804,23 @@
    },
    "id": "flower-22",
    "type": "cone",
-   "x": 38.09,
-   "y": 0.35,
-   "z": 27.25,
+   "x": 39.31,
+   "y": 0.3,
+   "z": -18.84,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#ffffff"
   },
   {
-   "rotY": 37,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2775,24 +2829,24 @@
     "target": ""
    },
    "id": "flower-23",
-   "type": "star",
-   "x": 7.62,
-   "y": 0.35,
-   "z": 26.57,
+   "type": "cone",
+   "x": -21.66,
+   "y": 0.3,
+   "z": -30.1,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#fb923c"
   },
   {
-   "rotY": 288,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2802,23 +2856,23 @@
    },
    "id": "flower-24",
    "type": "cone",
-   "x": 7.5,
-   "y": 0.35,
-   "z": 14.38,
+   "x": -4.8,
+   "y": 0.3,
+   "z": 24.16,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#ec4899"
   },
   {
-   "rotY": 241,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2827,24 +2881,24 @@
     "target": ""
    },
    "id": "flower-25",
-   "type": "star",
-   "x": -10.14,
-   "y": 0.35,
-   "z": -28.36,
+   "type": "cone",
+   "x": 9.67,
+   "y": 0.3,
+   "z": 30.89,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#f43f5e"
   },
   {
-   "rotY": 187,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2854,23 +2908,23 @@
    },
    "id": "flower-26",
    "type": "cone",
-   "x": -13.56,
-   "y": 0.35,
-   "z": -3.58,
+   "x": -17.35,
+   "y": 0.3,
+   "z": -23.72,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#a855f7"
   },
   {
-   "rotY": 214,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2879,24 +2933,24 @@
     "target": ""
    },
    "id": "flower-27",
-   "type": "star",
-   "x": -4.85,
-   "y": 0.35,
-   "z": 4.2,
+   "type": "cone",
+   "x": 20.3,
+   "y": 0.3,
+   "z": -21.15,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#facc15"
   },
   {
-   "rotY": 40,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2906,23 +2960,23 @@
    },
    "id": "flower-28",
    "type": "cone",
-   "x": 24.36,
-   "y": 0.35,
-   "z": 3,
+   "x": -26.97,
+   "y": 0.3,
+   "z": 27.09,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#ffffff"
   },
   {
-   "rotY": 38,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2931,24 +2985,24 @@
     "target": ""
    },
    "id": "flower-29",
-   "type": "star",
-   "x": -37.66,
-   "y": 0.35,
-   "z": 31.81,
+   "type": "cone",
+   "x": 7.45,
+   "y": 0.3,
+   "z": 25.76,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#fb923c"
   },
   {
-   "rotY": 164,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2958,23 +3012,23 @@
    },
    "id": "flower-30",
    "type": "cone",
-   "x": -18.77,
-   "y": 0.35,
-   "z": 30.69,
+   "x": -39.69,
+   "y": 0.3,
+   "z": 5.33,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#ec4899"
   },
   {
-   "rotY": 237,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -2983,24 +3037,24 @@
     "target": ""
    },
    "id": "flower-31",
-   "type": "star",
-   "x": 37.77,
-   "y": 0.35,
-   "z": 21.6,
+   "type": "cone",
+   "x": 19.18,
+   "y": 0.3,
+   "z": 19.36,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#f43f5e"
   },
   {
-   "rotY": 1,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -3010,23 +3064,23 @@
    },
    "id": "flower-32",
    "type": "cone",
-   "x": -39.69,
-   "y": 0.35,
-   "z": -5.96,
+   "x": -9.91,
+   "y": 0.3,
+   "z": -27.5,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#a855f7"
   },
   {
-   "rotY": 143,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -3035,24 +3089,24 @@
     "target": ""
    },
    "id": "flower-33",
-   "type": "star",
-   "x": 24.61,
-   "y": 0.35,
-   "z": 19.48,
+   "type": "cone",
+   "x": 15.08,
+   "y": 0.3,
+   "z": -23.72,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#facc15"
   },
   {
-   "rotY": 95,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -3062,23 +3116,23 @@
    },
    "id": "flower-34",
    "type": "cone",
-   "x": -17.15,
-   "y": 0.35,
-   "z": -18.14,
+   "x": -15.08,
+   "y": 0.3,
+   "z": 22.44,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#ffffff"
   },
   {
-   "rotY": 325,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -3087,24 +3141,24 @@
     "target": ""
    },
    "id": "flower-35",
-   "type": "star",
-   "x": -6.34,
-   "y": 0.35,
-   "z": 25.9,
+   "type": "cone",
+   "x": -4.74,
+   "y": 0.3,
+   "z": 4.07,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#fb923c"
   },
   {
-   "rotY": 302,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -3114,23 +3168,23 @@
    },
    "id": "flower-36",
    "type": "cone",
-   "x": -20.47,
-   "y": 0.35,
-   "z": -24.06,
+   "x": 8.4,
+   "y": 0.3,
+   "z": 17.32,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#ec4899"
   },
   {
-   "rotY": 75,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -3139,24 +3193,24 @@
     "target": ""
    },
    "id": "flower-37",
-   "type": "star",
-   "x": 8.31,
-   "y": 0.35,
-   "z": 14.34,
+   "type": "cone",
+   "x": 4,
+   "y": 0.3,
+   "z": -24.86,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#f43f5e"
   },
   {
-   "rotY": 181,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -3166,23 +3220,23 @@
    },
    "id": "flower-38",
    "type": "cone",
-   "x": -19.9,
-   "y": 0.35,
-   "z": 5.52,
+   "x": -34.6,
+   "y": 0.3,
+   "z": -1.08,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#a855f7"
   },
   {
-   "rotY": 220,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -3191,24 +3245,24 @@
     "target": ""
    },
    "id": "flower-39",
-   "type": "star",
-   "x": -36.73,
-   "y": 0.35,
-   "z": -29.69,
+   "type": "cone",
+   "x": -10.52,
+   "y": 0.3,
+   "z": -19,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#facc15"
   },
   {
-   "rotY": 36,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -3218,23 +3272,23 @@
    },
    "id": "flower-40",
    "type": "cone",
-   "x": -13.66,
-   "y": 0.35,
-   "z": 24.56,
+   "x": -14.62,
+   "y": 0.3,
+   "z": 25.42,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#ffffff"
   },
   {
-   "rotY": 149,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -3243,24 +3297,24 @@
     "target": ""
    },
    "id": "flower-41",
-   "type": "star",
-   "x": 41.75,
-   "y": 0.35,
-   "z": -32.05,
+   "type": "cone",
+   "x": 13.93,
+   "y": 0.3,
+   "z": -25.88,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#fb923c"
   },
   {
-   "rotY": 190,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -3270,23 +3324,23 @@
    },
    "id": "flower-42",
    "type": "cone",
-   "x": -26.14,
-   "y": 0.35,
-   "z": 24.66,
+   "x": 35.62,
+   "y": 0.3,
+   "z": -28.22,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#ec4899"
   },
   {
-   "rotY": 103,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -3295,24 +3349,24 @@
     "target": ""
    },
    "id": "flower-43",
-   "type": "star",
-   "x": 39.67,
-   "y": 0.35,
-   "z": -29.73,
+   "type": "cone",
+   "x": -7.94,
+   "y": 0.3,
+   "z": -31.8,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#f43f5e"
   },
   {
-   "rotY": 219,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -3322,23 +3376,23 @@
    },
    "id": "flower-44",
    "type": "cone",
-   "x": -40.39,
-   "y": 0.35,
-   "z": -31.5,
+   "x": 24.07,
+   "y": 0.3,
+   "z": 18.89,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#a855f7"
   },
   {
-   "rotY": 238,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -3347,24 +3401,24 @@
     "target": ""
    },
    "id": "flower-45",
-   "type": "star",
-   "x": -18.02,
-   "y": 0.35,
-   "z": -9.53,
+   "type": "cone",
+   "x": -8.83,
+   "y": 0.3,
+   "z": 28.96,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#facc15"
   },
   {
-   "rotY": 168,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -3374,23 +3428,23 @@
    },
    "id": "flower-46",
    "type": "cone",
-   "x": -21.11,
-   "y": 0.35,
-   "z": 14.52,
+   "x": -6.2,
+   "y": 0.3,
+   "z": 25.12,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#ffffff"
   },
   {
-   "rotY": 262,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -3399,24 +3453,24 @@
     "target": ""
    },
    "id": "flower-47",
-   "type": "star",
-   "x": 17.15,
-   "y": 0.35,
-   "z": -0.05,
+   "type": "cone",
+   "x": -19.75,
+   "y": 0.3,
+   "z": -20.62,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#fb923c"
   },
   {
-   "rotY": 107,
+   "rotY": 0,
    "texture": "none",
    "solid": false,
    "animation": {
-    "kind": "bob",
+    "kind": "none",
     "axis": "y",
-    "distance": 0.08,
-    "speed": 1.5
+    "distance": 0,
+    "speed": 0
    },
    "logic": {
     "onTouch": "none",
@@ -3426,11 +3480,11 @@
    },
    "id": "flower-48",
    "type": "cone",
-   "x": 4.03,
-   "y": 0.35,
-   "z": 3.96,
+   "x": -25.54,
+   "y": 0.3,
+   "z": -9.1,
    "sx": 0.55,
-   "sy": 0.7,
+   "sy": 0.6,
    "sz": 0.55,
    "color": "#ec4899"
   }
@@ -3442,7 +3496,7 @@
    "z": -14,
    "r": 5,
    "action": "message",
-   "message": "Welcome to FarmVerse! You have 500 Farm Coins. The seed shop is east along the path."
+   "message": "🌾 Farm owner: Mehedi. You have 500 Farm Coins — walk east to the STORE."
   }
  ],
  "rules": {
@@ -3450,6 +3504,7 @@
  },
  "farming": {
   "enabled": true,
+  "ownerName": "Mehedi",
   "currencyName": "Farm Coins",
   "startingCoins": 500,
   "plots": [
@@ -3529,12 +3584,12 @@
   "shop": {
    "x": 30,
    "y": 0,
-   "z": -14
+   "z": -16.8
   },
   "market": {
    "x": 32,
    "y": 0,
-   "z": 10
+   "z": 11.4
   },
   "crops": [
    {

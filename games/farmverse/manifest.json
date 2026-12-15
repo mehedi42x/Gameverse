@@ -10,26 +10,14 @@
     "movement": "platform-controlled",
     "protected": true
   },
-  "controls": {
-    "keyboard": [
-      "WASD/Arrows move",
-      "Space jump",
-      "Shift sprint",
-      "Mouse drag camera"
-    ],
-    "touch": [
-      "Virtual joystick move",
-      "Drag screen camera",
-      "Jump button"
-    ]
-  },
-  "description": "FarmVerse: a cozy 3D farm. Buy seeds at the shop with Farm Coins, plant and grow 10 crops (carrot to watermelon) on 12 plots, harvest, and sell at the farmers market to level up and unlock better crops. Open-ended \u2014 no timer, no finish gate.",
+  "description": "FarmVerse: a cozy 3D farm owned by Mehedi. Walk into Mehedi's STORE to buy seeds with Farm Coins, plant and grow 10 crops (carrot to watermelon) on 12 plots, harvest, and sell at Mehedi's Market to level up and unlock better crops. Open-ended \u2014 no timer, no finish gate.",
   "entryScene": "scene.json",
   "farming": {
     "crops": 10,
     "currencyName": "Farm Coins",
     "plots": 12,
-    "startingCoins": 500
+    "startingCoins": 500,
+    "ownerName": "Mehedi"
   },
   "id": "farmverse",
   "maxPlayers": 50,
@@ -44,5 +32,5 @@
   "sceneFormat": "3d",
   "sceneVersion": 4,
   "title": "FarmVerse",
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

@@ -84,12 +84,13 @@ the farming extension the API validates on deploy:
   anywhere in the scene, including inside `farming` — crop fields must
   not use those names.
 - Platform `y` is the box base (ground top `y=0`); object `x/y/z` is
-  the box centre. Dirt paths are flush platforms (top `y=0.02`) so they
-  never block walking. `voidY: -10`, `rules: { "lives": 99 }`, no
+  the box centre. Dirt roads are segmented platforms (top `y=0.04`, never overlapping)
+  so they never block walking. `voidY: -25`, invisible-wall
+  `bounds` inside a hedge border, `farming.ownerName: "Mehedi"`, `rules: { "lives": 99 }`, no
   finish, no checkpoints, no timer.
 
 Regenerate deterministically with `node scripts/generate-farmverse.mjs`
-(it rewrites `scene.json`, asserts walkability/plot matching, and
+(it rewrites `scene.json`, asserts walkability/plot matching, grounded objects, zero unintended overlaps, bounds/owner, and
 prints a summary). Backend tests: `backend/api-worker/test/farmverse.test.ts`.
 
 ## Deploying (developer account — no inbuilt game)
@@ -102,14 +103,14 @@ account. FarmVerse is deployed like any other developer game:
 2. Developer Portal → create a game draft titled **FarmVerse**
    (or open the existing game to deploy a new version of it).
 3. In that game's **Deploy a version** form, upload `scene.json` from this
-   folder (version `1.0.0`) and deploy. The manifest is auto-built from the
+   folder (version `1.1.0`) and deploy. The manifest is auto-built from the
    game title with the protected Boy/Girl character system.
 4. Click **Publish** on the deployed version.
 5. The game then appears in the Android app's Games list; tapping Play
    fetches `GET /api/games/:id/scene` and runs the platform's generic 3D
    third-person runtime on this scene data.
 
-- `manifest.json` — reference game metadata (v1.0.0). `maxPlayers: 50` is
+- `manifest.json` — reference game metadata (v1.1.0). `maxPlayers: 50` is
   the platform room target.
 - `scene.json` — spawn, farm layout, objects and the `farming` contract.
   This file is the deployable source of truth; it is not embedded in
