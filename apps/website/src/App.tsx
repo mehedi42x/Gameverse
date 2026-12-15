@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { api, economyApi, ApiError, type ApiGame, type ApiUser, type ApiVersion, type Row } from "./api";
+import {
+  api, economyApi, ApiError,
+  type ApiGame, type ApiUser, type ApiVersion, type Row,
+  type ApiRelease, type ApiPublicUser, type ApiSession,
+  type ApiSupportTicket, type ApiAdminStats, type ApiAdminUser, type LooseRow,
+} from "./api";
 
 function useRoute(): [string, (p: string) => void] {
   const [path, setPath] = useState(window.location.pathname);
@@ -8,37 +13,186 @@ function useRoute(): [string, (p: string) => void] {
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
-  const go = (p: string) => { window.history.pushState(null, "", p); setPath(p); window.scrollTo(0, 0); };
+  const go = (p: string) => {
+    window.history.pushState(null, "", p);
+    setPath(p.split("?")[0]); window.scrollTo(0, 0);
+  };
   return [path, go];
 }
 
 const NAV: Array<[string, string]> = [
-  ["/", "Home"], ["/games", "Games"], ["/wallet", "Wallet"], ["/developer", "Create"],
-  ["/download", "Download"], ["/help", "Help"],
+  ["/", "Home"], ["/discover", "Discover"], ["/developers", "Developers"],
+  ["/about", "About"], ["/download", "Download"],
 ];
+
+const APK_FALLBACK =
+  "https://github.com/mehedi42x/Gameverse/releases/download/apk-latest/GameVerse-debug.apk";
+
+/** Friendly message; a 404 means the backend route is not live yet. */
+function errMsg(e: unknown, what = "That feature"): string {
+  const err = e as ApiError;
+  if (err?.status === 404)
+    return `${what} isn't available yet — the server endpoint isn't live. Please try again later.`;
+  return err?.message ?? "Something went wrong. Please try again.";
+}
+const fmtDate = (v?: string | null) =>
+  v ? new Date(v).toLocaleDateString(undefined,
+    { year: "numeric", month: "short", day: "numeric" }) : "";
+function fmtBytes(n?: number | null): string {
+  if (!n || n <= 0) return "";
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+const truthy = (v: unknown) => v === true || v === 1 || v === "1";
+
+function Skeletons({ count = 3 }: { count?: number }) {
+  return (
+    <div className="grid" aria-label="Loading" aria-busy="true">
+      {Array.from({ length: count }).map((_, i) => (
+        <div className="card skeleton" key={i}>
+          <div className="sk skImg" /><div className="sk skLine w70" />
+          <div className="sk skLine" /><div className="sk skLine w50" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function useGames() {
+  const [games, setGames] = useState<ApiGame[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api.games().then((r) => setGames(r.games))
+      .catch((e) => setError(errMsg(e, "Loading games")));
+  }, []);
+  return { games, error };
+}
+
+export function gameThumb(g: ApiGame): string {
+  if (g.thumbnail_url) return g.thumbnail_url;
+  if (/parkour/i.test(g.title)) return "/assets/sky-parkour.webp";
+  return "";
+}
+
+function GameCard({ g, go }: { g: ApiGame; go: (p: string) => void }) {
+  const thumb = gameThumb(g);
+  return (
+    <article className="card gameCard">
+      {thumb
+        ? <img className="gameThumb" src={thumb} alt={g.title} loading="lazy"
+            onError={(e) => { e.currentTarget.remove(); }} />
+        : <div className="gameThumb gameThumbFallback" aria-hidden="true">
+            {g.title.slice(0, 1).toUpperCase()}</div>}
+      <h3><a href={`/games/${g.id}`}
+        onClick={(e) => { e.preventDefault(); go(`/games/${g.id}`); }}>{g.title}</a></h3>
+      <p className="clamp">{g.description}</p>
+      <p className="muted">
+        {g.developer_username && <>by{" "}
+          <a href={`/users/${g.developer_username}`}
+            onClick={(e) => { e.preventDefault(); go(`/users/${g.developer_username}`); }}>
+            {g.developer_username}</a> · </>}
+        {g.category} · {(g.play_count ?? 0).toLocaleString()} plays
+        {g.current_version ? ` · v${g.current_version}` : ""}
+      </p>
+      <button className="btn small" onClick={() => go(`/games/${g.id}`)}>View game</button>
+    </article>
+  );
+}
+
+function GameRow({ title, games, go, empty }: {
+  title: string; games: ApiGame[]; go: (p: string) => void; empty: string;
+}) {
+  return (
+    <section className="section">
+      <h2>{title}</h2>
+      {games.length === 0
+        ? <p className="muted">{empty}</p>
+        : <div className="grid">{games.map((g) =>
+            <GameCard key={g.id} g={g} go={go} />)}</div>}
+    </section>
+  );
+}
+
+const TITLES: Record<string, string> = {
+  "/": "GameVerse — Your World. Your Games.",
+  "/discover": "Discover Games — GameVerse",
+  "/games": "Discover Games — GameVerse",
+  "/developers": "Developers — GameVerse",
+  "/developer": "Developer Studio — GameVerse",
+  "/about": "About — GameVerse",
+  "/download": "Download the Android App — GameVerse",
+  "/login": "Log in — GameVerse",
+  "/register": "Sign up — GameVerse",
+  "/forgot-password": "Forgot password — GameVerse",
+  "/reset-password": "Reset password — GameVerse",
+  "/profile": "Your Profile — GameVerse",
+  "/dashboard": "Your Profile — GameVerse",
+  "/settings": "Your Profile — GameVerse",
+  "/wallet": "GV Wallet — GameVerse",
+  "/admin": "Admin — GameVerse",
+  "/help": "Help & FAQ — GameVerse",
+  "/contact": "Contact Support — GameVerse",
+  "/privacy": "Privacy Policy — GameVerse",
+  "/terms": "Terms of Service — GameVerse",
+  "/guidelines": "Community Guidelines — GameVerse",
+  "/community-guidelines": "Community Guidelines — GameVerse",
+};
+function titleFor(path: string): string {
+  if (TITLES[path]) return TITLES[path];
+  if (path.startsWith("/games/")) return "Game Details — GameVerse";
+  if (path.startsWith("/users/")) return "Player Profile — GameVerse";
+  if (path.startsWith("/developer")) return "Developer Studio — GameVerse";
+  return "Page Not Found — GameVerse";
+}
 
 export default function App() {
   const [path, go] = useRoute();
   const [user, setUser] = useState<ApiUser | null>(null);
+  const [drawer, setDrawer] = useState(false);
+  const [menu, setMenu] = useState(false);
   useEffect(() => { api.me().then((r) => setUser(r.user)).catch(() => setUser(null)); }, []);
+  useEffect(() => { document.title = titleFor(path); setDrawer(false); setMenu(false); }, [path]);
 
   const link = (p: string) => (e: React.MouseEvent) => { e.preventDefault(); go(p); };
+  const logout = () => api.logout().then(() => { setUser(null); go("/"); });
+  const known = path in TITLES || path.startsWith("/developer")
+    || path.startsWith("/games/") || path.startsWith("/users/");
 
   return (
     <div className="shell">
       <header className="topbar">
-        <a className="logo" href="/" onClick={link("/")}><img className="logoImg" src="/assets/logo.webp" alt="GameVerse logo" />GAME<span>VERSE</span></a>
-        <nav aria-label="Main">
+        <button className="hamburger" aria-label="Open menu" aria-expanded={drawer}
+          onClick={() => setDrawer(!drawer)}>☰</button>
+        <a className="logo" href="/" onClick={link("/")}>
+          <img className="logoImg" src="/assets/logo.webp" alt="GameVerse logo" />
+          GAME<span>VERSE</span></a>
+        <nav className="mainNav" aria-label="Main">
           {NAV.map(([p, label]) => (
-            <a key={p} href={p} onClick={link(p)} className={path === p ? "active" : ""}>{label}</a>
+            <a key={p} href={p} onClick={link(p)}
+              className={path === p ? "active" : ""}>{label}</a>
           ))}
         </nav>
         <div className="account">
           {user ? (
-            <>
-              <a href="/dashboard" onClick={link("/dashboard")}>{user.username}</a>
-              <button onClick={() => api.logout().then(() => { setUser(null); go("/"); })}>Log out</button>
-            </>
+            <div className="avatarWrap">
+              <button className="avatarBtn" aria-haspopup="menu" aria-expanded={menu}
+                onClick={() => setMenu(!menu)}>
+                <span className="avatar" aria-hidden="true">
+                  {user.username.slice(0, 1).toUpperCase()}</span>
+                <span className="avatarName">{user.username}</span> ▾
+              </button>
+              {menu && (
+                <div className="avatarMenu" role="menu">
+                  <a href="/profile" onClick={link("/profile")}>Profile</a>
+                  <a href="/wallet" onClick={link("/wallet")}>Wallet</a>
+                  <a href="/developer" onClick={link("/developer")}>Developer</a>
+                  {user.isAdmin &&
+                    <a href="/admin" onClick={link("/admin")}>Admin</a>}
+                  <button onClick={logout}>Log out</button>
+                </div>
+              )}
+            </div>
           ) : (
             <>
               <a href="/login" onClick={link("/login")}>Log in</a>
@@ -48,144 +202,432 @@ export default function App() {
         </div>
       </header>
 
+      {drawer && (
+        <div className="drawerWrap">
+          <div className="drawerScrim" onClick={() => setDrawer(false)} />
+          <nav className="drawer" aria-label="Mobile">
+            <button className="drawerClose" aria-label="Close menu"
+              onClick={() => setDrawer(false)}>✕</button>
+            {NAV.map(([p, label]) => (
+              <a key={p} href={p} onClick={link(p)}
+                className={path === p ? "active" : ""}>{label}</a>
+            ))}
+            <hr />
+            {user ? (<>
+              <a href="/profile" onClick={link("/profile")}>Profile ({user.username})</a>
+              <a href="/wallet" onClick={link("/wallet")}>Wallet</a>
+              <a href="/developer" onClick={link("/developer")}>Developer</a>
+              {user.isAdmin && <a href="/admin" onClick={link("/admin")}>Admin</a>}
+              <button className="drawerBtn" onClick={logout}>Log out</button>
+            </>) : (<>
+              <a href="/login" onClick={link("/login")}>Log in</a>
+              <a href="/register" onClick={link("/register")}>Sign up</a>
+            </>)}
+          </nav>
+        </div>
+      )}
+
       <main>
         {path === "/" && <Home go={go} />}
-        {path === "/games" && <Games user={user} go={go} />}
+        {(path === "/discover" || path === "/games") && <Discover go={go} />}
+        {path.startsWith("/games/") &&
+          <GameDetails id={decodeURIComponent(path.slice("/games/".length))}
+            user={user} go={go} />}
         {path === "/wallet" && <Wallet user={user} go={go} />}
-        {path === "/download" && <Download />}
+        {path === "/download" && <Download go={go} />}
+        {path === "/developers" && <Developers go={go} />}
         {path === "/login" && <AuthForm mode="login" go={go} setUser={setUser} />}
         {path === "/register" && <AuthForm mode="register" go={go} setUser={setUser} />}
-        {path === "/forgot-password" && (
-          <section className="page"><h1>Forgot password</h1>
-            <p>Password reset by email is not available yet — it needs the email provider
-            setup tracked in Phase 1 of TASKS.md. It will appear here when live.</p></section>
-        )}
+        {path === "/forgot-password" && <ForgotPassword go={go} />}
+        {path === "/reset-password" && <ResetPassword go={go} />}
         {(path === "/dashboard" || path === "/profile" || path === "/settings") &&
-          <Dashboard user={user} setUser={setUser} go={go} />}
-        {path.startsWith("/developer") && <Developer user={user} setUser={setUser} go={go} path={path} />}
-        {path === "/about" && <Static title="About GameVerse" body="GameVerse is a user-generated gaming platform. Create and publish games from this website; play them in the Android app with the protected Boy and Girl characters, server-authoritative multiplayer, proximity voice and room chat." />}
-        {path === "/help" && <Static title="Help & Support" body="Games are played in the GameVerse Android app, not in the browser. Use the same account on the website and in the app. Developer tools live under Create. For account help, contact support from the email on your account." />}
+          <Profile user={user} setUser={setUser} go={go} onLogout={logout} />}
+        {path.startsWith("/users/") &&
+          <PublicProfile username={decodeURIComponent(path.slice("/users/".length))}
+            go={go} />}
+        {path === "/admin" && <Admin user={user} go={go} />}
+        {path.startsWith("/developer") &&
+          <Developer user={user} setUser={setUser} go={go} path={path} />}
+        {path === "/about" && <Static title="About GameVerse" body="GameVerse is a user-generated gaming platform. Create and publish games from this website; play them in the Android app with the protected Boy and Girl characters, server-authoritative multiplayer, proximity voice and room chat. One account works for both playing and developing — there are no built-in games, every game is deployed and published by a developer account." />}
+        {path === "/help" && <Help go={go} />}
+        {path === "/contact" && <Contact user={user} go={go} />}
         {path === "/privacy" && <Static title="Privacy Policy" body="We collect the account data needed to run GameVerse (email, username, gameplay and safety records). We do not sell personal data. Microphone audio is only transmitted when you enable voice in a game room. A full policy will be published before public launch." />}
         {path === "/terms" && <Static title="Terms of Service" body="You are responsible for content you publish. You may not replace or modify the protected GameVerse character system, cheat, or abuse other players. Games and accounts that break the rules may be removed. Full terms will be published before public launch." />}
-        {path === "/community-guidelines" && <Static title="Community Guidelines" body="Be kind. No harassment, hate, scams, or sharing personal information. Use block and report tools in game. Voice and chat are moderated; younger players get stricter communication settings." />}
-        {!["/", "/games", "/download", "/login", "/register", "/forgot-password", "/dashboard",
-          "/profile", "/settings", "/wallet", "/about", "/help", "/privacy", "/terms", "/community-guidelines"]
-          .includes(path) && !path.startsWith("/developer") && !path.startsWith("/games/") && (
-          <section className="page"><h1>Not found</h1><p>That page does not exist.</p></section>
-        )}
-        {path.startsWith("/games/") && (
-          <section className="page"><h1>Game details</h1>
-            <p>Open this game in the GameVerse Android app to play. Games cannot be played in the browser.</p>
-            <a className="btn" href="/download" onClick={link("/download")}>Download GameVerse</a></section>
+        {(path === "/guidelines" || path === "/community-guidelines") &&
+          <Static title="Community Guidelines" body="Be kind. No harassment, hate, scams, or sharing personal information. Use block and report tools in game. Voice and chat are moderated; younger players get stricter communication settings." />}
+        {!known && (
+          <section className="page narrow center">
+            <h1>404 — Page not found</h1>
+            <p className="muted">That page does not exist (or has moved).</p>
+            <div className="row">
+              <button className="btn" onClick={() => go("/")}>Go home</button>
+              <button className="btn ghost" onClick={() => go("/discover")}>Discover games</button>
+            </div>
+          </section>
         )}
       </main>
 
       <footer>
-        <span>© {new Date().getFullYear()} GameVerse</span>
-        <a href="/about" onClick={link("/about")}>About</a>
-        <a href="/privacy" onClick={link("/privacy")}>Privacy</a>
-        <a href="/terms" onClick={link("/terms")}>Terms</a>
-        <a href="/community-guidelines" onClick={link("/community-guidelines")}>Community Guidelines</a>
-        <a href="/help" onClick={link("/help")}>Support</a>
+        <div className="footerBrand">
+          <a className="logo" href="/" onClick={link("/")}>
+            <img className="logoImg" src="/assets/logo.webp" alt="" />GAME<span>VERSE</span></a>
+          <p className="muted">Your world. Your games.<br />
+            Create on the web, play in the Android app.</p>
+        </div>
+        <nav className="footerCol" aria-label="Platform">
+          <h3>Platform</h3>
+          <a href="/about" onClick={link("/about")}>About</a>
+          <a href="/discover" onClick={link("/discover")}>Discover</a>
+          <a href="/download" onClick={link("/download")}>Download</a>
+        </nav>
+        <nav className="footerCol" aria-label="Creators">
+          <h3>Creators</h3>
+          <a href="/developers" onClick={link("/developers")}>Developers</a>
+          <a href="/developer" onClick={link("/developer")}>Studio</a>
+          <a href="/wallet" onClick={link("/wallet")}>GV Wallet</a>
+        </nav>
+        <nav className="footerCol" aria-label="Support">
+          <h3>Support</h3>
+          <a href="/help" onClick={link("/help")}>Help</a>
+          <a href="/contact" onClick={link("/contact")}>Contact</a>
+        </nav>
+        <nav className="footerCol" aria-label="Legal">
+          <h3>Legal</h3>
+          <a href="/privacy" onClick={link("/privacy")}>Privacy</a>
+          <a href="/terms" onClick={link("/terms")}>Terms</a>
+          <a href="/guidelines" onClick={link("/guidelines")}>Guidelines</a>
+        </nav>
+        <p className="copyright">© {new Date().getFullYear()} GameVerse. All rights reserved.</p>
       </footer>
     </div>
   );
 }
 
-export function gameThumb(g: ApiGame): string {
-  if (g.thumbnail_url) return g.thumbnail_url;
-  if (/parkour/i.test(g.title)) return "/assets/sky-parkour.webp";
-  return "";
-}
-
 function Home({ go }: { go: (p: string) => void }) {
+  const { games, error } = useGames();
+  const byPlays = [...(games ?? [])]
+    .sort((a, b) => (b.play_count ?? 0) - (a.play_count ?? 0));
+  const byNew = [...(games ?? [])].sort((a, b) =>
+    (b.created_at ?? "").localeCompare(a.created_at ?? ""));
   return (
     <>
       <section className="hero">
         <img className="heroLogo" src="/assets/logo.webp" alt="GameVerse logo" />
         <h1>YOUR WORLD.<br />YOUR GAMES.</h1>
-        <p>Create games in the Developer Portal, publish them to the world, and play
+        <p>Create games in the Developer Studio, publish them to the world, and play
            with friends in the GameVerse Android app.</p>
         <div className="row">
           <button className="btn" onClick={() => go("/download")}>Download GameVerse APK</button>
-          <button className="btn ghost" onClick={() => go("/games")}>Explore Games</button>
+          <button className="btn ghost" onClick={() => go("/discover")}>Explore Games</button>
           <button className="btn ghost" onClick={() => go("/developer")}>Create Your Own Game</button>
         </div>
-        <img className="heroImg" src="/assets/sky-parkour.webp" alt="Sky Parkour — a GameVerse 3D parkour game" />
+        <img className="heroImg" src="/assets/sky-parkour.webp"
+          alt="Sky Parkour — a GameVerse 3D parkour game" />
       </section>
-      <section className="grid">
-        {[
-          ["Multiplayer rooms", "Server-authoritative rooms targeting 50 players, with room text chat and proximity voice."],
-          ["Boy & Girl characters", "Two protected default characters with platform-controlled movement and animation in every game."],
-          ["Developer platform", "Build maps, missions and game logic in the browser studio, then publish updates safely."],
-          ["Play on Android", "Download games in the app, keep your library, friends and character in one account."],
-        ].map(([t, b]) => (
-          <article className="card" key={t}><h2>{t}</h2><p>{b}</p></article>
-        ))}
+
+      {error && <p className="error">Could not load games: {error}</p>}
+      {games === null && !error && <Skeletons />}
+      {games !== null && (<>
+        <GameRow title="Featured Games" games={byPlays.slice(0, 3)} go={go}
+          empty="No published games yet. Be the first creator." />
+        <GameRow title="Popular Games" games={byPlays.slice(0, 6)} go={go}
+          empty="No published games yet." />
+        <GameRow title="Recently Published" games={byNew.slice(0, 6)} go={go}
+          empty="No published games yet." />
+      </>)}
+
+      <section className="section">
+        <h2>One platform, two sides</h2>
+        <p className="muted lead">GameVerse is a user-generated gaming platform.
+          The website is for your account, discovering games, and creating and
+          publishing as a developer. Gameplay happens in the Android app — no game
+          is built into the app, every game you play was deployed and published
+          from a developer account. One account does both: play and create.</p>
+        <div className="grid">
+          {[
+            ["Discover & play", "Browse published games here, then download and play them in the Android app with your library, friends and character in one account."],
+            ["Create & publish", "Build maps, missions and game logic, deploy versions, and publish updates safely from the Developer Studio."],
+            ["Safe by design", "Protected characters, server-authoritative gameplay, reporting and moderation keep every world fair."],
+          ].map(([t, b]) => (
+            <article className="card" key={t}><h3>{t}</h3><p>{b}</p></article>
+          ))}
+        </div>
       </section>
-      <section className="page">
-        <h2>FAQ</h2>
-        <p><strong>Can I play on the website?</strong> No — gameplay happens in the Android app.
-           The website is for your account, creating and publishing.</p>
-        <p><strong>Do I need separate player and developer accounts?</strong> No. One account does both;
-           enable developer access in your dashboard.</p>
-        <p><strong>Can I change the default character?</strong> The Boy/Girl character system is protected
-           so every game feels consistent and fair.</p>
+
+      <section className="section">
+        <h2>Multiplayer, together</h2>
+        <div className="grid">
+          {[
+            ["Rooms for up to 50", "Server-authoritative multiplayer rooms targeting 50 players per room, so movement and results stay fair for everyone."],
+            ["Room text chat", "Chat with everyone in your room from the clean in-game chat popup."],
+            ["Proximity voice", "Voice is proximity-only: you hear players near you in the world, and only when you enable your microphone. There is no video."],
+          ].map(([t, b]) => (
+            <article className="card" key={t}><h3>{t}</h3><p>{b}</p></article>
+          ))}
+        </div>
+      </section>
+
+      <section className="section split">
+        <img className="splitImg" src="/assets/sky-parkour.webp"
+          alt="A GameVerse character exploring a published 3D world" loading="lazy" />
+        <div>
+          <h2>Meet Boy &amp; Girl</h2>
+          <p className="muted">Every player chooses one of exactly two protected
+            default characters — <strong>Boy</strong> or <strong>Girl</strong> —
+            with platform-controlled movement and animation. Developers build
+            worlds around them but can never replace or modify the character
+            system, so every game feels consistent and fair. Pick yours in your
+            profile or in the app.</p>
+          <button className="btn ghost" onClick={() => go("/profile")}>Choose your character</button>
+        </div>
+      </section>
+
+      <section className="section ctaBand">
+        <h2>BUILD YOUR OWN WORLD</h2>
+        <p>Design a world, deploy it, publish it — and watch players explore it
+           in the app. Developer access is free on your existing account.</p>
+        <button className="btn" onClick={() => go("/developer")}>Open Developer Studio</button>
+      </section>
+
+      <section className="section split">
+        <img className="coinImg xl" src="/assets/gv-coin.webp" alt="GV Coin" loading="lazy" />
+        <div>
+          <h2>GV Coin economy</h2>
+          <p className="muted">GV Coin is the global GameVerse currency, tracked on
+            an immutable ledger. Inside a game you can exchange GV for that game's
+            own coin at the rate the developer sets — for example,
+            <strong> 1 GV = 100 game coins</strong> in a game that chooses that
+            rate. Rates differ per game, game coins work only in their own game,
+            and they cannot be converted back to GV. Real-money purchases stay
+            disabled until a verified payment provider is approved.</p>
+          <button className="btn ghost" onClick={() => go("/wallet")}>Open GV Wallet</button>
+        </div>
+      </section>
+
+      <section className="section ctaBand">
+        <img className="heroLogo sm" src="/assets/logo.webp" alt="" />
+        <h2>Take GameVerse anywhere</h2>
+        <p>Download the Android app, log in with the same account, choose Boy or
+           Girl, and start playing published games.</p>
+        <button className="btn" onClick={() => go("/download")}>Download the APK</button>
       </section>
     </>
   );
 }
 
-function Games({ user, go }: { user: ApiUser | null; go: (p: string) => void }) {
-  const [games, setGames] = useState<ApiGame[] | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    api.games().then((r) => setGames(r.games)).catch((e: Error) => setError(e.message));
-  }, []);
+function Discover({ go }: { go: (p: string) => void }) {
+  const { games, error } = useGames();
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("all");
+  const [sort, setSort] = useState<"popular" | "newest" | "title">("popular");
+  const categories = ["all", ...Array.from(new Set(
+    (games ?? []).map((g) => g.category).filter(Boolean))).sort()];
+  const q = query.trim().toLowerCase();
+  const shown = (games ?? [])
+    .filter((g) => category === "all" || g.category === category)
+    .filter((g) => !q || g.title.toLowerCase().includes(q)
+      || (g.developer_username ?? "").toLowerCase().includes(q))
+    .sort((a, b) => sort === "popular"
+      ? (b.play_count ?? 0) - (a.play_count ?? 0)
+      : sort === "newest"
+        ? (b.created_at ?? "").localeCompare(a.created_at ?? "")
+        : a.title.localeCompare(b.title));
   return (
     <section className="page">
-      <h1>Explore Games</h1>
-      <p>Published games appear here. Tap Play in the Android app to join.</p>
-      {error && <p className="error">Could not load games: {error}</p>}
-      {games === null && !error && <p>Loading…</p>}
-      {games?.length === 0 && <p>No published games yet. Be the first creator.</p>}
-      <div className="grid">
-        {games?.map((g) => (
-          <article className="card gameCard" key={g.id}>
-            {gameThumb(g) && <img className="gameThumb" src={gameThumb(g)} alt={g.title}
-              loading="lazy" onError={(e) => { e.currentTarget.remove(); }} />}
-            <h2>{g.title}</h2>
-            <p>{g.description}</p>
-            <p className="muted">by {g.developer_username} · {g.category} · up to {g.max_players} players
-              {g.current_version ? ` · v${g.current_version}` : ""}</p>
-            <GameEconomy game={g} user={user} go={go} />
-          </article>
+      <h1>Discover Games</h1>
+      <p className="muted">Published games from GameVerse developers.
+        Open one in the Android app to play — games don't run in the browser.</p>
+      <div className="toolbar">
+        <input type="search" aria-label="Search by title or developer"
+          placeholder="Search title or developer…" value={query}
+          onChange={(e) => setQuery(e.target.value)} />
+        <label className="sortLabel">Sort
+          <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+            <option value="popular">Most popular</option>
+            <option value="newest">Newest</option>
+            <option value="title">Title A–Z</option>
+          </select></label>
+      </div>
+      <div className="chips" role="group" aria-label="Categories">
+        {categories.map((c) => (
+          <button key={c} className={category === c ? "chip active" : "chip"}
+            onClick={() => setCategory(c)}>{c === "all" ? "All" : c}</button>
         ))}
+      </div>
+      {error && <p className="error">Could not load games: {error}</p>}
+      {games === null && !error && <Skeletons count={6} />}
+      {games !== null && shown.length === 0 &&
+        <p className="muted">No games match. Try a different search or category.</p>}
+      <div className="grid">
+        {shown.map((g) => <GameCard key={g.id} g={g} go={go} />)}
       </div>
     </section>
   );
 }
 
-function Download() {
+function GameDetails({ id, user, go }: {
+  id: string; user: ApiUser | null; go: (p: string) => void;
+}) {
+  const [game, setGame] = useState<ApiGame | null>(null);
+  const [error, setError] = useState("");
+  const [reason, setReason] = useState("inappropriate");
+  const [details, setDetails] = useState("");
+  const [reportMsg, setReportMsg] = useState("");
+  const [reportErr, setReportErr] = useState("");
+  useEffect(() => {
+    let live = true;
+    api.games()
+      .then(async (r) => {
+        const found = r.games.find((g) => g.id === id);
+        if (found) return found;
+        return (await api.game(id)).game; // fallback: direct fetch
+      })
+      .then((g) => { if (live) setGame(g); })
+      .catch((e) => { if (live) setError(errMsg(e, "This game")); });
+    return () => { live = false; };
+  }, [id]);
+  useEffect(() => {
+    if (game) document.title = `${game.title} — GameVerse`;
+  }, [game]);
+
+  if (error) return (
+    <section className="page"><h1>Game not found</h1>
+      <p className="error">{error}</p>
+      <button className="btn" onClick={() => go("/discover")}>Back to Discover</button>
+    </section>);
+  if (!game) return <section className="page"><Skeletons count={1} /></section>;
+
+  const thumb = gameThumb(game);
+  const submitReport = async (e: React.FormEvent) => {
+    e.preventDefault(); setReportMsg(""); setReportErr("");
+    try {
+      await api.reportGame(game.id, reason, details);
+      setReportMsg("Thanks — your report was sent to the moderation team.");
+      setDetails("");
+    } catch (err) { setReportErr(errMsg(err, "Reporting")); }
+  };
+  return (
+    <section className="page">
+      {thumb && <img className="detailImg" src={thumb} alt={game.title}
+        onError={(e) => { e.currentTarget.remove(); }} />}
+      <h1>{game.title}</h1>
+      <p className="muted">
+        {game.developer_username && <>by{" "}
+          <a href={`/users/${game.developer_username}`}
+            onClick={(e) => { e.preventDefault(); go(`/users/${game.developer_username}`); }}>
+            {game.developer_username}</a> · </>}
+        {game.category}
+        {game.current_version ? ` · version ${game.current_version}` : ""}
+        {` · ${(game.play_count ?? 0).toLocaleString()} plays`}
+        {game.max_players ? ` · up to ${game.max_players} players` : ""}
+        {game.created_at ? ` · published ${fmtDate(game.created_at)}` : ""}
+      </p>
+      <p className="lead">{game.description || "No description provided."}</p>
+      <div className="card">
+        <h2>Play in the Android app</h2>
+        <p className="muted">Games are played in the GameVerse Android app, not in
+          the browser. Download the app, log in, and open “{game.title}”.</p>
+        <button className="btn" onClick={() => go("/download")}>
+          ⬇ Download GameVerse APK</button>
+      </div>
+      <GameEconomy game={game} user={user} go={go} />
+      <h2>Report this game</h2>
+      {user ? (
+        <form onSubmit={submitReport} className="narrow">
+          <label>Reason
+            <select value={reason} onChange={(e) => setReason(e.target.value)}>
+              <option value="inappropriate">Inappropriate content</option>
+              <option value="harassment">Harassment or bullying</option>
+              <option value="scam">Scam or fraud</option>
+              <option value="cheating">Cheating or exploits</option>
+              <option value="copyright">Copyright infringement</option>
+              <option value="other">Other</option>
+            </select></label>
+          <label>Details (optional)
+            <textarea value={details} maxLength={1000}
+              onChange={(e) => setDetails(e.target.value)}
+              placeholder="What happened?" /></label>
+          {reportErr && <p className="error">{reportErr}</p>}
+          {reportMsg && <p className="success">{reportMsg}</p>}
+          <button className="btn ghost" type="submit">Send report</button>
+        </form>
+      ) : (
+        <p className="muted">Please <a href="/login"
+          onClick={(e) => { e.preventDefault(); go("/login"); }}>log in</a> to report this game.</p>
+      )}
+    </section>
+  );
+}
+
+function Developers({ go }: { go: (p: string) => void }) {
+  return (
+    <section className="page">
+      <h1>Developers</h1>
+      <p className="lead muted">Build your own world on GameVerse. One account is
+        both player and developer — enable developer access, create a game,
+        deploy scene versions, and publish them for players in the Android app.</p>
+      <div className="grid">
+        {[
+          ["Create", "Draft games with a title, description and category from the Studio."],
+          ["Deploy", "Upload scene versions; the protected Boy/Girl character system is built in."],
+          ["Publish & update", "Publish, unpublish, republish or roll back versions safely at any time."],
+          ["Earn", "Set your game's coin rate and shop items; GV earnings land in your developer balance."],
+        ].map(([t, b]) => (
+          <article className="card" key={t}><h2>{t}</h2><p>{b}</p></article>
+        ))}
+      </div>
+      <button className="btn" onClick={() => go("/developer")}>Open Developer Studio</button>
+    </section>
+  );
+}
+
+function Download({ go }: { go: (p: string) => void }) {
+  const [release, setRelease] = useState<ApiRelease | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    api.latestRelease()
+      .then((r) => setRelease(r.release))
+      .catch((e) => setError(errMsg(e, "Release info")))
+      .finally(() => setLoading(false));
+  }, []);
+  const apkUrl = release?.file_url || APK_FALLBACK;
   return (
     <section className="page">
       <h1>Download GameVerse</h1>
       <p>The Android app is where you discover, download and play games.
-         Log in with the same account, choose Boy or Girl, and play games deployed by developers. No game is built into the app.</p>
-      <p>
-        <a className="btn" href="https://github.com/mehedi42x/Gameverse/releases/download/apk-latest/GameVerse-debug.apk">
-          ⬇ Download GameVerse APK (Android)
-        </a>
-      </p>
-      <p className="muted">This is the latest debug build, updated automatically from the
-         GameVerse repository. It is not a Play Store release yet.</p>
+         Log in with the same account, choose Boy or Girl, and play games
+         deployed by developers. No game is built into the app.</p>
+      {loading && <Skeletons count={1} />}
+      {release && (
+        <div className="card">
+          <h2>Latest release{release.version ? ` — v${release.version}` : ""}</h2>
+          <p className="muted">
+            {fmtBytes(release.file_size) && <>Size: {fmtBytes(release.file_size)} · </>}
+            {release.created_at && <>Released {fmtDate(release.created_at)} · </>}
+            {release.min_android && <>Requires Android {release.min_android} or newer</>}
+          </p>
+          {release.release_notes &&
+            <><h3>Release notes</h3><p className="prewrap">{release.release_notes}</p></>}
+        </div>
+      )}
+      {error && <p className="muted">{error} You can still download the latest
+        build below.</p>}
+      <p><a className="btn" href={apkUrl}>⬇ Download GameVerse APK (Android)</a></p>
+      <p className="muted">This is the latest debug build, updated automatically
+         from the GameVerse repository. It is not a Play Store release yet.</p>
       <h2>How to install</h2>
-      <ol className="muted">
+      <ol className="steps">
         <li>Tap the download button above on your Android phone.</li>
-        <li>Open the downloaded <strong>GameVerse-debug.apk</strong> file.</li>
+        <li>Open the downloaded <strong>GameVerse APK</strong> file.</li>
         <li>If Android asks, allow installing apps from your browser, then tap Install.</li>
-        <li>Open GameVerse, log in or play as guest, and start playing.</li>
+        <li>Open GameVerse, log in (or play as guest), choose Boy or Girl.</li>
+        <li>Pick a published game and start playing.</li>
       </ol>
+      <p className="muted">Trouble installing? See the{" "}
+        <a href="/help" onClick={(e) => { e.preventDefault(); go("/help"); }}>Help page</a>{" "}
+        or <a href="/contact" onClick={(e) => { e.preventDefault(); go("/contact"); }}>
+        contact support</a>.</p>
     </section>
   );
 }
@@ -196,72 +638,590 @@ function AuthForm({ mode, go, setUser }: {
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [terms, setTerms] = useState(false);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setError("");
+    if (mode === "register") {
+      if (password !== confirm) { setError("Passwords do not match."); return; }
+      if (!terms) {
+        setError("Please accept the Terms and Community Guidelines to continue.");
+        return;
+      }
+    }
+    setBusy(true);
     try {
       const r = mode === "login"
         ? await api.login(email, password)
         : await api.register(email, username, password);
-      setUser(r.user); go("/dashboard");
-    } catch (err) { setError((err as Error).message); }
+      setUser(r.user); go("/profile");
+    } catch (err) { setError(errMsg(err, "Signing in")); }
+    finally { setBusy(false); }
   };
+  const nav = (p: string) => (e: React.MouseEvent) => { e.preventDefault(); go(p); };
   return (
     <section className="page narrow">
       <h1>{mode === "login" ? "Log in" : "Create your account"}</h1>
       <p className="muted">One account for playing and developing.</p>
       <form onSubmit={submit}>
-        <label>Email<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <label>Email<input type="email" required autoComplete="email" value={email}
+          onChange={(e) => setEmail(e.target.value)} /></label>
         {mode === "register" && (
-          <label>Username<input required value={username} onChange={(e) => setUsername(e.target.value)}
+          <label>Username<input required autoComplete="username" value={username}
+            onChange={(e) => setUsername(e.target.value)}
             placeholder="3-20 chars, letters/numbers/_" /></label>
         )}
-        <label>Password<input type="password" required value={password}
-          onChange={(e) => setPassword(e.target.value)}
+        <label>Password<input type="password" required
+          autoComplete={mode === "login" ? "current-password" : "new-password"}
+          value={password} onChange={(e) => setPassword(e.target.value)}
           placeholder="10+ chars, upper + lower + number" /></label>
+        {mode === "register" && (<>
+          <label>Confirm password<input type="password" required
+            autoComplete="new-password" value={confirm}
+            onChange={(e) => setConfirm(e.target.value)} /></label>
+          <label className="check">
+            <input type="checkbox" checked={terms} required
+              onChange={(e) => setTerms(e.target.checked)} />
+            <span>I agree to the <a href="/terms" onClick={nav("/terms")}>Terms of
+              Service</a> and <a href="/guidelines"
+              onClick={nav("/guidelines")}>Community Guidelines</a>.</span>
+          </label>
+        </>)}
         {error && <p className="error">{error}</p>}
-        <button className="btn" type="submit">{mode === "login" ? "Log in" : "Sign up"}</button>
+        <button className="btn" type="submit" disabled={busy}>
+          {busy ? "Please wait…" : mode === "login" ? "Log in" : "Sign up"}</button>
       </form>
-      {mode === "login"
-        ? <p><a href="/forgot-password" onClick={(e) => { e.preventDefault(); go("/forgot-password"); }}>Forgot password?</a></p>
-        : <p className="muted">By signing up you agree to the Terms and Community Guidelines.</p>}
+      {mode === "login" ? (<>
+        <p><a href="/forgot-password" onClick={nav("/forgot-password")}>Forgot password?</a></p>
+        <p className="muted">New here? <a href="/register" onClick={nav("/register")}>Sign up</a></p>
+      </>) : (
+        <p className="muted">Already have an account?{" "}
+          <a href="/login" onClick={nav("/login")}>Log in</a></p>
+      )}
     </section>
   );
 }
 
-function Dashboard({ user, setUser, go }: {
-  user: ApiUser | null; setUser: (u: ApiUser) => void; go: (p: string) => void;
-}) {
+function ForgotPassword({ go }: { go: (p: string) => void }) {
+  const [email, setEmail] = useState("");
+  const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
-  if (!user) return (
-    <section className="page"><h1>Dashboard</h1><p>Please log in first.</p>
-      <button className="btn" onClick={() => go("/login")}>Log in</button></section>
-  );
-  const act = (fn: () => Promise<unknown>, patch: Partial<ApiUser>) =>
-    fn().then(() => setUser({ ...user, ...patch })).catch((e: Error) => setError(e.message));
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); setError("");
+    try { await api.forgotPassword(email); setSent(true); }
+    catch (err) { setError(errMsg(err, "Password reset")); }
+  };
   return (
-    <section className="page">
-      <h1>{user.username}</h1>
-      <p className="muted">{user.email} · joined {new Date(user.createdAt).toLocaleDateString()}</p>
-      <h2>Your character</h2>
-      <p>{user.characterType ? `Selected: ${user.characterType}` : "Not selected yet — pick Boy or Girl."}</p>
-      <div className="row">
-        <button className="btn ghost" onClick={() => act(() => api.setCharacter("boy"), { characterType: "boy" })}>Boy</button>
-        <button className="btn ghost" onClick={() => act(() => api.setCharacter("girl"), { characterType: "girl" })}>Girl</button>
-      </div>
-      <h2>Developer access</h2>
-      {user.developerEnabled
-        ? <><p>Enabled. </p><button className="btn" onClick={() => go("/developer")}>Open Developer Portal</button></>
-        : <button className="btn" onClick={() => act(() => api.enableDeveloper(), { developerEnabled: true })}>
-            Enable developer access</button>}
-      {user.isAdmin && <AdminEconomy />}
-      <h2>Friends & achievements</h2>
-      <p className="muted">Friends, recently played games and achievements arrive with the
-         social features in later phases.</p>
-      {error && <p className="error">{error}</p>}
+    <section className="page narrow">
+      <h1>Forgot password</h1>
+      {sent ? (
+        <p className="success">If an account exists for that email, reset
+          instructions will be sent to it.</p>
+      ) : (
+        <form onSubmit={submit}>
+          <label>Email<input type="email" required autoComplete="email" value={email}
+            onChange={(e) => setEmail(e.target.value)} /></label>
+          {error && <p className="error">{error}</p>}
+          <button className="btn" type="submit">Send reset instructions</button>
+        </form>
+      )}
+      <p className="muted small">Honest note: email delivery for password resets
+        is not live yet, so a reset email may not arrive. If you're locked out,
+        please contact support from the Help page.</p>
+      <p><a href="/login" onClick={(e) => { e.preventDefault(); go("/login"); }}>
+        Back to log in</a></p>
     </section>
   );
 }
+
+function ResetPassword({ go }: { go: (p: string) => void }) {
+  const token = new URLSearchParams(window.location.search).get("token") ?? "";
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState("");
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); setError("");
+    if (password !== confirm) { setError("Passwords do not match."); return; }
+    try { await api.resetPassword(token, password); setDone(true); }
+    catch (err) { setError(errMsg(err, "Password reset")); }
+  };
+  return (
+    <section className="page narrow">
+      <h1>Reset password</h1>
+      {!token && <p className="error">This reset link is missing its token.
+        Request a new one from the forgot-password page.</p>}
+      {done ? (<>
+        <p className="success">Your password has been reset.</p>
+        <button className="btn" onClick={() => go("/login")}>Log in</button>
+      </>) : (
+        <form onSubmit={submit}>
+          <label>New password<input type="password" required
+            autoComplete="new-password" value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="10+ chars, upper + lower + number" /></label>
+          <label>Confirm new password<input type="password" required
+            autoComplete="new-password" value={confirm}
+            onChange={(e) => setConfirm(e.target.value)} /></label>
+          {error && <p className="error">{error}</p>}
+          <button className="btn" type="submit" disabled={!token}>Reset password</button>
+        </form>
+      )}
+    </section>
+  );
+}
+
+function Profile({ user, setUser, go, onLogout }: {
+  user: ApiUser | null; setUser: (u: ApiUser) => void;
+  go: (p: string) => void; onLogout: () => void;
+}) {
+  const [displayName, setDisplayName] = useState("");
+  const [bio, setBio] = useState("");
+  const [character, setCharacter] = useState<"boy" | "girl">("boy");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [curPw, setCurPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [confirmPw, setConfirmPw] = useState("");
+  const [pwMsg, setPwMsg] = useState("");
+  const [pwErr, setPwErr] = useState("");
+  const [sessions, setSessions] = useState<ApiSession[] | null>(null);
+  const [sessErr, setSessErr] = useState("");
+  useEffect(() => {
+    if (!user) return;
+    setDisplayName(user.displayName ?? "");
+    setBio(user.bio ?? "");
+    if (user.characterType) setCharacter(user.characterType);
+    api.sessions().then((r) => setSessions(r.sessions))
+      .catch((e) => setSessErr(errMsg(e, "Sessions")));
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!user) return (
+    <section className="page"><h1>Profile</h1><p>Please log in first.</p>
+      <button className="btn" onClick={() => go("/login")}>Log in</button></section>
+  );
+  const saveProfile = async (e: React.FormEvent) => {
+    e.preventDefault(); setError(""); setNotice("");
+    try {
+      const r = await api.updateProfile(
+        { displayName: displayName.trim(), bio: bio.trim(), characterType: character });
+      setUser(r.user ?? { ...user, displayName: displayName.trim(),
+        bio: bio.trim(), characterType: character });
+      setNotice("Profile saved.");
+    } catch (err) { setError(errMsg(err, "Profile editing")); }
+  };
+  const pickCharacter = (c: "boy" | "girl") => {
+    setCharacter(c); setError("");
+    api.setCharacter(c).then(() => setUser({ ...user, characterType: c }))
+      .catch((e) => setError(errMsg(e, "Character selection")));
+  };
+  const changePw = async (e: React.FormEvent) => {
+    e.preventDefault(); setPwMsg(""); setPwErr("");
+    if (newPw !== confirmPw) { setPwErr("New passwords do not match."); return; }
+    try {
+      await api.changePassword(curPw, newPw);
+      setPwMsg("Password changed."); setCurPw(""); setNewPw(""); setConfirmPw("");
+    } catch (err) { setPwErr(errMsg(err, "Changing password")); }
+  };
+  const revoke = async (id: string) => {
+    setSessErr("");
+    try {
+      await api.revokeSession(id);
+      setSessions((s) => (s ?? []).filter((x) => x.id !== id));
+    } catch (e) { setSessErr(errMsg(e, "Revoking sessions")); }
+  };
+  return (
+    <section className="page">
+      <div className="profileHead">
+        <span className="avatar lg" aria-hidden="true">
+          {user.username.slice(0, 1).toUpperCase()}</span>
+        <div>
+          <h1>{user.displayName || user.username}</h1>
+          <p className="muted">@{user.username} · {user.email} ·
+            joined {fmtDate(user.createdAt)}
+            {user.developerEnabled ? " · developer" : ""}
+            {user.isAdmin ? " · admin" : ""}</p>
+          {user.bio && <p>{user.bio}</p>}
+        </div>
+      </div>
+      <p><a href={`/users/${user.username}`}
+        onClick={(e) => { e.preventDefault(); go(`/users/${user.username}`); }}>
+        View public profile</a></p>
+
+      <h2>Edit profile</h2>
+      <form onSubmit={saveProfile} className="narrow">
+        <label>Display name<input value={displayName} maxLength={50}
+          onChange={(e) => setDisplayName(e.target.value)} /></label>
+        <label>Bio<textarea value={bio} maxLength={300} rows={3}
+          onChange={(e) => setBio(e.target.value)}
+          placeholder="Tell players about yourself…" /></label>
+        <label>Character
+          <select value={character}
+            onChange={(e) => setCharacter(e.target.value as "boy" | "girl")}>
+            <option value="boy">Boy</option>
+            <option value="girl">Girl</option>
+          </select></label>
+        {error && <p className="error">{error}</p>}
+        {notice && <p className="success">{notice}</p>}
+        <button className="btn" type="submit">Save profile</button>
+      </form>
+
+      <h2>Your character</h2>
+      <p>{user.characterType
+        ? `Selected: ${user.characterType}` : "Not selected yet — pick Boy or Girl."}</p>
+      <div className="row left">
+        <button className={character === "boy" ? "btn" : "btn ghost"}
+          onClick={() => pickCharacter("boy")}>Boy</button>
+        <button className={character === "girl" ? "btn" : "btn ghost"}
+          onClick={() => pickCharacter("girl")}>Girl</button>
+      </div>
+
+      <h2>Developer access</h2>
+      {user.developerEnabled
+        ? <button className="btn" onClick={() => go("/developer")}>
+            Open Developer Studio</button>
+        : <button className="btn" onClick={() =>
+            api.enableDeveloper()
+              .then(() => setUser({ ...user, developerEnabled: true }))
+              .catch((e) => setError(errMsg(e, "Developer access")))}>
+            Enable developer access</button>}
+
+      <h2>Change password</h2>
+      <form onSubmit={changePw} className="narrow">
+        <label>Current password<input type="password" required
+          autoComplete="current-password" value={curPw}
+          onChange={(e) => setCurPw(e.target.value)} /></label>
+        <label>New password<input type="password" required
+          autoComplete="new-password" value={newPw}
+          onChange={(e) => setNewPw(e.target.value)}
+          placeholder="10+ chars, upper + lower + number" /></label>
+        <label>Confirm new password<input type="password" required
+          autoComplete="new-password" value={confirmPw}
+          onChange={(e) => setConfirmPw(e.target.value)} /></label>
+        {pwErr && <p className="error">{pwErr}</p>}
+        {pwMsg && <p className="success">{pwMsg}</p>}
+        <button className="btn ghost" type="submit">Change password</button>
+      </form>
+
+      <h2>Active sessions</h2>
+      {sessErr && <p className="muted">{sessErr}</p>}
+      {sessions === null && !sessErr && <p className="muted">Loading sessions…</p>}
+      {sessions?.length === 0 && <p className="muted">No other sessions found.</p>}
+      {sessions?.map((s) => (
+        <div className="listRow" key={s.id}>
+          <span>Session {String(s.id).slice(0, 8)}…
+            {s.created_at ? ` · started ${fmtDate(s.created_at)}` : ""}
+            {s.expires_at ? ` · expires ${fmtDate(s.expires_at)}` : ""}</span>
+          <button className="btn small ghost" onClick={() => revoke(s.id)}>Revoke</button>
+        </div>
+      ))}
+
+      {user.isAdmin && <AdminEconomy />}
+      <h2>Friends &amp; achievements</h2>
+      <p className="muted">Friends, recently played games and achievements arrive
+        with the social features in later phases.</p>
+      <p><button className="btn ghost" onClick={onLogout}>Log out</button></p>
+    </section>
+  );
+}
+
+function PublicProfile({ username, go }: { username: string; go: (p: string) => void }) {
+  const [profile, setProfile] = useState<ApiPublicUser | null>(null);
+  const [error, setError] = useState("");
+  const { games } = useGames();
+  useEffect(() => {
+    api.publicUser(username).then((r) => setProfile(r.user))
+      .catch((e) => setError(errMsg(e, "Public profiles")));
+  }, [username]);
+  const own = (games ?? []).filter((g) => g.developer_username === username);
+  return (
+    <section className="page">
+      {error && <><h1>@{username}</h1><p className="error">{error}</p></>}
+      {!profile && !error && <Skeletons count={1} />}
+      {profile && (<>
+        <div className="profileHead">
+          <span className="avatar lg" aria-hidden="true">
+            {profile.username.slice(0, 1).toUpperCase()}</span>
+          <div>
+            <h1>{profile.display_name || profile.username}</h1>
+            <p className="muted">@{profile.username}
+              {profile.created_at ? ` · joined ${fmtDate(profile.created_at)}` : ""}
+              {truthy(profile.developer_enabled) ? " · developer" : ""}
+              {profile.character_type ? ` · character: ${profile.character_type}` : ""}</p>
+            {profile.bio && <p>{profile.bio}</p>}
+          </div>
+        </div>
+      </>)}
+      <h2>Games by @{username}</h2>
+      {games === null
+        ? <Skeletons />
+        : own.length === 0
+          ? <p className="muted">No published games yet.</p>
+          : <div className="grid">{own.map((g) =>
+              <GameCard key={g.id} g={g} go={go} />)}</div>}
+    </section>
+  );
+}
+
+function Help({ go }: { go: (p: string) => void }) {
+  const faqs: Array<[string, string]> = [
+    ["Can I play games on the website?",
+     "No — gameplay happens in the GameVerse Android app. The website is for your account, discovering games, and creating and publishing as a developer."],
+    ["Do I need separate player and developer accounts?",
+     "No. One account does both. Enable developer access from your profile, then open the Developer Studio."],
+    ["How do I install the Android app?",
+     "Open the Download page on your phone, download the APK, open the file, allow installs from your browser if Android asks, and tap Install. It is a debug build, not a Play Store release yet."],
+    ["Can I change the default character?",
+     "You can choose Boy or Girl, but the character system itself is protected: movement and animation are platform-controlled so every game feels consistent and fair. Developers cannot replace it."],
+    ["How does multiplayer voice work?",
+     "Voice is proximity-only — you hear players near you in the world — and only when you enable your microphone. Rooms also have text chat. There is no video."],
+    ["What is GV Coin?",
+     "GV Coin is the global GameVerse currency. In a game you can exchange GV for that game's own coin at the developer's rate (for example 1 GV = 100 game coins where a game sets that rate). Game coins work only in their own game and cannot be converted back. Real-money purchases are not enabled yet."],
+    ["I forgot my password. What can I do?",
+     "Use the forgot-password page. Note that reset email delivery is not live yet; if you are locked out, contact support below."],
+    ["How do I report a game or player?",
+     "Open the game's page on this website and use the report form (log in first), or use the report tools in game."],
+  ];
+  return (
+    <section className="page">
+      <h1>Help &amp; FAQ</h1>
+      {faqs.map(([q, a]) => (
+        <details className="faq" key={q}>
+          <summary>{q}</summary><p className="muted">{a}</p>
+        </details>
+      ))}
+      <h2>Still need help?</h2>
+      <p className="muted">Send a support ticket and we'll get back to you.</p>
+      <button className="btn" onClick={() => go("/contact")}>Contact support</button>
+    </section>
+  );
+}
+
+function Contact({ user, go }: { user: ApiUser | null; go: (p: string) => void }) {
+  const [subject, setSubject] = useState("");
+  const [category, setCategory] = useState("other");
+  const [message, setMessage] = useState("");
+  const [tickets, setTickets] = useState<ApiSupportTicket[] | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const load = () => api.myTickets().then((r) => setTickets(r.tickets))
+    .catch((e) => setError(errMsg(e, "Support tickets")));
+  useEffect(() => { if (user) load(); }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!user) return (
+    <section className="page narrow">
+      <h1>Contact Support</h1>
+      <p className="muted">Log in to send a support ticket and track replies.
+        Many answers are already on the Help page.</p>
+      <div className="row left">
+        <button className="btn" onClick={() => go("/login")}>Log in</button>
+        <button className="btn ghost" onClick={() => go("/help")}>Read the FAQ</button>
+      </div>
+    </section>
+  );
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); setError(""); setNotice("");
+    try {
+      await api.createTicket(subject, category, message);
+      setNotice("Ticket sent. We'll reply here.");
+      setSubject(""); setMessage(""); load();
+    } catch (err) { setError(errMsg(err, "Support tickets")); }
+  };
+  return (
+    <section className="page">
+      <h1>Contact Support</h1>
+      <form onSubmit={submit} className="narrow">
+        <label>Subject<input required maxLength={120} value={subject}
+          onChange={(e) => setSubject(e.target.value)} /></label>
+        <label>Category
+          <select value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="other">General</option>
+            <option value="account">Account</option>
+            <option value="game">Game issue</option>
+            <option value="developer">Developer</option>
+            <option value="economy">GV Coin / economy</option>
+            <option value="technical">Technical / report abuse</option>
+          </select></label>
+        <label>Message<textarea required maxLength={4000} rows={5} value={message}
+          onChange={(e) => setMessage(e.target.value)} /></label>
+        {error && <p className="error">{error}</p>}
+        {notice && <p className="success">{notice}</p>}
+        <button className="btn" type="submit">Send ticket</button>
+      </form>
+      <h2>Your tickets</h2>
+      {tickets === null && !error && <p className="muted">Loading tickets…</p>}
+      {tickets?.length === 0 && <p className="muted">No tickets yet.</p>}
+      {tickets?.map((t) => (
+        <article className="card ticket" key={t.id}>
+          <h3>{t.subject || "Support ticket"}{" "}
+            <span className="badge">{t.status || "open"}</span></h3>
+          <p className="muted">{t.category || "general"}
+            {t.created_at ? ` · ${fmtDate(t.created_at)}` : ""}</p>
+          {t.message && <p className="prewrap">{t.message}</p>}
+          {typeof t.reply === "string" && t.reply &&
+            <p><strong>Support:</strong> {t.reply}</p>}
+        </article>
+      ))}
+    </section>
+  );
+}
+
+function looseText(row: LooseRow, keys: string[]): string {
+  return keys.map((k) => row[k]).filter((v) => v != null && v !== "")
+    .map(String).join(" · ");
+}
+
+function Admin({ user, go }: { user: ApiUser | null; go: (p: string) => void }) {
+  const [stats, setStats] = useState<ApiAdminStats | null>(null);
+  const [statsErr, setStatsErr] = useState("");
+  const [search, setSearch] = useState("");
+  const [users, setUsers] = useState<ApiAdminUser[] | null>(null);
+  const [usersErr, setUsersErr] = useState("");
+  const [reports, setReports] = useState<LooseRow[] | null>(null);
+  const [reportsErr, setReportsErr] = useState("");
+  const [logs, setLogs] = useState<LooseRow[] | null>(null);
+  const [logsErr, setLogsErr] = useState("");
+  const [notice, setNotice] = useState("");
+  const { games, error: gamesErr } = useGames();
+  const [gameState, setGameState] = useState<Record<string, string>>({});
+
+  const loadUsers = (q: string) => api.adminUsers(q)
+    .then((r) => { setUsers(r.users); setUsersErr(""); })
+    .catch((e) => setUsersErr(errMsg(e, "Admin user list")));
+  const loadReports = () => api.adminReports()
+    .then((r) => { setReports(r.reports); setReportsErr(""); })
+    .catch((e) => setReportsErr(errMsg(e, "Admin reports")));
+  useEffect(() => {
+    if (!user?.isAdmin) return;
+    api.adminStats().then((r) => setStats(r.stats))
+      .catch((e) => setStatsErr(errMsg(e, "Admin stats")));
+    loadUsers("");
+    loadReports();
+    api.adminAudit().then((r) => setLogs(r.logs))
+      .catch((e) => setLogsErr(errMsg(e, "Audit log")));
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!user) return (
+    <section className="page"><h1>Admin</h1><p>Please log in first.</p>
+      <button className="btn" onClick={() => go("/login")}>Log in</button></section>
+  );
+  if (!user.isAdmin) return (
+    <section className="page"><h1>403 — Admins only</h1>
+      <p className="muted">Your account doesn't have admin access.</p>
+      <button className="btn" onClick={() => go("/")}>Go home</button></section>
+  );
+
+  const isSuspended = (u: ApiAdminUser) =>
+    u.status === "suspended" || truthy(u.suspended) || Boolean(u.suspended_at);
+  const toggleUser = async (u: ApiAdminUser) => {
+    setNotice(""); setUsersErr("");
+    try {
+      await api.adminSuspendUser(u.id, !isSuspended(u));
+      setNotice(`${u.username} ${isSuspended(u) ? "restored" : "suspended"}.`);
+      loadUsers(search);
+    } catch (e) { setUsersErr(errMsg(e, "User moderation")); }
+  };
+  const moderate = async (g: ApiGame, action: "suspend" | "restore") => {
+    setNotice("");
+    try {
+      await api.adminModerateGame(g.id, action);
+      setGameState((s) => ({ ...s, [g.id]: action === "suspend" ? "suspended" : "published" }));
+      setNotice(`“${g.title}” ${action === "suspend" ? "suspended" : "restored"}.`);
+    } catch (e) { setNotice(errMsg(e, "Game moderation")); }
+  };
+  const resolve = async (id: string) => {
+    setNotice("");
+    try {
+      await api.adminResolveReport(id);
+      setNotice("Report resolved."); loadReports();
+    } catch (e) { setReportsErr(errMsg(e, "Resolving reports")); }
+  };
+  const statCards: Array<[string, number | undefined]> = stats ? [
+    ["Users", stats.users], ["Developers", stats.developers],
+    ["Published games", stats.publishedGames], ["Draft games", stats.draftGames],
+    ["Open reports", stats.openReports], ["Open tickets", stats.openTickets],
+  ] : [];
+  return (
+    <section className="page">
+      <h1>Admin</h1>
+      {notice && <p className="success">{notice}</p>}
+      <h2>Platform stats</h2>
+      {statsErr && <p className="muted">{statsErr}</p>}
+      {!stats && !statsErr && <Skeletons />}
+      <div className="grid">
+        {statCards.map(([label, v]) => (
+          <article className="card statCard" key={label}>
+            <h3>{v ?? "—"}</h3><p>{label}</p></article>
+        ))}
+      </div>
+      <AdminEconomy />
+
+      <h2>Users</h2>
+      <form className="toolbar" onSubmit={(e) => { e.preventDefault(); loadUsers(search); }}>
+        <input type="search" aria-label="Search users" placeholder="Search username or email…"
+          value={search} onChange={(e) => setSearch(e.target.value)} />
+        <button className="btn small" type="submit">Search</button>
+      </form>
+      {usersErr && <p className="muted">{usersErr}</p>}
+      {users === null && !usersErr && <p className="muted">Loading users…</p>}
+      {users?.length === 0 && <p className="muted">No users found.</p>}
+      {users?.map((u) => (
+        <div className="listRow" key={u.id}>
+          <span><strong>{u.username}</strong> · {u.email}
+            {truthy(u.is_admin) ? " · admin" : ""}
+            {truthy(u.developer_enabled) ? " · developer" : ""}
+            {isSuspended(u) ? " · suspended" : ""}</span>
+          <button className="btn small ghost" onClick={() => toggleUser(u)}>
+            {isSuspended(u) ? "Restore" : "Suspend"}</button>
+        </div>
+      ))}
+
+      <h2>Games moderation</h2>
+      {gamesErr && <p className="muted">{gamesErr}</p>}
+      {games === null && !gamesErr && <Skeletons />}
+      {games?.length === 0 && <p className="muted">No published games.</p>}
+      {games?.map((g) => {
+        const status = gameState[g.id] ?? g.status;
+        return (
+          <div className="listRow" key={g.id}>
+            <span><strong>{g.title}</strong> · {g.developer_username ?? ""}
+              {" "}· {status} · {(g.play_count ?? 0).toLocaleString()} plays</span>
+            {status === "suspended"
+              ? <button className="btn small ghost"
+                  onClick={() => moderate(g, "restore")}>Restore</button>
+              : <button className="btn small ghost"
+                  onClick={() => moderate(g, "suspend")}>Suspend</button>}
+          </div>
+        );
+      })}
+
+      <h2>Reports</h2>
+      {reportsErr && <p className="muted">{reportsErr}</p>}
+      {reports === null && !reportsErr && <p className="muted">Loading reports…</p>}
+      {reports?.length === 0 && <p className="muted">No reports.</p>}
+      {reports?.map((r) => (
+        <div className="listRow" key={String(r.id)}>
+          <span>{looseText(r, ["reason", "game_title", "game_id", "reporter_username",
+            "details", "status", "created_at"]) || `Report ${String(r.id)}`}</span>
+          {r.status !== "resolved" && r.status !== "closed" &&
+            <button className="btn small ghost"
+              onClick={() => resolve(String(r.id))}>Resolve</button>}
+        </div>
+      ))}
+
+      <h2>Audit log</h2>
+      {logsErr && <p className="muted">{logsErr}</p>}
+      {logs === null && !logsErr && <p className="muted">Loading audit log…</p>}
+      {logs?.length === 0 && <p className="muted">No audit entries.</p>}
+      {logs?.slice(0, 100).map((l, i) => (
+        <p className="muted" key={String(l.id ?? i)}>
+          {looseText(l, ["created_at", "actor_username", "admin_username", "action",
+            "target_type", "target_id", "details"]) || JSON.stringify(l)}</p>
+      ))}
+    </section>
+  );
+}
+
 
 function Developer({ user, setUser, go, path }: {
   user: ApiUser | null; setUser: (u: ApiUser) => void; go: (p: string) => void; path: string;

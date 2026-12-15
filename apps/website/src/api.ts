@@ -4,6 +4,7 @@ export interface ApiUser {
   id: string; username: string; email: string; avatarUrl: string | null;
   characterType: "boy" | "girl" | null; developerEnabled: boolean;
   isAdmin: boolean; createdAt: string;
+  displayName?: string | null; bio?: string | null;
 }
 
 export interface ApiVersion {
@@ -19,6 +20,31 @@ export interface ApiGame {
   id: string; title: string; description: string; category: string;
   developer_username?: string; thumbnail_url?: string | null; max_players: number; play_count: number;
   status: string; current_version?: string | null;
+  created_at?: string; updated_at?: string;
+}
+
+export interface ApiRelease {
+  version: string; file_url: string; file_size?: number | null;
+  release_notes?: string | null; min_android?: string | null; created_at?: string;
+}
+export interface ApiPublicUser {
+  username: string; display_name?: string | null; bio?: string | null;
+  character_type?: "boy" | "girl" | null; created_at?: string;
+  developer_enabled?: boolean | number;
+}
+export interface ApiSession { id: string; created_at?: string; expires_at?: string; }
+export type LooseRow = Record<string, string | number | boolean | null | undefined>;
+export interface ApiSupportTicket extends LooseRow {
+  id: string; subject?: string; category?: string; message?: string;
+  status?: string; created_at?: string;
+}
+export interface ApiAdminStats {
+  users: number; developers: number; publishedGames: number;
+  draftGames: number; openReports: number; openTickets: number;
+}
+export interface ApiAdminUser extends LooseRow {
+  id: string; username: string; email: string;
+  is_admin?: boolean | number; developer_enabled?: boolean | number; status?: string;
 }
 
 // Session token in localStorage + Bearer header: the API is on a different
@@ -99,6 +125,51 @@ export const api = {
       { method: "POST", body: "{}" }),
   deleteGame: (gameId: string) =>
     call<{ deleted: string }>(`/api/developer/games/${gameId}`, { method: "DELETE" }),
+
+  // ---- Platform / profile / support / admin (newer endpoints; callers
+  // must degrade gracefully — these throw ApiError with status 404 until
+  // the backend route is live) -------------------------------------------
+  game: (id: string) => call<{ game: ApiGame }>(`/api/games/${encodeURIComponent(id)}`),
+  reportGame: (id: string, reason: string, details: string) =>
+    call(`/api/games/${encodeURIComponent(id)}/report`,
+      { method: "POST", body: JSON.stringify({ reason, details }) }),
+  latestRelease: () => call<{ release: ApiRelease }>("/api/releases/latest"),
+  publicUser: (username: string) =>
+    call<{ user: ApiPublicUser }>(`/api/users/${encodeURIComponent(username)}`),
+  updateProfile: (patch: { displayName?: string; bio?: string; characterType?: "boy" | "girl" }) =>
+    call<{ user?: ApiUser }>("/api/me/profile",
+      { method: "PATCH", body: JSON.stringify(patch) }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    call("/api/auth/change-password",
+      { method: "POST", body: JSON.stringify({ currentPassword, newPassword }) }),
+  sessions: () => call<{ sessions: ApiSession[] }>("/api/auth/sessions"),
+  revokeSession: (id: string) =>
+    call(`/api/auth/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  forgotPassword: (email: string) =>
+    call("/api/auth/forgot-password",
+      { method: "POST", body: JSON.stringify({ email }) }),
+  resetPassword: (token: string, newPassword: string) =>
+    call("/api/auth/reset-password",
+      { method: "POST", body: JSON.stringify({ token, newPassword }) }),
+  createTicket: (subject: string, category: string, message: string) =>
+    call<{ ticket?: ApiSupportTicket }>("/api/support/tickets",
+      { method: "POST", body: JSON.stringify({ subject, category, message }) }),
+  myTickets: () => call<{ tickets: ApiSupportTicket[] }>("/api/support/tickets"),
+
+  adminStats: () => call<{ stats: ApiAdminStats }>("/api/admin/stats"),
+  adminUsers: (search = "") =>
+    call<{ users: ApiAdminUser[] }>(`/api/admin/users?search=${encodeURIComponent(search)}`),
+  adminSuspendUser: (id: string, suspended: boolean) =>
+    call(`/api/admin/users/${encodeURIComponent(id)}/suspend`,
+      { method: "POST", body: JSON.stringify({ suspended }) }),
+  adminModerateGame: (id: string, action: "suspend" | "restore") =>
+    call(`/api/admin/games/${encodeURIComponent(id)}/moderate`,
+      { method: "POST", body: JSON.stringify({ action }) }),
+  adminReports: () => call<{ reports: LooseRow[] }>("/api/admin/reports"),
+  adminResolveReport: (id: string) =>
+    call(`/api/admin/reports/${encodeURIComponent(id)}/resolve`,
+      { method: "POST", body: "{}" }),
+  adminAudit: () => call<{ logs: LooseRow[] }>("/api/admin/audit"),
 };
 
 // ---- GV Economy (separate Worker, same session token) ---------------------
