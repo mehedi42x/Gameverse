@@ -16,7 +16,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, getToken, ApiError, type ApiAsset, type ApiAuditFinding,
-  type ApiAuditReport, type ApiGame, type ApiUser } from "./api";
+  type ApiAuditReport, type ApiAuditTool, type ApiGame, type ApiUser } from "./api";
 import VisualCanvas, { VISUAL_NODE_TYPES, VISUAL_EVENTS, makeVisualNode,
   parseVisualGraph } from "./visual-canvas";
 import "./studio.css";
@@ -490,9 +490,38 @@ function nextVersion(v?: string | null): string {
 }
 
 /* -------------------------------------------------------- audit panel */
+/** Archive submit cap, enforced on the client before base64 encoding.
+ *  The server must re-validate size + magic bytes; this is UX only. */
+const AUDIT_ARCHIVE_CAP = 10 * 1024 * 1024; // 10 MB
+const AUDIT_ARCHIVE_RE = /\.(zip|tar\.gz)$/i;
+const auditArchiveError = (f: File): string => {
+  if (!AUDIT_ARCHIVE_RE.test(f.name))
+    return `"${f.name}" is not a .zip or .tar.gz archive — only those two formats can be submitted.`;
+  if (f.size === 0) return `"${f.name}" is empty — nothing to audit.`;
+  if (f.size > AUDIT_ARCHIVE_CAP)
+    return `"${f.name}" is ${(f.size / 1048576).toFixed(1)} MB, over the 10 MB archive cap — not submitted. ` +
+      "Trim the archive or submit a GitHub URL instead.";
+  return "";
+};
+/** Magic-byte check so a renamed file is caught before upload:
+ *  zip = PK\x03\x04 (or empty-archive PK\x05\x06), gzip = \x1f\x8b. */
+function auditArchiveMagicOk(name: string, buf: Uint8Array): boolean {
+  if (/\.zip$/i.test(name))
+    return buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b &&
+      ((buf[2] === 0x03 && buf[3] === 0x04) || (buf[2] === 0x05 && buf[3] === 0x06));
+  return buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b;
+}
+const fileBytesToBase64 = (buf: Uint8Array): string => {
+  let bin = "";
+  for (let i = 0; i < buf.length; i += 0x8000)
+    bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return btoa(bin);
+};
+
 /** Honest status wording: never claim an audit ran/passed unless the
  *  server status actually says so. queued_disabled = recorded, but the
- *  auditor is not configured yet, so nothing has been audited. */
+ *  auditor is not configured yet, so nothing has been audited. A
+ *  "completed" audit is not called a pass unless the verdict says PASS. */
 function auditStatusText(status?: string | null, message?: string | null): string {
   const s = (status ?? "").trim().toLowerCase();
   const extra = message?.trim() ? ` ${message.trim()}` : "";
@@ -500,7 +529,11 @@ function auditStatusText(status?: string | null, message?: string | null): strin
     case "queued_disabled":
       return `Queued — the auditor is not configured yet, so this submission has not been audited yet.${extra}`;
     case "queued": case "pending":
-      return `Queued — waiting for the auditor to run.${extra}`;
+      return `Queued — waiting to be dispatched to the auditor.${extra}`;
+    case "dispatched":
+      return `Dispatched to the auditor — waiting for it to run and report back.${extra}`;
+    case "dispatch_failed":
+      return `Dispatch to the auditor failed — this submission was not audited.${extra}`;
     case "running": case "in_progress": case "processing":
       return `Audit running…${extra}`;
     case "completed": case "complete": case "done": case "finished":
@@ -515,20 +548,115 @@ function auditStatusText(status?: string | null, message?: string | null): strin
       return `Status: ${status}.${extra}`;
   }
 }
-const auditReportSource = (r: ApiAuditReport) => r.sourceUrl ?? r.source_url ?? "";
+const auditReportSource = (r: ApiAuditReport) =>
+  r.sourceName ?? r.archiveName ?? r.archive_name ??
+  r.sourceUrl ?? r.source_url ?? "";
 const auditReportMarkdown = (r: ApiAuditReport) =>
   r.markdown ?? r.reportMarkdown ?? r.report_markdown ?? "";
-function auditFindingText(f: ApiAuditFinding | string): string {
-  if (typeof f === "string") return f;
-  const head = [f.severity ? `[${f.severity}]` : "", f.title ?? f.message ?? f.rule ?? ""]
-    .filter(Boolean).join(" ");
-  const where = (f.file ?? f.path)
-    ? `${f.file ?? f.path}${typeof f.line === "number" ? `:${f.line}` : ""}` : "";
-  const body = f.detail ?? f.description ??
-    (f.title && f.message && f.message !== f.title ? f.message : "");
-  return [head, where, body].filter(Boolean).join(" — ") ||
-    JSON.stringify(f);
+const auditReportDate = (r: ApiAuditReport) => r.createdAt ?? r.created_at ?? "";
+const auditTools = (r: ApiAuditReport): ApiAuditTool[] =>
+  Array.isArray(r.tools) ? r.tools : [];
+const auditFindings = (r: ApiAuditReport): Array<ApiAuditFinding | string> =>
+  Array.isArray(r.findings) ? r.findings : [];
+const AUDIT_SEVERITIES = ["critical", "high", "medium", "low", "info"] as const;
+const auditSeverity = (f: ApiAuditFinding | string): string => {
+  const s = typeof f === "string" ? "" : (f.severity ?? "").trim().toLowerCase();
+  return (AUDIT_SEVERITIES as readonly string[]).includes(s) ? s : "unknown";
+};
+/** Severity counts: the report's own counts when sent, else counted from
+ *  the findings list. Never invented — absent data stays absent. */
+function auditSeverityCounts(r: ApiAuditReport):
+    { counts: Record<string, number>; total: number } | null {
+  const explicit = r.severityCounts ?? r.severity_counts;
+  if (explicit && typeof explicit === "object") {
+    const counts: Record<string, number> = {};
+    let total = 0;
+    for (const [k, v] of Object.entries(explicit)) {
+      if (typeof v !== "number" || !Number.isFinite(v) || v < 0) continue;
+      const key = (AUDIT_SEVERITIES as readonly string[]).includes(k.toLowerCase())
+        ? k.toLowerCase() : "unknown";
+      counts[key] = (counts[key] ?? 0) + v; total += v;
+    }
+    if (total > 0 || auditFindings(r).length === 0) return { counts, total };
+  }
+  const findings = auditFindings(r);
+  if (!findings.length) return null;
+  const counts: Record<string, number> = {};
+  for (const f of findings) {
+    const s = auditSeverity(f); counts[s] = (counts[s] ?? 0) + 1;
+  }
+  return { counts, total: findings.length };
 }
+function auditFindingParts(f: ApiAuditFinding | string) {
+  if (typeof f === "string")
+    return { severity: "unknown", title: f, where: "", meta: "", body: "" };
+  const file = f.file_path ?? f.file ?? f.path ?? "";
+  const line = typeof f.start_line === "number" ? f.start_line
+    : typeof f.line === "number" ? f.line : null;
+  return {
+    severity: auditSeverity(f),
+    title: f.title ?? f.message ?? f.rule_id ?? f.rule ?? "Finding",
+    where: file ? `${file}${line !== null && line > 0 ? `:${line}` : ""}` : "",
+    meta: [f.tool, f.rule_id ?? f.rule, f.category,
+      f.fingerprint ? `fingerprint ${f.fingerprint}` : ""]
+      .filter(Boolean).join(" · "),
+    body: f.detail ?? f.description ??
+      (f.title && f.message && f.message !== f.title ? f.message : ""),
+  };
+}
+/* Progress stages derived ONLY from the job status + reported tools.
+ * The backend has no live per-stage feed: queued/dispatched/running come
+ * from the job row, tool detail arrives with the auditor callback, so a
+ * stage is shown current/done only when the status proves it. */
+type AuditStageState = "done" | "current" | "pending" | "failed" | "disabled";
+interface AuditStage { label: string; state: AuditStageState; detail: string }
+function auditStages(r: ApiAuditReport): AuditStage[] {
+  const s = (r.status ?? "").trim().toLowerCase();
+  const tools = auditTools(r);
+  const toolsDone = tools.filter((t) =>
+    ["completed", "skipped", "failed"].includes((t.status ?? "").toLowerCase())).length;
+  const toolDetail = tools.length
+    ? `${toolsDone}/${tools.length} tool step(s) reported`
+    : "Tool detail arrives with the auditor's report";
+  const st = (label: string, state: AuditStageState, detail = ""): AuditStage =>
+    ({ label, state, detail });
+  switch (s) {
+    case "queued_disabled":
+      return [st("Submitted", "done"),
+        st("Queued", "disabled", "Auditor not configured yet — recorded only, not audited"),
+        st("Auditor running", "pending"), st("Report", "pending")];
+    case "queued": case "pending": case "":
+      return [st("Submitted", "done"), st("Queued", "current", "Waiting for dispatch"),
+        st("Auditor running", "pending"), st("Report", "pending")];
+    case "dispatched":
+      return [st("Submitted", "done"), st("Queued", "done"),
+        st("Auditor running", "current", "Dispatched — waiting for the auditor to report back"),
+        st("Report", "pending")];
+    case "dispatch_failed":
+      return [st("Submitted", "done"), st("Queued", "done"),
+        st("Auditor running", "failed", r.error ?? "Dispatch failed — not audited"),
+        st("Report", "pending")];
+    case "running": case "in_progress": case "processing":
+      return [st("Submitted", "done"), st("Queued", "done"),
+        st("Auditor running", "current", toolDetail), st("Report", "pending")];
+    case "completed": case "complete": case "done": case "finished":
+    case "passed": case "pass":
+      return [st("Submitted", "done"), st("Queued", "done"),
+        st("Auditor running", "done", toolDetail),
+        st("Report", "done", r.verdict ? `Verdict: ${r.verdict}` : "Report received")];
+    case "failed": case "error":
+      return [st("Submitted", "done"), st("Queued", "done"),
+        st("Auditor running", "failed", r.error ?? toolDetail),
+        st("Report", tools.length || auditReportMarkdown(r) ? "done" : "pending",
+          "See findings/report below if returned")];
+    default:
+      return [st("Submitted", "done"),
+        st("Queued", "current", `Server status: ${r.status}`),
+        st("Auditor running", "pending"), st("Report", "pending")];
+  }
+}
+const AUDIT_ACTIVE_STATUSES = ["queued", "pending", "dispatched", "running",
+  "in_progress", "processing"];
 
 /* ------------------------------------------------------------ viewport */
 interface Cam { yaw: number; pitch: number; zoom: number; cx: number; cy: number; tx: number; tz: number }
@@ -619,6 +747,11 @@ function Studio() {
   const [assetBusy, setAssetBusy] = useState(false);
   // Source-code auditor panel (selected game only).
   const [auditUrl, setAuditUrl] = useState("");
+  const [auditFile, setAuditFile] = useState<File | null>(null);
+  const auditFileRef = useRef<HTMLInputElement>(null);
+  // null = unknown yet; false = auditor not configured (honest disabled
+  // banner; submissions are recorded queued_disabled, never audited).
+  const [auditEnabled, setAuditEnabled] = useState<boolean | null>(null);
   const [auditStatus, setAuditStatus] = useState("");
   const [auditBusy, setAuditBusy] = useState(false);
   const [auditReports, setAuditReports] = useState<ApiAuditReport[] | null>(null);
@@ -723,7 +856,11 @@ function Studio() {
     try {
       const r = await api.auditReports(gameIdToLoad);
       if (auditGameRef.current !== gameIdToLoad) return; // game switched
-      setAuditReports(r.reports ?? r.items ?? []); setAuditNote("");
+      if (typeof r.enabled === "boolean") setAuditEnabled(r.enabled);
+      setAuditReports(r.reports ?? r.items ?? []);
+      setAuditNote(r.unavailable
+        ? "Audit storage isn't available on the server yet (migration pending), so there are no reports to list."
+        : "");
     } catch (e) {
       if (auditGameRef.current !== gameIdToLoad) return;
       const st = (e as ApiError)?.status;
@@ -735,6 +872,27 @@ function Studio() {
       if (auditGameRef.current === gameIdToLoad) setAuditLoading(false);
     }
   }, []);
+  /** Shared submit-result handling for URL + archive submissions. */
+  const applyAuditSubmit = (r: Awaited<ReturnType<typeof api.submitAudit>>) => {
+    if (typeof r.enabled === "boolean") setAuditEnabled(r.enabled);
+    const status = r.job?.status ?? r.status ?? r.report?.status ?? r.audit?.status;
+    setAuditStatus(auditStatusText(status, r.message));
+    const reportId = r.job?.id ?? r.report?.id ?? r.audit?.id ?? r.id;
+    if (reportId) setAuditSelectedId(reportId);
+  };
+  const auditSubmitError = (e: unknown, kind: string) => {
+    // queued_disabled may arrive as an error body — surface it honestly
+    // instead of calling the submission a failure or a success.
+    const payload = (e as ApiError)?.payload as
+      { status?: string; message?: string; enabled?: boolean } | undefined;
+    if (typeof payload?.enabled === "boolean") setAuditEnabled(payload.enabled);
+    const st = (e as ApiError)?.status;
+    setAuditStatus(payload?.status
+      ? auditStatusText(payload.status, payload.message)
+      : st === 404 || st === 503
+        ? `The audit submit endpoint isn't live on the server yet — the ${kind} was not submitted.`
+        : `${kind} submit failed — nothing was queued. ${(e as Error).message}`);
+  };
   const submitAudit = async () => {
     if (!game || auditBusy) return;
     const sourceUrl = auditUrl.trim();
@@ -743,32 +901,77 @@ function Studio() {
       setAuditStatus("Enter a valid GitHub repository or archive URL first."); return;
     }
     if (parsed.protocol !== "https:" ||
-        !["github.com", "codeload.github.com", "api.github.com"].includes(parsed.hostname)) {
+        !["github.com", "codeload.github.com", "raw.githubusercontent.com"]
+          .includes(parsed.hostname)) {
       setAuditStatus("Source must be an https:// GitHub repository or archive URL " +
-        "(github.com / codeload.github.com)."); return;
+        "(github.com / codeload.github.com / raw.githubusercontent.com)."); return;
     }
     setAuditBusy(true); setAuditStatus("Submitting for audit…");
-    try {
-      const r = await api.submitAudit(game.id, sourceUrl);
-      const status = r.status ?? r.report?.status ?? r.audit?.status ?? r.job?.status;
-      setAuditStatus(auditStatusText(status, r.message));
-      const reportId = r.report?.id ?? r.audit?.id ?? r.id;
-      if (reportId) setAuditSelectedId(reportId);
-    } catch (e) {
-      // queued_disabled may arrive as an error body — surface it honestly
-      // instead of calling the submission a failure or a success.
-      const payload = (e as ApiError)?.payload as
-        { status?: string; message?: string } | undefined;
-      const st = (e as ApiError)?.status;
-      setAuditStatus(payload?.status
-        ? auditStatusText(payload.status, payload.message)
-        : st === 404 || st === 503
-          ? "The audit submit endpoint isn't live on the server yet — nothing was submitted."
-          : `Submit failed: ${(e as Error).message}`);
-    } finally { setAuditBusy(false); }
+    try { applyAuditSubmit(await api.submitAudit(game.id, sourceUrl)); }
+    catch (e) { auditSubmitError(e, "URL"); }
+    finally { setAuditBusy(false); }
     loadAuditReports(game.id);
   };
+  const pickAuditFile = (f: File | null) => {
+    setAuditFile(f);
+    if (f) {
+      const err = auditArchiveError(f);
+      setAuditStatus(err ||
+        `Archive ready: ${f.name} (${(f.size / 1048576).toFixed(2)} MB). ` +
+        "It will be sent base64-encoded (10 MB cap) when you submit.");
+    }
+  };
+  const submitAuditArchive = async () => {
+    if (!game || auditBusy || !auditFile) return;
+    const err = auditArchiveError(auditFile);
+    if (err) { setAuditStatus(err); return; }
+    setAuditBusy(true);
+    setAuditStatus(`Reading ${auditFile.name}…`);
+    try {
+      const buf = new Uint8Array(await auditFile.arrayBuffer());
+      if (!auditArchiveMagicOk(auditFile.name, buf)) {
+        setAuditStatus(`"${auditFile.name}" does not look like a real ` +
+          `${/\.zip$/i.test(auditFile.name) ? "zip" : "gzip (.tar.gz)"} file ` +
+          "(magic bytes mismatch) — not submitted.");
+        return;
+      }
+      setAuditStatus(`Uploading ${auditFile.name} for audit…`);
+      applyAuditSubmit(await api.submitAuditArchive(game.id, {
+        name: auditFile.name, size: auditFile.size,
+        contentType: auditFile.type || undefined,
+        dataBase64: fileBytesToBase64(buf) }));
+      setAuditFile(null);
+      if (auditFileRef.current) auditFileRef.current.value = "";
+    } catch (e) { auditSubmitError(e, "Archive"); }
+    finally { setAuditBusy(false); }
+    loadAuditReports(game.id);
+  };
+  /** Selecting a report also fetches its detail (list items omit the
+   *  markdown); a failed detail fetch keeps the list data as-is. */
+  const selectAuditReport = (r: ApiAuditReport) => {
+    if (r.id === auditSelectedId) { setAuditSelectedId(""); return; }
+    setAuditSelectedId(r.id);
+    if (!game || auditReportMarkdown(r)) return;
+    const gameIdAtSelect = game.id;
+    api.auditReport(gameIdAtSelect, r.id).then((d) => {
+      if (auditGameRef.current !== gameIdAtSelect) return;
+      const detail = d.report ?? d.job;
+      if (!detail) return;
+      if (typeof d.enabled === "boolean") setAuditEnabled(d.enabled);
+      setAuditReports((prev) => (prev ?? []).map((x) =>
+        x.id === r.id ? { ...x, ...detail, id: x.id } : x));
+    }).catch(() => { /* list data already shown; detail is best-effort */ });
+  };
   const auditSelected = (auditReports ?? []).find((r) => r.id === auditSelectedId) ?? null;
+  // Poll while any job is genuinely in flight (not queued_disabled: that
+  // cannot move until the auditor is configured). Stops on terminal.
+  const auditHasActive = (auditReports ?? []).some((r) =>
+    AUDIT_ACTIVE_STATUSES.includes((r.status ?? "").trim().toLowerCase()));
+  useEffect(() => {
+    if (!gameId || !auditHasActive) return;
+    const t = setInterval(() => loadAuditReports(gameId), 15000);
+    return () => clearInterval(t);
+  }, [gameId, auditHasActive, loadAuditReports]);
 
   const commit = useCallback((next: Scene) => {
     undoRef.current.push(clone(scene)); if (undoRef.current.length > 60) undoRef.current.shift();
@@ -806,6 +1009,8 @@ function Studio() {
     auditGameRef.current = gameId;
     setAuditStatus(""); setAuditReports(null); setAuditNote("");
     setAuditSelectedId(""); setAuditLoading(false);
+    setAuditFile(null); setAuditEnabled(null);
+    if (auditFileRef.current) auditFileRef.current.value = "";
     if (gameId) loadAuditReports(gameId);
   }, [gameId, loadAuditReports]);
 
@@ -1735,9 +1940,14 @@ function Studio() {
       {game && (
       <section className="codepanel auditpanel">
         <h3>🔍 Source-code audit — {game.title}</h3>
-        <p className="muted">Submit a GitHub repository or archive URL for this
-          game and the auditor checks that source. Reports are shown as plain
-          text below.</p>
+        <p className="muted">Submit a GitHub repository/archive URL, or upload
+          a .zip / .tar.gz source archive (10 MB max), and the auditor checks
+          that source. Reports are shown as plain text below.</p>
+        {auditEnabled === false && (
+          <p className="auditdisabled" role="status">⚠ Auditor not configured
+            yet — submissions are recorded as <b>queued (disabled)</b> and are
+            <b> not audited</b> until the auditor is enabled on the server.
+            Nothing here is a pass.</p>)}
         <form className="row auditrow" onSubmit={(e) => { e.preventDefault(); submitAudit(); }}>
           <input type="url" value={auditUrl} disabled={auditBusy}
             aria-label="GitHub repository or archive URL"
@@ -1745,61 +1955,156 @@ function Studio() {
             onChange={(e) => setAuditUrl(e.target.value)} />
           <button type="submit" className="primary"
             disabled={auditBusy || !auditUrl.trim()}>
-            {auditBusy ? "Submitting…" : "Submit for audit"}</button>
+            {auditBusy ? "Submitting…" : "Submit URL for audit"}</button>
           <button type="button" disabled={auditLoading}
             onClick={() => loadAuditReports(game.id)}>
             {auditLoading ? "Refreshing…" : "↻ Refresh reports"}</button>
         </form>
+        <form className="row auditrow"
+          onSubmit={(e) => { e.preventDefault(); submitAuditArchive(); }}>
+          <label className="filebtn auditfile">
+            {auditFile ? `📦 ${auditFile.name} (${(auditFile.size / 1048576).toFixed(2)} MB)`
+              : "📦 Choose .zip / .tar.gz archive (≤10 MB)"}
+            <input ref={auditFileRef} type="file" hidden disabled={auditBusy}
+              accept=".zip,.tar.gz,application/zip,application/gzip,application/x-gzip"
+              aria-label="Source archive (.zip or .tar.gz, 10 MB max)"
+              onChange={(e) => pickAuditFile(e.target.files?.[0] ?? null)} />
+          </label>
+          {auditFile && (
+            <button type="button" disabled={auditBusy}
+              onClick={() => { pickAuditFile(null);
+                if (auditFileRef.current) auditFileRef.current.value = ""; }}>
+              Clear</button>)}
+          <button type="submit" className="primary"
+            disabled={auditBusy || !auditFile || !!auditArchiveError(auditFile)}>
+            {auditBusy ? "Submitting…" : "Submit archive for audit"}</button>
+        </form>
         {auditStatus && <p className="auditstatus" role="status">{auditStatus}</p>}
-        <h4>Audit reports</h4>
+        <h4>Audit reports{auditHasActive ? " — updating automatically…" : ""}</h4>
         {auditReports === null && <p className="muted">Loading audit reports…</p>}
         {auditNote && <p className="muted">{auditNote}</p>}
         {auditReports !== null && auditReports.length === 0 && !auditNote &&
-          <p className="muted">No audit reports for this game yet — submit a source URL above.</p>}
+          <p className="muted">No audit reports for this game yet — submit a
+            source URL or archive above.</p>}
         <div className="auditlist">
-          {(auditReports ?? []).map((r) => (
+          {(auditReports ?? []).map((r) => {
+            const sev = auditSeverityCounts(r);
+            return (
             <button key={r.id} type="button"
               className={`audititem${r.id === auditSelectedId ? " on" : ""}`}
-              onClick={() => setAuditSelectedId(r.id === auditSelectedId ? "" : r.id)}>
-              <span>{auditStatusText(r.status)}</span>
+              onClick={() => selectAuditReport(r)}>
+              <span>{auditStatusText(r.status)}
+                {r.verdict ? ` · Verdict: ${r.verdict}` : ""}</span>
               <small>
-                {r.created_at ? new Date(r.created_at).toLocaleString() : r.id}
+                {auditReportDate(r)
+                  ? new Date(auditReportDate(r)).toLocaleString() : r.id}
                 {auditReportSource(r) ? ` · ${auditReportSource(r)}` : ""}
-                {Array.isArray(r.findings)
-                  ? ` · ${r.findings.length} finding(s)` : ""}
+                {sev ? ` · ${sev.total} finding(s)` : ""}
+                {sev && (sev.counts.critical || sev.counts.high)
+                  ? ` · ${sev.counts.critical ?? 0} critical / ${sev.counts.high ?? 0} high`
+                  : ""}
               </small>
-            </button>
-          ))}
+            </button>);
+          })}
         </div>
-        {auditSelected && (
+        {auditSelected && (() => {
+          const sev = auditSeverityCounts(auditSelected);
+          const tools = auditTools(auditSelected);
+          const findings = auditFindings(auditSelected);
+          const incompleteTools = tools.filter((t) =>
+            ["skipped", "failed"].includes((t.status ?? "").toLowerCase()));
+          return (
           <div className="auditdetail">
-            <h4>Report — {auditStatusText(auditSelected.status)}</h4>
+            <h4>Report — {auditStatusText(auditSelected.status)}
+              {auditSelected.verdict ? ` · Verdict: ${auditSelected.verdict}` : ""}</h4>
             {auditReportSource(auditSelected) &&
               <p className="muted">Source: {auditReportSource(auditSelected)}</p>}
+            {auditSelected.error &&
+              <p className="err">{auditSelected.error}</p>}
+            <ol className="auditstages" aria-label="Audit progress">
+              {auditStages(auditSelected).map((stage) => (
+                <li key={stage.label} className={`auditstage ${stage.state}`}>
+                  <span className="auditstageDot" aria-hidden>
+                    {stage.state === "done" ? "✓"
+                      : stage.state === "failed" ? "✗"
+                      : stage.state === "disabled" ? "⏸"
+                      : stage.state === "current" ? "◐" : "○"}</span>
+                  <span><b>{stage.label}</b>
+                    {stage.detail && <small>{stage.detail}</small>}</span>
+                </li>))}
+            </ol>
+            {tools.length > 0 && (
+              <><h5>Tools ({tools.length})</h5>
+                <div className="audittools">
+                  {tools.map((t, i) => {
+                    const ts = (t.status ?? "unknown").toLowerCase();
+                    const known = ["completed", "skipped", "failed"].includes(ts)
+                      ? ts : "unknown";
+                    const fc = t.finding_count ?? t.findingCount;
+                    return (
+                    <span key={i} className={`audittool ${known}`}
+                      title={[t.version, t.reason].filter(Boolean).join(" — ")}>
+                      {t.name ?? `tool ${i + 1}`}: {ts}
+                      {typeof fc === "number" ? ` · ${fc} finding(s)` : ""}
+                      {t.reason ? ` · ${t.reason}` : ""}
+                    </span>);
+                  })}
+                </div>
+                {incompleteTools.length > 0 && !auditSelected.verdict && (
+                  <p className="muted">{incompleteTools.length} tool step(s)
+                    were skipped/failed, so this is not a full pass even if
+                    no blocking finding is listed.</p>)}
+              </>)}
+            {sev && (
+              <><h5>Severity counts ({sev.total} finding(s))</h5>
+                <div className="auditsev">
+                  {AUDIT_SEVERITIES.map((s) => (
+                    <span key={s} className={`auditsevChip ${s}`}>
+                      {s}: {sev.counts[s] ?? 0}</span>))}
+                  {!!sev.counts.unknown && (
+                    <span className="auditsevChip unknown">
+                      unknown: {sev.counts.unknown}</span>)}
+                </div></>)}
             {typeof auditSelected.summary === "string" && auditSelected.summary &&
               <><h5>Summary</h5><pre className="audittext">{auditSelected.summary}</pre></>}
             {auditSelected.summary && typeof auditSelected.summary === "object" &&
               <><h5>Summary</h5>
                 <pre className="audittext">{JSON.stringify(auditSelected.summary, null, 2)}</pre></>}
-            {Array.isArray(auditSelected.findings) && auditSelected.findings.length > 0 &&
-              <><h5>Findings ({auditSelected.findings.length})</h5>
+            {findings.length > 0 && (
+              <><h5>Findings ({findings.length})</h5>
                 <ul className="auditfindings">
-                  {auditSelected.findings.map((f, i) => (
-                    <li key={i}>{auditFindingText(f)}</li>))}
-                </ul></>}
+                  {findings.map((f, i) => {
+                    const part = auditFindingParts(f);
+                    return (
+                    <li key={i} className="auditfinding">
+                      <span className={`auditsevChip ${part.severity}`}>
+                        {part.severity}</span>
+                      <span className="auditfindingMain">
+                        <b>{part.title}</b>
+                        {part.where && <small>{part.where}</small>}
+                        {part.meta && <small>{part.meta}</small>}
+                        {part.body && <span>{part.body}</span>}
+                      </span>
+                    </li>);
+                  })}
+                </ul></>)}
             {typeof auditSelected.findings === "string" && auditSelected.findings &&
               <><h5>Findings</h5><pre className="audittext">{auditSelected.findings}</pre></>}
+            {(auditSelected.status ?? "").toLowerCase() === "completed" &&
+              findings.length === 0 && !sev && (
+              <p className="muted">The auditor reported no findings for this
+                submission. That means these tools found nothing blocking —
+                not a guarantee the source is safe.</p>)}
             {auditReportMarkdown(auditSelected) &&
               <><h5>Report (markdown, shown as text)</h5>
                 <pre className="audittext">{auditReportMarkdown(auditSelected)}</pre></>}
-            {!auditSelected.summary &&
-              !(Array.isArray(auditSelected.findings) && auditSelected.findings.length) &&
+            {!auditSelected.summary && !findings.length && !tools.length &&
               !(typeof auditSelected.findings === "string" && auditSelected.findings) &&
               !auditReportMarkdown(auditSelected) &&
-              <p className="muted">No findings, summary or report text returned
-                for this report yet — {auditStatusText(auditSelected.status)}</p>}
-          </div>
-        )}
+              <p className="muted">No findings, tools, summary or report text
+                returned for this report yet — {auditStatusText(auditSelected.status)}</p>}
+          </div>);
+        })()}
       </section>
       )}
     </div>

@@ -87,28 +87,66 @@ export interface ApiAsset {
 // Developer source-code audit (Studio auditor panel). Field spellings are
 // tolerated in both camelCase and snake_case; the UI renders every value
 // as plain text, never HTML. `queued_disabled` means the submission was
-// recorded but no auditor is configured to run it yet.
+// recorded but no auditor is configured to run it yet — it is NOT a pass.
+// Job statuses (backend auditor.ts): queued_disabled | queued |
+// dispatched | dispatch_failed | running | completed | failed.
 export interface ApiAuditFinding {
   id?: string; severity?: string; title?: string; message?: string;
   detail?: string; description?: string; file?: string; path?: string;
-  line?: number; rule?: string; category?: string;
+  file_path?: string; line?: number; start_line?: number;
+  rule?: string; rule_id?: string; tool?: string; category?: string;
+  fingerprint?: string;
+  [key: string]: unknown;
+}
+/** One scanner/build step as reported by the auditor callback. */
+export interface ApiAuditTool {
+  name?: string; status?: string; // completed | skipped | failed
+  exit_code?: number; exitCode?: number; reason?: string;
+  version?: string; finding_count?: number; findingCount?: number;
   [key: string]: unknown;
 }
 export interface ApiAuditReport {
-  id: string; game_id?: string; gameId?: string; status?: string;
+  id: string; jobId?: string; game_id?: string; gameId?: string;
+  status?: string; error?: string | null;
   source_url?: string; sourceUrl?: string;
+  /** Archive submissions (backend publicAuditJob): sourceName is the
+   *  original file name; sourceUrl is then an internal reference. */
+  archiveName?: string; archive_name?: string;
+  sourceName?: string | null; sourceFormat?: string | null;
+  sourceSizeBytes?: number | null; sourceSha256?: string | null;
+  hasArchive?: boolean;
+  sourceKind?: string; source_kind?: string;
+  verdict?: string | null; // PASS | FAIL | INCOMPLETE, when reported
+  severityCounts?: Record<string, number> | null;
+  severity_counts?: Record<string, number> | null;
   summary?: string | Record<string, unknown> | null;
   markdown?: string | null; report_markdown?: string | null;
   reportMarkdown?: string | null;
   findings?: ApiAuditFinding[] | string[] | string | null;
-  created_at?: string; updated_at?: string; completed_at?: string | null;
+  tools?: ApiAuditTool[] | null;
+  hasReport?: boolean; reportId?: string | null;
+  reportStatus?: string | null;
+  created_at?: string; createdAt?: string;
+  updated_at?: string; updatedAt?: string;
+  dispatched_at?: string | null; dispatchedAt?: string | null;
+  completed_at?: string | null; completedAt?: string | null;
   [key: string]: unknown;
 }
 export interface ApiAuditSubmitResult {
   ok?: boolean; status?: string; message?: string; id?: string;
+  /** false = auditor not configured; job is queued_disabled, not audited. */
+  enabled?: boolean; dispatched?: boolean;
   report?: ApiAuditReport; audit?: ApiAuditReport;
-  job?: { id?: string; status?: string; [key: string]: unknown };
+  job?: ApiAuditReport;
   [key: string]: unknown;
+}
+/** Archive submit: POST .../audit/submit
+ *  { archiveBase64, archiveName } (backend auditor.ts contract).
+ *  dataBase64 here is the raw .zip/.tar.gz bytes, base64-encoded; the
+ *  Studio client caps the file at 10 MB before encoding. The backend
+ *  re-validates decoded size/magic bytes — the client cap is UX only. */
+export interface ApiAuditArchive {
+  name: string; size: number; contentType?: string; dataBase64: string;
 }
 
 async function call<T>(path: string, init: RequestInit = {}, base = API): Promise<T> {
@@ -173,16 +211,32 @@ export const api = {
     call<{ asset?: ApiAsset; assets?: ApiAsset[] }>(
       `/api/developer/games/${encodeURIComponent(gameId)}/assets`,
       { method: "POST", body: JSON.stringify(asset) }),
-  // Source-code audit: submit a GitHub repo/archive URL for the selected
-  // game, then list its audit reports. Owner-only on the backend; the
-  // session token rides along via call() like every other developer route.
+  // Source-code audit: submit a GitHub repo/archive URL — or an uploaded
+  // .zip/.tar.gz archive as base64 JSON — for the selected game, then
+  // list/read its audit reports. Owner-only on the backend; the session
+  // token rides along via call() like every other developer route.
+  // `enabled: false` in any response means the auditor is not configured
+  // yet: submissions are recorded queued_disabled and nothing is audited.
+  auditStatus: () =>
+    call<{ enabled?: boolean }>("/api/developer/audit/status"),
   submitAudit: (gameId: string, sourceUrl: string) =>
     call<ApiAuditSubmitResult>(
       `/api/developer/games/${encodeURIComponent(gameId)}/audit/submit`,
       { method: "POST", body: JSON.stringify({ sourceUrl }) }),
+  submitAuditArchive: (gameId: string, archive: ApiAuditArchive) =>
+    call<ApiAuditSubmitResult>(
+      `/api/developer/games/${encodeURIComponent(gameId)}/audit/submit`,
+      { method: "POST", body: JSON.stringify({
+        archiveBase64: archive.dataBase64, archiveName: archive.name }) }),
   auditReports: (gameId: string) =>
-    call<{ reports?: ApiAuditReport[]; items?: ApiAuditReport[] }>(
+    call<{ reports?: ApiAuditReport[]; items?: ApiAuditReport[];
+      enabled?: boolean; unavailable?: boolean; error?: string }>(
       `/api/developer/games/${encodeURIComponent(gameId)}/audit/reports`),
+  // Single-job detail: same shape as a list item plus reportMarkdown.
+  auditReport: (gameId: string, jobId: string) =>
+    call<{ enabled?: boolean; job?: ApiAuditReport;
+      report?: ApiAuditReport }>(
+      `/api/developer/games/${encodeURIComponent(gameId)}/audit/reports/${encodeURIComponent(jobId)}`),
   logout: async () => { try { return await call("/api/auth/logout", { method: "POST", body: "{}" }); } finally { setToken(null); } },
   enableDeveloper: () => call("/api/me/developer", { method: "POST", body: "{}" }),
   setCharacter: (characterType: "boy" | "girl") =>
