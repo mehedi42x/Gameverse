@@ -11,6 +11,7 @@
 import {
   validateEmail, validatePassword, validateUsername, validateGameTitle,
   isCharacterType, PLATFORM, validateManifest, PROTECTED_PACKAGE_PATHS,
+  proximityVolume, shouldSubscribeVoice,
 } from "../../../packages/shared-types/src/index.ts";
 import { hashPassword, verifyPassword, newSessionToken, hashToken, newId } from "./auth.ts";
 import { handleEconomyRequest } from "../../economy-service/src/index.ts";
@@ -888,6 +889,60 @@ export function isEconomyPath(path: string): boolean {
     || path === "/api/developer/payout-accounts"
     || ECONOMY_GAME_RE.test(path)
     || ECONOMY_DEV_GAME_RE.test(path);
+}
+
+// ---------------------------------------------------------------------------
+// Proximity voice (audio-only). WebRTC mesh: media is peer-to-peer, this
+// Worker only relays SDP/ICE signals (voice_signals mailbox, migration
+// 0009) and tracks positions (voice_presence) so clients know who is
+// within hearing range. Hearing 20u, subscribe <18u, unsubscribe >22u
+// (hysteresis in shared-types). STUN only — no TURN/SFU yet, so some
+// strict-NAT pairs will not connect; that is reported, not hidden.
+// ---------------------------------------------------------------------------
+export const VOICE_SIGNAL_TYPES = ["offer", "answer", "ice"] as const;
+export const MAX_VOICE_PAYLOAD_BYTES = 16 * 1024;
+export const VOICE_SIGNAL_RATE_PER_MIN = 240; // ICE trickle can burst
+export const VOICE_PRESENCE_STALE_SEC = 15;
+const VOICE_ROOM_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function voiceVolumeBand(distance: number): string {
+  if (!Number.isFinite(distance) || distance > PLATFORM.voiceHearingDistance) return "silent";
+  if (distance <= 5) return "loud";
+  if (distance <= 10) return "normal";
+  if (distance <= 15) return "quiet";
+  return "very_quiet";
+}
+
+function voiceRoomId(v: unknown): string | null {
+  if (v === undefined || v === null || v === "") return "main";
+  return typeof v === "string" && VOICE_ROOM_RE.test(v) ? v : null;
+}
+const isId = (v: unknown): v is string =>
+  typeof v === "string" && v.length >= 1 && v.length <= 128;
+
+async function publishedGame(env: Env, gameId: string): Promise<boolean> {
+  const g = await env.DB.prepare("SELECT id, status FROM games WHERE id = ?")
+    .bind(gameId).first<{ id: string; status: string }>();
+  return !!g && g.status === "published";
+}
+
+async function inVoiceLobby(env: Env, gameId: string, roomId: string,
+    userId: string): Promise<boolean> {
+  const row = await env.DB.prepare(
+    `SELECT user_id FROM voice_presence
+     WHERE game_id = ? AND room_id = ? AND user_id = ?
+       AND updated_at > datetime('now', '-${VOICE_PRESENCE_STALE_SEC} seconds')`,
+  ).bind(gameId, roomId, userId).first();
+  return !!row;
+}
+
+async function voiceCleanup(env: Env): Promise<void> {
+  await env.DB.batch([
+    env.DB.prepare(
+      "DELETE FROM voice_signals WHERE created_at < datetime('now', '-2 minutes')"),
+    env.DB.prepare(
+      "DELETE FROM voice_presence WHERE updated_at < datetime('now', '-60 seconds')"),
+  ]);
 }
 
 export default {
@@ -2056,6 +2111,158 @@ export default {
           ).all();
           return reply(json({ ok: true, logs: results }));
         }
+      }
+
+
+      // ---- Proximity voice: signaling mailbox + presence ----------------
+      if (path === "/api/voice/signal" && req.method === "POST") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const b = await body(req);
+        const roomId = voiceRoomId(b.roomId);
+        if (!isId(b.gameId) || !isId(b.toUser) || roomId === null) {
+          return reply(fail(400, "gameId, toUser and a valid roomId are required"));
+        }
+        if (b.toUser === user.id) return reply(fail(400, "Cannot signal yourself"));
+        if (!(VOICE_SIGNAL_TYPES as readonly string[]).includes(String(b.type))) {
+          return reply(fail(400, "type must be offer, answer or ice"));
+        }
+        const payload = JSON.stringify(b.payload ?? null);
+        if (payload === "null" || new TextEncoder().encode(payload).length > MAX_VOICE_PAYLOAD_BYTES) {
+          return reply(fail(413, "Voice signal payload missing or over 16KB"));
+        }
+        if (!await publishedGame(env, b.gameId)) {
+          return reply(fail(404, "Published game not found"));
+        }
+        // Lobby-scoped voice: only players currently in the same lobby
+        // (fresh presence heartbeat) may signal each other.
+        if (!await inVoiceLobby(env, b.gameId, roomId, user.id)
+            || !await inVoiceLobby(env, b.gameId, roomId, b.toUser)) {
+          return reply(fail(403, "Voice is lobby-only: both players must be in the same lobby"));
+        }
+        const recent = await env.DB.prepare(
+          `SELECT COUNT(*) AS n FROM voice_signals
+           WHERE from_user = ? AND created_at > datetime('now', '-1 minute')`,
+        ).bind(user.id).first<{ n: number }>();
+        if ((recent?.n ?? 0) >= VOICE_SIGNAL_RATE_PER_MIN) {
+          return reply(fail(429, "Too many voice signals. Slow down."));
+        }
+        const id = newId();
+        await env.DB.prepare(
+          `INSERT INTO voice_signals (id, game_id, room_id, from_user, to_user, type, payload)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        ).bind(id, b.gameId, roomId, user.id, b.toUser, b.type, payload).run();
+        return reply(json({ ok: true, id }, 201));
+      }
+
+      if (path === "/api/voice/signal" && req.method === "GET") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const gameId = url.searchParams.get("gameId") ?? "";
+        const roomId = voiceRoomId(url.searchParams.get("roomId"));
+        if (!isId(gameId) || roomId === null) {
+          return reply(fail(400, "gameId and a valid roomId are required"));
+        }
+        await voiceCleanup(env);
+        if (!await inVoiceLobby(env, gameId, roomId, user.id)) {
+          return reply(fail(403, "Voice is lobby-only: join the lobby first"));
+        }
+        const { results } = await env.DB.prepare(
+          `SELECT id, from_user, type, payload, created_at FROM voice_signals
+           WHERE to_user = ? AND game_id = ? AND room_id = ?
+             AND created_at > datetime('now', '-2 minutes')
+           ORDER BY created_at ASC LIMIT 50`,
+        ).bind(user.id, gameId, roomId).all<any>();
+        // Delivered = deleted: each signal is handed out exactly once.
+        if (results.length) {
+          await env.DB.batch(results.map((r: any) =>
+            env.DB.prepare("DELETE FROM voice_signals WHERE id = ?").bind(r.id)));
+        }
+        return reply(json({ ok: true, signals: results.map((r: any) => ({
+          id: r.id, fromUser: r.from_user, type: r.type,
+          payload: JSON.parse(r.payload), createdAt: r.created_at,
+        })) }));
+      }
+
+      if (path === "/api/voice/presence" && req.method === "POST") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const b = await body(req);
+        const roomId = voiceRoomId(b.roomId);
+        if (!isId(b.gameId) || roomId === null
+            || !isNum(b.x) || !isNum(b.y) || !isNum(b.z)
+            || !bounded(b.x, 100000) || !bounded(b.y, 100000) || !bounded(b.z, 100000)) {
+          return reply(fail(400, "gameId, roomId and finite x/y/z are required"));
+        }
+        if (!await publishedGame(env, b.gameId)) {
+          return reply(fail(404, "Published game not found"));
+        }
+        await env.DB.prepare(
+          `INSERT INTO voice_presence (game_id, room_id, user_id, x, y, z, muted, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
+           ON CONFLICT(game_id, room_id, user_id) DO UPDATE SET
+             x = excluded.x, y = excluded.y, z = excluded.z,
+             muted = excluded.muted, updated_at = datetime('now')`,
+        ).bind(b.gameId, roomId, user.id, b.x, b.y, b.z, b.muted === false ? 0 : 1).run();
+        return reply(json({ ok: true }));
+      }
+
+      if (path === "/api/voice/presence" && req.method === "GET") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const gameId = url.searchParams.get("gameId") ?? "";
+        const roomId = voiceRoomId(url.searchParams.get("roomId"));
+        if (!isId(gameId) || roomId === null) {
+          return reply(fail(400, "gameId and a valid roomId are required"));
+        }
+        await voiceCleanup(env);
+        const me = await env.DB.prepare(
+          `SELECT x, y, z FROM voice_presence
+           WHERE game_id = ? AND room_id = ? AND user_id = ?`,
+        ).bind(gameId, roomId, user.id).first<{ x: number; y: number; z: number }>();
+        if (!me) return reply(json({ ok: true, nearby: [], needPresence: true }));
+        const { results } = await env.DB.prepare(
+          `SELECT p.user_id, u.username, p.x, p.y, p.z, p.muted
+           FROM voice_presence p JOIN users u ON u.id = p.user_id
+           WHERE p.game_id = ? AND p.room_id = ? AND p.user_id != ?
+             AND p.updated_at > datetime('now', '-${VOICE_PRESENCE_STALE_SEC} seconds')
+           LIMIT 200`,
+        ).bind(gameId, roomId, user.id).all<any>();
+        const nearby = results
+          .map((r: any) => {
+            const distance = Math.hypot(r.x - me.x, r.y - me.y, r.z - me.z);
+            return { userId: r.user_id, username: r.username,
+              x: r.x, y: r.y, z: r.z, muted: r.muted === 1,
+              distance: Math.round(distance * 100) / 100,
+              volume: proximityVolume(distance),
+              band: voiceVolumeBand(distance),
+              // Client keeps its own subscribed set for true hysteresis;
+              // this is the subscribe-side hint (inside 18u).
+              inRange: shouldSubscribeVoice(distance, false) };
+          })
+          .filter((n: any) => n.distance <= PLATFORM.voiceUnsubscribeDistance)
+          .sort((a: any, b2: any) => a.distance - b2.distance)
+          .slice(0, PLATFORM.maxPlayersPerRoom - 1);
+        return reply(json({ ok: true, nearby }));
+      }
+
+      if (path === "/api/voice/presence" && req.method === "DELETE") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const gameId = url.searchParams.get("gameId") ?? "";
+        const roomId = voiceRoomId(url.searchParams.get("roomId"));
+        if (!isId(gameId) || roomId === null) {
+          return reply(fail(400, "gameId and a valid roomId are required"));
+        }
+        await env.DB.batch([
+          env.DB.prepare(
+            "DELETE FROM voice_presence WHERE game_id = ? AND room_id = ? AND user_id = ?",
+          ).bind(gameId, roomId, user.id),
+          env.DB.prepare(
+            "DELETE FROM voice_signals WHERE game_id = ? AND room_id = ? AND (from_user = ? OR to_user = ?)",
+          ).bind(gameId, roomId, user.id, user.id),
+        ]);
+        return reply(json({ ok: true }));
       }
 
       return reply(fail(404, "Not found"));
