@@ -18,6 +18,8 @@ import { handleEconomyRequest } from "../../economy-service/src/index.ts";
 import { RoomCore, decodeMove, encodePing, MSG_PING, MSG_PONG,
   MOVE_LIMITS } from "./room.ts";
 export { RoomCore } from "./room.ts";
+import { compileC, validateAsset, GV_HEADER } from "./clogic.ts";
+export { compileC, scanC, validateAsset, runC, GV_HEADER } from "./clogic.ts";
 
 export interface Env {
   DB: D1Database;
@@ -33,6 +35,8 @@ export interface Env {
    *  Optional so the Worker still runs (HTTP heartbeat fallback)
    *  before the DO migration is deployed. */
   ROOMS?: DurableObjectNamespace;
+  /** Optional HMAC secret for package signatures. */
+  PACKAGE_SIGNING_SECRET?: string;
 }
 
 const SESSION_DAYS = 30;
@@ -44,6 +48,29 @@ function json(data: unknown, status = 200, extra: Record<string, string> = {}): 
   });
 }
 const fail = (status: number, error: string) => json({ ok: false, error }, status);
+export const SECURITY_HEADERS: Record<string,string> = {
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+  "x-content-type-options": "nosniff", "x-frame-options": "DENY",
+  "referrer-policy": "no-referrer",
+  "permissions-policy": "camera=(), microphone=(), geolocation=()",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "cross-origin-resource-policy": "same-site",
+};
+// In-isolate rate limiter (honest limit: per Worker isolate, not global;
+// Cloudflare rate-limiting rules should also be enabled in dashboard).
+const rateBuckets = new Map<string,{n:number;reset:number}>();
+export function rateLimited(key:string, limit:number, windowMs:number, now=Date.now()):boolean{
+  const b=rateBuckets.get(key);
+  if(!b||now>b.reset){rateBuckets.set(key,{n:1,reset:now+windowMs});return false;}
+  b.n++; return b.n>limit;
+}
+export async function packageSignature(env:Env, contentHash:string):Promise<string|null>{
+  if(!env.PACKAGE_SIGNING_SECRET) return null;
+  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(env.PACKAGE_SIGNING_SECRET),
+    {name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const sig=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(contentHash));
+  return [...new Uint8Array(sig)].map(x=>x.toString(16).padStart(2,"0")).join("");
+}
 
 async function body(req: Request): Promise<Record<string, unknown>> {
   try {
@@ -1341,7 +1368,7 @@ export default {
     // Website origin plus the Capacitor Android app origins
     // (androidScheme "https" => https://localhost; iOS/legacy => capacitor://localhost).
     const allowedOrigins = new Set([
-      env.ALLOWED_ORIGIN ?? "*",
+      env.ALLOWED_ORIGIN ?? "https://gameverse-website.pages.dev",
       "https://localhost",
       "capacitor://localhost",
       "http://localhost",
@@ -1349,7 +1376,7 @@ export default {
     const requestOrigin = req.headers.get("origin") ?? "";
     const origin = allowedOrigins.has(requestOrigin)
       ? requestOrigin
-      : (env.ALLOWED_ORIGIN ?? "*");
+      : (env.ALLOWED_ORIGIN ?? "https://gameverse-website.pages.dev");
     const cors: Record<string, string> = {
       "access-control-allow-origin": origin,
       "access-control-allow-credentials": "true",
@@ -1361,8 +1388,18 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const reply = (r: Response) => {
       for (const [k, v] of Object.entries(cors)) r.headers.set(k, v);
+      for (const [k, v] of Object.entries(SECURITY_HEADERS)) r.headers.set(k, v);
       return r;
     };
+    // Request-size + rate guards (anti-abuse / anti-DoS first line).
+    const clen = Number(req.headers.get("content-length") ?? 0);
+    if (clen > 3_000_000) return reply(fail(413, "Request body too large"));
+    const clientIp = req.headers.get("cf-connecting-ip") ?? "unknown";
+    const sensitive = path.startsWith("/api/auth/") || path.includes("/clogic/")
+      || path.endsWith("/versions") || path.includes("/chat");
+    if (sensitive && req.method === "POST"
+        && rateLimited(`${clientIp}:${path}`, path.startsWith("/api/auth/") ? 30 : 60, 60_000))
+      return reply(fail(429, "Too many requests. Slow down and try again."));
 
     try {
       if (path === "/api/health" && req.method === "GET") {
@@ -1649,6 +1686,37 @@ export default {
       }
 
 
+      const clogicMatch = /^\/api\/developer\/games\/([^/]+)\/clogic\/(compile|assets\/validate)$/.exec(path);
+      if (clogicMatch && req.method === "POST") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        if (user.developer_enabled !== 1) return reply(fail(403, "Enable developer access first"));
+        const game = await env.DB.prepare("SELECT * FROM games WHERE id = ?")
+          .bind(clogicMatch[1]).first<GameRow>();
+        if (!game) return reply(fail(404, "Game not found"));
+        if (game.developer_id !== user.id) return reply(fail(403, "Only the game owner can compile its logic"));
+        const b = await body(req);
+        if (clogicMatch[2] === "assets/validate") {
+          const assets = Array.isArray(b.assets) ? b.assets.slice(0, 100) : [];
+          const results = assets.map((a: any) => ({ name: String(a?.name ?? ""),
+            ...validateAsset(String(a?.name ?? ""), Number(a?.size ?? 0)) }));
+          return reply(json({ ok: results.every((r: any) => r.ok), results }));
+        }
+        const src = typeof b.source === "string" ? b.source : "";
+        const compiled = compileC(src);
+        try { await env.DB.prepare(
+          `INSERT INTO code_scans (id, game_id, developer_id, ok, flags_json, source_hash)
+           VALUES (?, ?, ?, ?, ?, ?)`)
+          .bind(newId(), game.id, user.id, compiled.ok ? 1 : 0,
+            JSON.stringify(compiled.flags), await sha256Hex(src)).run();
+        } catch { /* pre-0014 */ }
+        if (!compiled.ok && compiled.flags.some(f => f.severity === "block"))
+          await auditLog(env, user.id, "clogic.blocked", "game", game.id,
+            compiled.flags.map(f=>f.kind).join(",")).catch(()=>{});
+        return reply(json({ ok: compiled.ok, errors: compiled.errors,
+          flags: compiled.flags, stats: compiled.stats, header: GV_HEADER }));
+      }
+
       const deployMatch = /^\/api\/developer\/games\/([^/]+)\/versions$/.exec(path);
       if (deployMatch && (req.method === "POST" || req.method === "GET")) {
         const user = await currentUser(req, env);
@@ -1670,7 +1738,29 @@ export default {
         if (typeof b.version !== "string" || !VERSION_RE.test(b.version)) {
           return reply(fail(400, "version must look like 1.0.0"));
         }
-        const sceneJson = JSON.stringify(b.scene ?? null);
+        // C logic: source written in Studio only; compile+scan server-side.
+        // Malicious/blocked code can never deploy or publish.
+        let sceneObj = b.scene as Record<string, unknown> | null;
+        if (b.clogic !== undefined && b.clogic !== null) {
+          const src = (b.clogic as Record<string, unknown>)?.source;
+          if (typeof src !== "string") return reply(fail(400, "clogic.source (C code) is required"));
+          const compiled = compileC(src);
+          try { await env.DB.prepare(
+            `INSERT INTO code_scans (id, game_id, developer_id, ok, flags_json, source_hash)
+             VALUES (?, ?, ?, ?, ?, ?)`)
+            .bind(newId(), game.id, user.id, compiled.ok ? 1 : 0,
+              JSON.stringify(compiled.flags), await sha256Hex(src)).run();
+          } catch { /* migration 0014 not yet applied: scan still enforced */ }
+          if (!compiled.ok) {
+            await auditLog(env, user.id, "clogic.blocked", "game", game.id,
+              compiled.flags.map(f=>f.kind).join(",") || compiled.errors[0]?.message || "").catch(()=>{});
+            return reply(json({ ok:false, error:"C logic blocked by security scan/compile",
+              errors: compiled.errors, flags: compiled.flags }, 400));
+          }
+          sceneObj = { ...(sceneObj ?? {}), clogic: { language:"c", source: src,
+            program: compiled.program, sourceHash: await sha256Hex(src) } };
+        }
+        const sceneJson = JSON.stringify(sceneObj ?? null);
         const sceneBytes = new TextEncoder().encode(sceneJson).length;
         if (sceneBytes > MAX_SCENE_BYTES) {
           return reply(fail(413, "scene JSON is over 2MB"));
@@ -1741,6 +1831,11 @@ export default {
           return reply(fail(404, "Version not found for this game"));
         }
         if (version.status === "rejected") return reply(fail(403, "This version was rejected by moderation"));
+        // Re-scan embedded C at publish (defense in depth / tamper check).
+        try { const sc = JSON.parse(version.scene_json ?? "{}");
+          if (sc?.clogic?.source) { const re = compileC(String(sc.clogic.source));
+            if (!re.ok) return reply(fail(403, "C logic failed security scan; publish blocked")); }
+        } catch { return reply(fail(400, "Stored scene is corrupted")); }
         // Owner self-publish for now; admin review/takedown exists separately
         // (Phase 8) and can still reject versions or take the game down.
         await env.DB.batch([
@@ -3173,6 +3268,13 @@ export default {
             report: { id: report.id, status: "resolved" } }));
         }
 
+        if (path === "/api/admin/code-scans" && req.method === "GET") {
+          try { const { results } = await env.DB.prepare(
+            `SELECT id, game_id, developer_id, ok, flags_json, source_hash, created_at
+             FROM code_scans ORDER BY created_at DESC LIMIT 100`).all();
+            return reply(json({ ok: true, scans: results }));
+          } catch { return reply(json({ ok: true, scans: [] })); }
+        }
         if (path === "/api/admin/audit" && req.method === "GET") {
           const { results } = await env.DB.prepare(
             `SELECT id, actor_id, action, target_type, target_id, detail,
