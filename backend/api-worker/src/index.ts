@@ -487,6 +487,14 @@ function validateSceneFarming(farming: unknown): string | null {
     plotIds.add(idKey);
     const err = coordErr(raw, at);
     if (err) return err;
+    if (raw.locked !== undefined && typeof raw.locked !== "boolean") {
+      return `${at}.locked must be a boolean`;
+    }
+    if (raw.price !== undefined
+      && (typeof raw.price !== "number" || !Number.isInteger(raw.price)
+        || raw.price < 0 || raw.price > 1000000000)) {
+      return `${at}.price must be an integer between 0 and 1000000000`;
+    }
   }
   for (const place of ["shop", "market"] as const) {
     const at = `scene.farming.${place}`;
@@ -519,8 +527,8 @@ function validateSceneFarming(farming: unknown): string | null {
         return `${at}.${price} must be an integer >= 0`;
       }
     }
-    if (!isNum(c.growthSec) || c.growthSec < 1 || c.growthSec > 86400) {
-      return `${at}.growthSec must be a finite number between 1 and 86400`;
+    if (!isNum(c.growthSec) || c.growthSec < 1 || c.growthSec > 604800) {
+      return `${at}.growthSec must be a finite number between 1 and 604800`;
     }
     if (typeof c.yield !== "number" || !Number.isInteger(c.yield)
       || c.yield < 1 || c.yield > 100) {
@@ -532,6 +540,19 @@ function validateSceneFarming(farming: unknown): string | null {
     }
     if (typeof c.color !== "string" || !HEX_COLOR_RE.test(c.color)) {
       return `${at}.color must be a hex colour such as "#f97316"`;
+    }
+    if (c.shape !== undefined
+      && !["round", "long", "bunch", "spiky", "leafy", "tall"]
+        .includes(c.shape as string)) {
+      return `${at}.shape must be round, long, bunch, spiky, leafy or tall`;
+    }
+    if (c.premium !== undefined && typeof c.premium !== "boolean") {
+      return `${at}.premium must be a boolean`;
+    }
+    if (c.tier !== undefined
+      && !["common", "rare", "epic", "legendary", "mythic"]
+        .includes(c.tier as string)) {
+      return `${at}.tier must be common, rare, epic, legendary or mythic`;
     }
   }
   return null;
