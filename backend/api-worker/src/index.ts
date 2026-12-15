@@ -41,6 +41,10 @@ interface UserRow {
   id: string; email: string; username: string; password_hash: string;
   character_type: string | null; developer_enabled: number; is_admin: number;
   suspended_at: string | null; created_at: string; avatar_url: string | null;
+  // users.display_name/bio arrive with migration 0008; user_profiles has
+  // carried them since 0001, so both are optional here and coalesced.
+  display_name?: string | null; bio?: string | null;
+  profile_display_name?: string | null; profile_bio?: string | null;
 }
 
 function publicUser(u: UserRow) {
@@ -48,22 +52,43 @@ function publicUser(u: UserRow) {
     id: u.id, username: u.username, email: u.email, avatarUrl: u.avatar_url,
     characterType: u.character_type, developerEnabled: u.developer_enabled === 1,
     isAdmin: u.is_admin === 1, createdAt: u.created_at,
+    displayName: u.display_name ?? u.profile_display_name ?? null,
+    bio: u.bio ?? u.profile_bio ?? null,
   };
 }
 
-async function currentUser(req: Request, env: Env): Promise<UserRow | null> {
+/** Session token from the Bearer header or the gv_session cookie. */
+function extractToken(req: Request): string | null {
   const auth = req.headers.get("authorization");
-  const cookie = req.headers.get("cookie") ?? "";
-  const cookieToken = /(?:^|;\s*)gv_session=([^;]+)/.exec(cookie)?.[1];
-  const token = auth?.startsWith("Bearer ") ? auth.slice(7) : cookieToken;
+  const cookieToken = /(?:^|;\s*)gv_session=([^;]+)/
+    .exec(req.headers.get("cookie") ?? "")?.[1];
+  return auth?.startsWith("Bearer ") ? auth.slice(7) : (cookieToken ?? null);
+}
+
+async function currentUser(req: Request, env: Env): Promise<UserRow | null> {
+  const token = extractToken(req);
   if (!token) return null;
   const row = await env.DB.prepare(
-    `SELECT u.*, p.avatar_url FROM sessions s
+    `SELECT u.*, p.avatar_url,
+            p.display_name AS profile_display_name, p.bio AS profile_bio
+     FROM sessions s
      JOIN users u ON u.id = s.user_id
      LEFT JOIN user_profiles p ON p.user_id = u.id
-     WHERE s.token_hash = ? AND s.expires_at > datetime('now')`,
+     WHERE s.token_hash = ? AND s.expires_at > datetime('now')
+       AND u.suspended_at IS NULL`,
   ).bind(await hashToken(token)).first<UserRow>();
   return row ?? null;
+}
+
+/** Append to audit_logs (0001). Used for every admin action. */
+async function auditLog(
+  env: Env, actorId: string, action: string,
+  targetType: string, targetId: string, detail = "",
+): Promise<void> {
+  await env.DB.prepare(
+    `INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, detail)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).bind(newId(), actorId, action, targetType, targetId, detail).run();
 }
 
 async function startSession(env: Env, userId: string): Promise<string> {
@@ -340,6 +365,30 @@ export function parseRange(
 
 export const MAX_SAVE_BYTES = 64 * 1024;
 
+// Website enums (mirrored by CHECK constraints in migration 0008).
+export const REPORT_REASONS = ["spam", "inappropriate", "cheating", "copyright",
+  "broken", "harassment", "scam", "other"] as const;
+export const TICKET_CATEGORIES = ["account", "game", "developer", "economy",
+  "technical", "other"] as const;
+
+interface ReleaseRow {
+  id: string; version: string; version_code: number | null;
+  file_url: string; file_size: number | null; release_notes: string | null;
+  min_android: string | null; release_status: string; created_at: string;
+}
+
+/** Snake_case row (website contract) plus camelCase aliases. */
+function publicRelease(r: ReleaseRow) {
+  return {
+    id: r.id, version: r.version, version_code: r.version_code,
+    versionCode: r.version_code, file_url: r.file_url, fileUrl: r.file_url,
+    file_size: r.file_size, fileSize: r.file_size,
+    release_notes: r.release_notes, releaseNotes: r.release_notes,
+    min_android: r.min_android, minAndroid: r.min_android,
+    release_status: r.release_status, created_at: r.created_at,
+  };
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
@@ -408,7 +457,9 @@ export default {
         ).bind(email).first<{ n: number }>();
         if ((recent?.n ?? 0) >= 10) return reply(fail(429, "Too many failed logins. Try again in 15 minutes."));
         const user = await env.DB.prepare(
-          "SELECT u.*, p.avatar_url FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id WHERE u.email = ?",
+          `SELECT u.*, p.avatar_url,
+                  p.display_name AS profile_display_name, p.bio AS profile_bio
+           FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id WHERE u.email = ?`,
         ).bind(email).first<UserRow>();
         const ok = user !== null && typeof b.password === "string"
           && await verifyPassword(b.password, user.password_hash);
@@ -1053,6 +1104,451 @@ export default {
              updated_at = excluded.updated_at`,
         ).bind(user.id, game.id, saveJson, nextVersion).run();
         return reply(json({ ok: true, version: nextVersion }));
+      }
+
+      // ---- Website: game detail, reports, releases, profiles -----------
+      const gameDetailMatch = /^\/api\/games\/([^/]+)$/.exec(path);
+      if (gameDetailMatch && req.method === "GET") {
+        // Public details: published games only, same fields as the list.
+        const game = await env.DB.prepare(
+          `SELECT g.id, g.developer_id, u.username AS developer_username,
+                  g.title, g.description, g.category, g.thumbnail_url,
+                  g.status, g.max_players, g.play_count, g.created_at,
+                  g.updated_at, v.version AS current_version
+           FROM games g JOIN users u ON u.id = g.developer_id
+           LEFT JOIN game_versions v ON v.id = g.current_version_id
+           WHERE g.id = ? AND g.status = 'published'`,
+        ).bind(gameDetailMatch[1]).first();
+        if (!game) return reply(fail(404, "Game not found or not published"));
+        return reply(json({ ok: true, game }));
+      }
+
+      const reportMatch = /^\/api\/games\/([^/]+)\/report$/.exec(path);
+      if (reportMatch && req.method === "POST") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const b = await body(req);
+        if (typeof b.reason !== "string"
+            || !(REPORT_REASONS as readonly string[]).includes(b.reason)) {
+          return reply(fail(400, `reason must be one of: ${REPORT_REASONS.join(", ")}`));
+        }
+        if (b.details !== undefined
+            && (typeof b.details !== "string" || b.details.length > 1000)) {
+          return reply(fail(400, "details must be at most 1000 characters"));
+        }
+        const game = await env.DB.prepare("SELECT id FROM games WHERE id = ?")
+          .bind(reportMatch[1]).first<{ id: string }>();
+        if (!game) return reply(fail(404, "Game not found"));
+        const id = newId();
+        await env.DB.prepare(
+          `INSERT INTO game_reports (id, user_id, game_id, reason, details, status)
+           VALUES (?, ?, ?, ?, ?, 'open')`,
+        ).bind(id, user.id, game.id, b.reason,
+          typeof b.details === "string" ? b.details : "").run();
+        return reply(json({ ok: true, report: { id, gameId: game.id,
+          reason: b.reason, status: "open" } }, 201));
+      }
+
+      if (path === "/api/releases/latest" && req.method === "GET") {
+        const release = await env.DB.prepare(
+          `SELECT * FROM apk_releases WHERE release_status = 'approved'
+           ORDER BY created_at DESC LIMIT 1`,
+        ).first<ReleaseRow>();
+        if (!release) return reply(fail(404, "No approved release yet"));
+        return reply(json({ ok: true, release: publicRelease(release) }));
+      }
+
+      if (path === "/api/releases" && req.method === "GET") {
+        const { results } = await env.DB.prepare(
+          `SELECT * FROM apk_releases WHERE release_status = 'approved'
+           ORDER BY created_at DESC LIMIT 50`,
+        ).all<ReleaseRow>();
+        return reply(json({ ok: true, releases: results.map(publicRelease) }));
+      }
+
+      const publicUserMatch = /^\/api\/users\/([^/]+)$/.exec(path);
+      if (publicUserMatch && req.method === "GET") {
+        // Public profile only: never email, password hash, or admin flags.
+        const row = await env.DB.prepare(
+          `SELECT u.username,
+                  COALESCE(u.display_name, p.display_name) AS display_name,
+                  COALESCE(u.bio, p.bio) AS bio,
+                  u.character_type, u.developer_enabled, u.created_at,
+                  p.avatar_url
+           FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id
+           WHERE u.username = ? AND u.suspended_at IS NULL`,
+        ).bind(decodeURIComponent(publicUserMatch[1])).first<{
+          username: string; display_name: string | null; bio: string | null;
+          character_type: string | null; developer_enabled: number;
+          created_at: string; avatar_url: string | null;
+        }>();
+        if (!row) return reply(fail(404, "User not found"));
+        return reply(json({ ok: true, user: {
+          username: row.username,
+          display_name: row.display_name, displayName: row.display_name,
+          bio: row.bio,
+          character_type: row.character_type, character: row.character_type,
+          characterType: row.character_type,
+          developer_enabled: row.developer_enabled,
+          developerEnabled: row.developer_enabled === 1,
+          created_at: row.created_at, joined: row.created_at,
+          avatar_url: row.avatar_url, avatarUrl: row.avatar_url,
+        } }));
+      }
+
+      if (path === "/api/me/profile" && req.method === "PATCH") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const b = await body(req);
+        if (b.displayName === undefined && b.bio === undefined
+            && b.characterType === undefined) {
+          return reply(fail(400, "Nothing to update"));
+        }
+        let displayName = user.display_name ?? user.profile_display_name ?? null;
+        let bio = user.bio ?? user.profile_bio ?? null;
+        let characterType = user.character_type;
+        if (b.displayName !== undefined) {
+          if (typeof b.displayName !== "string" || b.displayName.trim().length > 50) {
+            return reply(fail(400, "displayName must be at most 50 characters"));
+          }
+          displayName = b.displayName.trim() || null;
+        }
+        if (b.bio !== undefined) {
+          if (typeof b.bio !== "string" || b.bio.length > 500) {
+            return reply(fail(400, "bio must be at most 500 characters"));
+          }
+          bio = b.bio;
+        }
+        if (b.characterType !== undefined) {
+          if (!isCharacterType(b.characterType)) {
+            return reply(fail(400, "characterType must be 'boy' or 'girl'"));
+          }
+          characterType = b.characterType;
+        }
+        // users.* is the website-facing copy (0008); user_profiles (0001)
+        // is kept in sync so older readers see the same profile.
+        await env.DB.batch([
+          env.DB.prepare(
+            `UPDATE users SET display_name = ?, bio = ?, character_type = ?,
+                    updated_at = datetime('now') WHERE id = ?`,
+          ).bind(displayName, bio, characterType, user.id),
+          env.DB.prepare(
+            `INSERT INTO user_profiles (user_id, display_name, bio)
+             VALUES (?, ?, ?)
+             ON CONFLICT(user_id) DO UPDATE SET
+               display_name = excluded.display_name, bio = excluded.bio`,
+          ).bind(user.id, displayName, bio ?? ""),
+        ]);
+        const fresh = await env.DB.prepare(
+          `SELECT u.*, p.avatar_url,
+                  p.display_name AS profile_display_name, p.bio AS profile_bio
+           FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id
+           WHERE u.id = ?`,
+        ).bind(user.id).first<UserRow>();
+        return reply(json({ ok: true,
+          user: publicUser(fresh ?? { ...user, display_name: displayName,
+            bio, character_type: characterType }) }));
+      }
+
+      // ---- Account: change password, sessions, forgot/reset ------------
+      if (path === "/api/auth/change-password" && req.method === "POST") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const b = await body(req);
+        if (typeof b.currentPassword !== "string"
+            || !await verifyPassword(b.currentPassword, user.password_hash)) {
+          return reply(fail(401, "Current password is incorrect"));
+        }
+        const err = validatePassword(b.newPassword);
+        if (err) return reply(fail(400, err));
+        const token = extractToken(req);
+        await env.DB.batch([
+          env.DB.prepare("UPDATE users SET password_hash = ? WHERE id = ?")
+            .bind(await hashPassword(String(b.newPassword)), user.id),
+          // Revoke every other session; the current one stays signed in.
+          env.DB.prepare(
+            "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
+          ).bind(user.id, token ? await hashToken(token) : ""),
+        ]);
+        return reply(json({ ok: true }));
+      }
+
+      if (path === "/api/auth/sessions" && req.method === "GET") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const token = extractToken(req);
+        const currentHash = token ? await hashToken(token) : "";
+        const { results } = await env.DB.prepare(
+          `SELECT token_hash AS id, created_at, expires_at, last_seen_at
+           FROM sessions WHERE user_id = ? ORDER BY created_at DESC`,
+        ).bind(user.id).all<{ id: string; created_at: string;
+          expires_at: string; last_seen_at: string | null }>();
+        return reply(json({ ok: true, sessions: results.map((s) => ({
+          // id is the stored SHA-256 token hash, never the token itself.
+          id: s.id, created_at: s.created_at, created: s.created_at,
+          expires_at: s.expires_at, expires: s.expires_at,
+          last_seen_at: s.last_seen_at, current: s.id === currentHash,
+        })) }));
+      }
+
+      const sessionMatch = /^\/api\/auth\/sessions\/([^/]+)$/.exec(path);
+      if (sessionMatch && req.method === "DELETE") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const existing = await env.DB.prepare(
+          "SELECT token_hash FROM sessions WHERE user_id = ? AND token_hash = ?",
+        ).bind(user.id, decodeURIComponent(sessionMatch[1]))
+          .first<{ token_hash: string }>();
+        if (!existing) return reply(fail(404, "Session not found"));
+        await env.DB.prepare(
+          "DELETE FROM sessions WHERE user_id = ? AND token_hash = ?",
+        ).bind(user.id, existing.token_hash).run();
+        return reply(json({ ok: true, deleted: existing.token_hash }));
+      }
+
+      if (path === "/api/auth/forgot-password" && req.method === "POST") {
+        const b = await body(req);
+        const email = typeof b.email === "string" ? b.email.trim() : "";
+        if (email) {
+          const user = await env.DB.prepare(
+            "SELECT id, suspended_at FROM users WHERE email = ?",
+          ).bind(email).first<{ id: string; suspended_at: string | null }>();
+          if (user && !user.suspended_at) {
+            // Only the token hash is stored. Email delivery is NOT
+            // implemented yet (no provider configured), so the token is
+            // created for when delivery lands but never returned here.
+            const token = newSessionToken();
+            const expires = new Date(Date.now() + 3600_000).toISOString();
+            await env.DB.batch([
+              env.DB.prepare(
+                `UPDATE password_reset_tokens SET used_at = datetime('now')
+                 WHERE user_id = ? AND used_at IS NULL`,
+              ).bind(user.id),
+              env.DB.prepare(
+                `INSERT INTO password_reset_tokens
+                   (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, ?)`,
+              ).bind(newId(), user.id, await hashToken(token), expires),
+            ]);
+          }
+        }
+        // Always the same generic response: no account enumeration.
+        return reply(json({ ok: true, message:
+          "If an account with that email exists, password reset instructions "
+          + "will be sent once email delivery is enabled." }));
+      }
+
+      if (path === "/api/auth/reset-password" && req.method === "POST") {
+        const b = await body(req);
+        const err = validatePassword(b.newPassword);
+        if (err) return reply(fail(400, err));
+        if (typeof b.token !== "string" || !b.token) {
+          return reply(fail(400, "Reset token is invalid or expired"));
+        }
+        const row = await env.DB.prepare(
+          `SELECT id, user_id, expires_at, used_at FROM password_reset_tokens
+           WHERE token_hash = ?`,
+        ).bind(await hashToken(b.token)).first<{
+          id: string; user_id: string; expires_at: string;
+          used_at: string | null;
+        }>();
+        if (!row || row.used_at || new Date(row.expires_at).getTime() <= Date.now()) {
+          return reply(fail(400, "Reset token is invalid or expired"));
+        }
+        await env.DB.batch([
+          env.DB.prepare("UPDATE users SET password_hash = ? WHERE id = ?")
+            .bind(await hashPassword(String(b.newPassword)), row.user_id),
+          env.DB.prepare(
+            "UPDATE password_reset_tokens SET used_at = datetime('now') WHERE id = ?",
+          ).bind(row.id),
+          env.DB.prepare(
+            `UPDATE password_reset_tokens SET used_at = datetime('now')
+             WHERE user_id = ? AND used_at IS NULL`,
+          ).bind(row.user_id),
+          // A reset revokes every existing session.
+          env.DB.prepare("DELETE FROM sessions WHERE user_id = ?")
+            .bind(row.user_id),
+        ]);
+        return reply(json({ ok: true }));
+      }
+
+      // ---- Support tickets ----------------------------------------------
+      if (path === "/api/support/tickets" && req.method === "POST") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const b = await body(req);
+        if (typeof b.subject !== "string"
+            || b.subject.trim().length < 3 || b.subject.trim().length > 120) {
+          return reply(fail(400, "subject must be 3-120 characters"));
+        }
+        const category = b.category === undefined ? "other" : b.category;
+        if (typeof category !== "string"
+            || !(TICKET_CATEGORIES as readonly string[]).includes(category)) {
+          return reply(fail(400, `category must be one of: ${TICKET_CATEGORIES.join(", ")}`));
+        }
+        if (typeof b.message !== "string"
+            || b.message.trim().length < 1 || b.message.length > 4000) {
+          return reply(fail(400, "message must be 1-4000 characters"));
+        }
+        const id = newId();
+        await env.DB.prepare(
+          `INSERT INTO support_tickets (id, user_id, subject, category, message, status)
+           VALUES (?, ?, ?, ?, ?, 'open')`,
+        ).bind(id, user.id, b.subject.trim(), category, b.message).run();
+        return reply(json({ ok: true, ticket: { id, subject: b.subject.trim(),
+          category, message: b.message, status: "open" } }, 201));
+      }
+
+      if (path === "/api/support/tickets" && req.method === "GET") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const { results } = await env.DB.prepare(
+          `SELECT id, subject, category, message, status, created_at
+           FROM support_tickets WHERE user_id = ?
+           ORDER BY created_at DESC LIMIT 100`,
+        ).bind(user.id).all();
+        return reply(json({ ok: true, tickets: results }));
+      }
+
+      // ---- Admin (users.is_admin = 1) ------------------------------------
+      if (path.startsWith("/api/admin/")) {
+        const admin = await currentUser(req, env);
+        if (!admin) return reply(fail(401, "Not signed in"));
+        if (admin.is_admin !== 1) return reply(fail(403, "Admin access required"));
+
+        if (path === "/api/admin/stats" && req.method === "GET") {
+          const row = await env.DB.prepare(
+            `SELECT
+               (SELECT COUNT(*) FROM users) AS users,
+               (SELECT COUNT(*) FROM users WHERE developer_enabled = 1) AS developers,
+               (SELECT COUNT(*) FROM games WHERE status = 'published') AS published_games,
+               (SELECT COUNT(*) FROM games WHERE status = 'draft') AS draft_games,
+               (SELECT COUNT(*) FROM game_reports WHERE status = 'open') AS open_reports,
+               (SELECT COUNT(*) FROM support_tickets WHERE status = 'open') AS open_tickets`,
+          ).first<{ users: number; developers: number; published_games: number;
+            draft_games: number; open_reports: number; open_tickets: number }>();
+          return reply(json({ ok: true, stats: {
+            users: row?.users ?? 0, developers: row?.developers ?? 0,
+            publishedGames: row?.published_games ?? 0,
+            draftGames: row?.draft_games ?? 0,
+            openReports: row?.open_reports ?? 0,
+            openTickets: row?.open_tickets ?? 0,
+          } }));
+        }
+
+        if (path === "/api/admin/users" && req.method === "GET") {
+          const search = (url.searchParams.get("search") ?? "").trim();
+          const like = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
+          const { results } = await env.DB.prepare(
+            `SELECT id, username, email, character_type, developer_enabled,
+                    is_admin, suspended_at, created_at
+             FROM users
+             WHERE username LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\'
+             ORDER BY created_at DESC LIMIT 100`,
+          ).bind(like, like).all<{ id: string; username: string;
+            email: string; character_type: string | null;
+            developer_enabled: number; is_admin: number;
+            suspended_at: string | null; created_at: string }>();
+          return reply(json({ ok: true, users: results.map((u) => ({
+            ...u, status: u.suspended_at ? "suspended" : "active",
+          })) }));
+        }
+
+        const suspendMatch = /^\/api\/admin\/users\/([^/]+)\/suspend$/.exec(path);
+        if (suspendMatch && req.method === "POST") {
+          const b = await body(req);
+          if (typeof b.suspended !== "boolean") {
+            return reply(fail(400, "suspended must be true or false"));
+          }
+          const target = await env.DB.prepare(
+            "SELECT id, username FROM users WHERE id = ?",
+          ).bind(suspendMatch[1]).first<{ id: string; username: string }>();
+          if (!target) return reply(fail(404, "User not found"));
+          if (target.id === admin.id && b.suspended) {
+            return reply(fail(400, "You cannot suspend your own account"));
+          }
+          const stmts = [
+            env.DB.prepare("UPDATE users SET suspended_at = ? WHERE id = ?")
+              .bind(b.suspended ? new Date().toISOString() : null, target.id),
+          ];
+          // Suspension takes effect immediately: revoke live sessions too
+          // (login and currentUser already reject suspended accounts).
+          if (b.suspended) {
+            stmts.push(env.DB.prepare("DELETE FROM sessions WHERE user_id = ?")
+              .bind(target.id));
+          }
+          await env.DB.batch(stmts);
+          await auditLog(env, admin.id,
+            b.suspended ? "admin.user.suspend" : "admin.user.unsuspend",
+            "user", target.id, target.username);
+          return reply(json({ ok: true, user: { id: target.id,
+            username: target.username,
+            status: b.suspended ? "suspended" : "active" } }));
+        }
+
+        const moderateMatch = /^\/api\/admin\/games\/([^/]+)\/moderate$/.exec(path);
+        if (moderateMatch && req.method === "POST") {
+          const b = await body(req);
+          if (b.action !== "suspend" && b.action !== "restore") {
+            return reply(fail(400, "action must be 'suspend' or 'restore'"));
+          }
+          const game = await env.DB.prepare("SELECT * FROM games WHERE id = ?")
+            .bind(moderateMatch[1]).first<GameRow>();
+          if (!game) return reply(fail(404, "Game not found"));
+          // games.status has no 'suspended'; moderation takedown is
+          // 'taken_down'. Restore republishes when a current version
+          // exists, otherwise the game goes back to draft.
+          const status = b.action === "suspend" ? "taken_down"
+            : (game.current_version_id ? "published" : "draft");
+          await env.DB.prepare(
+            "UPDATE games SET status = ?, updated_at = datetime('now') WHERE id = ?",
+          ).bind(status, game.id).run();
+          await auditLog(env, admin.id, `admin.game.${b.action}`,
+            "game", game.id, `${game.title}: ${game.status} -> ${status}`);
+          return reply(json({ ok: true, game: { id: game.id, status } }));
+        }
+
+        if (path === "/api/admin/reports" && req.method === "GET") {
+          const status = url.searchParams.get("status");
+          if (status !== null
+              && !["open", "reviewing", "resolved", "dismissed"].includes(status)) {
+            return reply(fail(400, "status filter is invalid"));
+          }
+          const { results } = await env.DB.prepare(
+            `SELECT r.id, r.user_id, u.username AS reporter_username,
+                    r.game_id, g.title AS game_title, r.reason, r.details,
+                    r.status, r.created_at
+             FROM game_reports r
+             JOIN users u ON u.id = r.user_id
+             JOIN games g ON g.id = r.game_id
+             WHERE (? IS NULL OR r.status = ?)
+             ORDER BY r.created_at DESC LIMIT 100`,
+          ).bind(status, status).all();
+          return reply(json({ ok: true, reports: results }));
+        }
+
+        const resolveMatch = /^\/api\/admin\/reports\/([^/]+)\/resolve$/.exec(path);
+        if (resolveMatch && req.method === "POST") {
+          const report = await env.DB.prepare(
+            "SELECT id, status FROM game_reports WHERE id = ?",
+          ).bind(resolveMatch[1]).first<{ id: string; status: string }>();
+          if (!report) return reply(fail(404, "Report not found"));
+          await env.DB.prepare(
+            "UPDATE game_reports SET status = 'resolved' WHERE id = ?",
+          ).bind(report.id).run();
+          await auditLog(env, admin.id, "admin.report.resolve",
+            "game_report", report.id, `was ${report.status}`);
+          return reply(json({ ok: true,
+            report: { id: report.id, status: "resolved" } }));
+        }
+
+        if (path === "/api/admin/audit" && req.method === "GET") {
+          const { results } = await env.DB.prepare(
+            `SELECT id, actor_id, action, target_type, target_id, detail,
+                    created_at
+             FROM audit_logs ORDER BY created_at DESC LIMIT 100`,
+          ).all();
+          return reply(json({ ok: true, logs: results }));
+        }
       }
 
       return reply(fail(404, "Not found"));
