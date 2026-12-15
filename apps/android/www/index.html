@@ -1906,7 +1906,7 @@ function farmNormConfig(raw, objects){
     ? raw.multiplayer : null;
   return { enabled:true,
     multiplayer: !!(mp && mp.enabled),
-    maxPlayers: mp ? Math.max(1, Math.min(6, farmCount(mp.maxPlayers) || 6)) : 1,
+    maxPlayers: mp ? Math.max(1, Math.min(50, farmCount(mp.maxPlayers) || 1)) : 1, // developer-set lobby size 1-50
     lands: (Array.isArray(raw.lands) ? raw.lands : []).map(function(l, i){
       l = (l && typeof l === "object") ? l : {};
       return { slot:(typeof l.slot === "number" ? Math.floor(l.slot) : i),
