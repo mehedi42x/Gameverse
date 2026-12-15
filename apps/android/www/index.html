@@ -1214,8 +1214,18 @@ function sha256Hex(text){
   });
 }
 function fetchManifest(gameId){
-  return api("/api/games/" + encodeURIComponent(gameId) + "/package/latest")
+  return api("/api/games/" + encodeURIComponent(gameId) + "/package/latest",
+    { timeout: 6000 })
     .then(function(d){ return d.manifest; });
+}
+/* Update check on Play / re-enter only (never during gameplay, never
+   an app reinstall): newer version OR changed hash = update. */
+function manifestIsNewer(inst, manifest){
+  if (!inst) return true;
+  if (!manifest || !manifest.packageVersion) return false;
+  if (manifest.packageVersion !== inst.version) return true;
+  return !!(manifest.contentHash && inst.hash &&
+    manifest.contentHash !== inst.hash);
 }
 /* Direct resource loading: Play tap -> "Resource loading" bar ->
    auto download/install -> game opens. No popup, no permission ask,
@@ -1549,17 +1559,28 @@ function clearPkgCache(){
 }
 function playGame(gameId, btn){
  if (activeDownloads[gameId]) { toast("This game is already downloading…"); return; }
+  if (state.currentScreen === "gameScreen") return; // never update mid-game
   lastDetailsGameId = gameId;
   var inst = installedRegistry()[gameId];
-  if (inst) {
-    if (btn) btn.disabled = true;
-    launchInstalled(gameId).then(function(launched){
-      if (btn) btn.disabled = false;
-      if (!launched) playGameDownload(gameId);
+  if (!inst) { playGameDownload(gameId); return; }
+  if (!navigator.onLine) { launchInstalled(gameId); return; } // offline fallback
+  if (btn) btn.disabled = true;
+  showResourceLoading(0, "Resource loading"); // checking for update
+  fetchManifest(gameId).then(function(manifest){
+    if (manifestIsNewer(inst, manifest)) {
+      var g = state.games.filter(function(x){ return x.id === gameId; })[0]
+        || { id: gameId, title: inst.title || "Game" };
+      return directDownloadAndPlay(g, manifest, {}); // progress + install + play new
+    }
+    showResourceLoading(100, "Resource loading"); // same version: quick load
+    return launchInstalled(gameId).then(function(launched){
+      hideResourceLoading();
+      if (!launched) playGameDownload(gameId); // corrupt payload: clean re-download
     });
-    return;
-  }
-  playGameDownload(gameId);
+  }).catch(function(){
+    hideResourceLoading();
+    return launchInstalled(gameId); // check failed: play installed, never block
+  }).then(function(){ if (btn) btn.disabled = false; });
 }
 function playGameDownload(gameId){
   var g = state.games.filter(function(x){ return x.id === gameId; })[0]
@@ -2178,8 +2199,8 @@ renderSettings();
 /* Generic 3D third-person runtime. NO game/level is built into the app:
    scene data (format "3d": platforms/checkpoints/finish) is fetched from
    the API for a game a developer deployed and published.
-   Physics (units ~metres): walk 6.2, sprint 9, gravity 22, jump 8.6,
-   player AABB half-width 0.35, height 1.8. Max jump height 1.68. */
+   Physics (units ~metres): walk 4.2, sprint 6, gravity 18, jump 6.57,
+   player AABB half-width 0.35, height 1.8. Max jump height 1.20. */
 var scene = null, currentGame = null;
 var cv = $("cv"), gl = cv.getContext("webgl") || cv.getContext("experimental-webgl");
 var game = null, raf = 0, lastTs = 0;
@@ -2187,7 +2208,7 @@ var keys = { f:false, b:false, l:false, r:false, jump:false, sprint:false };
 var joy = { x:0, y:0, active:false };
 var resetJoystick = null; /* installed by the controls block below */
 var cam = { yaw:0, pitch:0.32, dist:9.5, x:0, y:0, z:0, init:false };
-var P = { walk:6.2, sprint:9, grav:22, jump:8.6, half:0.35, height:1.8 };
+var P = { walk:4.2, sprint:6, grav:18, jump:6.57, half:0.35, height:1.8 };
 var frameDt = 0.016, popupOpen = false;
 var gameSettings = { sens:1, music:true, sound:true, quality:"high", invert:false, autoQuality:true, zoomPct:100, profiler:false, autoCam:false, autoCamV:2 };
 try { var _gs = JSON.parse(localStorage.getItem("gv_game_settings") || "{}");
@@ -6408,7 +6429,7 @@ function drawCharacter(remote){
 
   // --- animation state ---
   var moving = _speed > 0.18 && _grounded;
-  var run = Math.min(1, _speed / 9);
+  var run = Math.min(1, _speed / 6);
   var phase = _animT * 2.6;
   var swing = moving ? Math.sin(phase) * (0.5 + 0.45*run) : 0;
   var bob = moving ? Math.abs(Math.sin(phase)) * 0.055
