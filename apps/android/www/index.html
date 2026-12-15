@@ -430,7 +430,7 @@ setTimeout(function(){
 "use strict";
 
 var API = "https://gameverse-api.vid0.workers.dev";
-var ECONOMY = "https://gameverse-economy.vid0.workers.dev";
+var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
 var WEBSITE = "https://gameverse-website.pages.dev";
 var state = { token: localStorage.getItem("gv_token") || "", user: null,
   character: localStorage.getItem("gv_character") || "boy", guest: false,
