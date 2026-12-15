@@ -30,9 +30,19 @@
  *    farm_ledger is the cross-isolate backstop for this in-state check.
  *
  * Locked plot groups (scene farming.plots[].group/groupPrice) are bought
- * with buy_plot_group at the scene price, in group order; the purchase
- * is idempotent and ledgered like every other action, and only then do
- * the group's plots become plantable. Remote (lobby) farm sync exposes
+ * with buy_plot_group at the scene price, in any order (matching the
+ * client save flow, which lets the player tap any locked group; forcing
+ * ascending order made purchases fail despite sufficient coins whenever
+ * an earlier group had been unlocked save-side only). The purchase is
+ * idempotent and ledgered like every other action — including a retry
+ * under a fresh key for an already-owned group, which succeeds with no
+ * charge — and only then do the group's plots become plantable.
+ *
+ * XP/level are server-modelled with the shipped client formula
+ * level = 1 + floor(xp / 100); accepted plant/harvest/sell actions
+ * grant +2 / +10 / +1-per-crop XP. Before this, server level never
+ * moved from 1, so every crop with unlockLevel > 1 was permanently
+ * crop_locked on server plots no matter how much the player farmed. Remote (lobby) farm sync exposes
  * a read-only public view of other members' crops/decorations — never
  * balance, inventory, daily progress or idempotency data.
  *
@@ -44,13 +54,14 @@
  */
 import { canonicalStringify, validateIdempotencyKey } from "./security-hardening.ts";
 
-export const MAX_FARM_PLOTS = 500;
+/** Per-land template cap (100 plots/land layouts fit with headroom). */
+export const MAX_FARM_PLOTS = 1000;
 export const MAX_FARM_CROPS = 50;
 export const MAX_FARM_PRICE = 1_000_000_000;
 export const MAX_FARM_STARTING_COINS = 100_000;
 export const MAX_SELL_QUANTITY = 10_000;
-/** Scene plot groups are numbered 0-20 (validateSceneFarming bound). */
-export const MAX_PLOT_GROUP = 20;
+/** Scene plot groups are numbered 0-99 (generic: e.g. 10 groups of 10). */
+export const MAX_PLOT_GROUP = 99;
 export const MAX_PLOT_GROUPS = MAX_PLOT_GROUP + 1;
 /** Remote lobby sync caps: lobby capacity is at most 50, own excluded. */
 export const MAX_REMOTE_FARM_MEMBERS = 49;
@@ -58,6 +69,21 @@ export const MAX_REMOTE_PLOTS_PER_MEMBER = MAX_FARM_PLOTS;
 export const MAX_REMOTE_DECORATIONS_PER_MEMBER = 200;
 /** In-state replay memory; farm_ledger's UNIQUE key covers older replays. */
 export const MAX_PROCESSED_KEYS = 5_000;
+/** XP/level: shipped formula level = 1 + floor(xp / XP_PER_LEVEL). */
+export const XP_PER_LEVEL = 100;
+export const XP_PLANT = 2;
+export const XP_HARVEST = 10;
+export const XP_PER_CROP_SOLD = 1;
+/** XP saturates here instead of overflowing level/balance math. */
+export const MAX_FARM_XP = 1_000_000_000;
+export const MAX_FARM_LEVEL = 1 + Math.floor(MAX_FARM_XP / XP_PER_LEVEL);
+
+/** Level for an XP total (client farmLevel formula, server-enforced). */
+export function farmLevelForXp(xp: unknown): number {
+  const n = typeof xp === "number" && Number.isFinite(xp)
+    ? Math.min(MAX_FARM_XP, Math.max(0, Math.floor(xp))) : 0;
+  return 1 + Math.floor(n / XP_PER_LEVEL);
+}
 
 export interface FarmCropDef {
   id: string;
@@ -69,7 +95,7 @@ export interface FarmCropDef {
 }
 
 export interface FarmPlotGroup {
-  /** Scene group number (0-20); groups are bought in ascending order. */
+  /** Scene group number (0-99); any unowned group may be bought. */
   group: number;
   /** Whole-group price in farm coins, from the scene only. */
   price: number;
@@ -100,7 +126,15 @@ export type FarmPlotState =
 
 export interface FarmState {
   balance: number;
+  /** Derived from xp (kept in sync on every accepted action). */
   level: number;
+  /**
+   * Server XP total (optional for back-compat: state_json written
+   * before XP was server-modelled has no `xp`; its stored level is
+   * honoured by seeding xp = (level - 1) * XP_PER_LEVEL, so no
+   * existing player loses levels when XP modelling turns on).
+   */
+  xp?: number;
   plots: Record<string, FarmPlotState>;
   inventory: Record<string, number>;
   /** idempotency key -> canonical payload fingerprint of the accepted action */
@@ -116,8 +150,10 @@ export interface FarmState {
   decorations?: FarmDecorations;
   /**
    * Purchased plot-group numbers (optional, same back-compat rule).
-   * Must be a prefix of the config's sorted groups: groups are bought
-   * in order, so any other shape is corrupt/tampered state.
+   * A set, in any purchase order; numbers no longer present in the
+   * current scene config are preserved (they unlock nothing until a
+   * scene reintroduces them) rather than bricking the farm after a
+   * layout change.
    */
   unlockedGroups?: number[];
 }
@@ -169,6 +205,8 @@ export type FarmRejectCode =
   | "unknown_decoration" | "decoration_not_owned"
   | "placement_out_of_bounds" | "placement_occupied"
   | "duplicate_instance" | "instance_not_found"
+  // plot_group_owned/locked retained for client compat; buy_plot_group
+  // no longer emits them (any-order + owned-is-success, see below).
   | "unknown_plot_group" | "plot_group_owned" | "plot_group_locked"
   | "plot_locked";
 
@@ -177,6 +215,9 @@ export type FarmApplyResult =
       ok: true;
       replayed: boolean;
       state: FarmState;
+      /** Server XP total / derived level after this action. */
+      xp: number;
+      level: number;
       /** Signed balance change of this action (0 for water/harvest/replay). */
       delta: number;
       balanceAfter: number;
@@ -199,6 +240,51 @@ const isId = (v: unknown): v is string =>
   typeof v === "string" && v.length >= 1 && v.length <= 64;
 
 /**
+ * Effective server XP for a state. New state carries `xp`; legacy
+ * state (pre-XP-modelling) only has `level`, honoured by seeding the
+ * minimum XP for that level so nobody is demoted. Defensive against
+ * corrupt JSON (public views run before strict validation).
+ */
+export function farmXp(state: FarmState): number {
+  const stored = state && isIntIn(state.xp, 0, MAX_FARM_XP) ? state.xp : 0;
+  const level = state && isIntIn(state.level, 1, MAX_FARM_LEVEL)
+    ? state.level : 1;
+  // Never demote: a stored level above what xp implies (legacy row,
+  // or xp written before level sync existed) seeds the minimum XP
+  // for that level; xp above the stored level wins the other way.
+  return Math.min(MAX_FARM_XP,
+    Math.max(stored, (level - 1) * XP_PER_LEVEL));
+}
+
+/** Effective server level: always derived from XP, never stored-trusted. */
+export function farmLevel(state: FarmState): number {
+  return farmLevelForXp(farmXp(state));
+}
+
+/** Sync a (cloned) state's xp+level pair; returns the XP total. */
+function normalizeXp(state: FarmState): number {
+  state.xp = farmXp(state);
+  state.level = farmLevelForXp(state.xp);
+  return state.xp;
+}
+
+/** Grant XP (saturating) and re-derive level in place on a clone. */
+function grantXp(state: FarmState, amount: number): void {
+  state.xp = Math.min(MAX_FARM_XP, farmXp(state) + Math.max(0, amount));
+  state.level = farmLevelForXp(state.xp);
+}
+
+/** Group number from an action/scene value: integer or numeric string. */
+export function farmGroupNumber(v: unknown): number | null {
+  if (isIntIn(v, 0, MAX_PLOT_GROUP)) return v;
+  if (typeof v === "string" && /^\d{1,3}$/.test(v.trim())) {
+    const n = Number(v.trim());
+    if (isIntIn(n, 0, MAX_PLOT_GROUP)) return n;
+  }
+  return null;
+}
+
+/**
  * Validate a price table / farm config (mirrors the scene.farming bounds
  * in index.ts validateSceneFarming, so a published scene's farming block
  * can be adapted into a FarmConfig without loosening any limit).
@@ -210,9 +296,12 @@ export function validateFarmConfig(config: unknown): string[] {
   if (!isIntIn(config.startingCoins, 0, MAX_FARM_STARTING_COINS)) {
     problems.push(`startingCoins must be an integer 0-${MAX_FARM_STARTING_COINS}`);
   }
-  if (!Array.isArray(config.plotIds) || config.plotIds.length < 1
+  // Starter plots may be empty when every plot is in a purchasable
+  // group (buy-first layouts); at least one plot overall is required
+  // (checked after plotGroups below).
+  if (!Array.isArray(config.plotIds)
     || config.plotIds.length > MAX_FARM_PLOTS) {
-    problems.push(`plotIds must be an array of 1-${MAX_FARM_PLOTS} plot ids`);
+    problems.push(`plotIds must be an array of 0-${MAX_FARM_PLOTS} plot ids`);
   } else {
     const seen = new Set<string>();
     for (const id of config.plotIds) {
@@ -263,7 +352,12 @@ export function validateFarmConfig(config: unknown): string[] {
         problems.push(
           `starter + group plots must total at most ${MAX_FARM_PLOTS}`);
       }
+      if (totalPlots < 1) {
+        problems.push("plotIds/plotGroups must contain at least one plot");
+      }
     }
+  } else if (Array.isArray(config.plotIds) && config.plotIds.length < 1) {
+    problems.push("plotIds/plotGroups must contain at least one plot");
   }
   if (!Array.isArray(config.crops) || config.crops.length < 1
     || config.crops.length > MAX_FARM_CROPS) {
@@ -336,17 +430,24 @@ export function ownedPlotIds(state: FarmState, config: FarmConfig): string[] {
   return [...new Set(ids)];
 }
 
-/** Plot-group catalog view with ownership / next-purchasable flags. */
+/**
+ * Plot-group catalog view with ownership flags. Any unowned group is
+ * purchasable (no forced order); `affordable` compares the scene
+ * price against the SERVER balance — the only balance buy_plot_group
+ * can spend — so clients can gate the buy prompt honestly instead of
+ * promising a purchase the server will reject.
+ */
 export function publicPlotGroups(state: FarmState, config: FarmConfig) {
   const unlocked = new Set(unlockedPlotGroups(state));
-  const groups = farmPlotGroups(config);
-  const next = groups.find((g) => !unlocked.has(g.group));
-  return groups.map((g) => ({
+  const balance = state && isIntIn(state.balance, 0, Number.MAX_SAFE_INTEGER)
+    ? state.balance : 0;
+  return farmPlotGroups(config).map((g) => ({
     group: g.group,
     price: g.price,
     plotIds: [...g.plotIds],
     owned: unlocked.has(g.group),
-    purchasable: next?.group === g.group,
+    purchasable: !unlocked.has(g.group),
+    affordable: balance >= g.price,
   }));
 }
 
@@ -357,7 +458,14 @@ export function validateFarmState(state: unknown, config: FarmConfig): string[] 
   if (!isIntIn(state.balance, 0, Number.MAX_SAFE_INTEGER)) {
     problems.push("balance must be a non-negative integer");
   }
-  if (!isIntIn(state.level, 1, 99)) problems.push("level must be an integer 1-99");
+  if (!isIntIn(state.level, 1, MAX_FARM_LEVEL)) {
+    problems.push(`level must be an integer 1-${MAX_FARM_LEVEL}`);
+  }
+  // xp is optional (legacy rows); when present it is authoritative and
+  // level is re-derived from it, so a stale stored level is not fatal.
+  if (state.xp !== undefined && !isIntIn(state.xp, 0, MAX_FARM_XP)) {
+    problems.push(`xp must be an integer 0-${MAX_FARM_XP}`);
+  }
   if (!isRecord(state.plots)) problems.push("plots must be an object");
   else {
     const cropIds = new Set(config.crops.map((c) => c.id));
@@ -396,21 +504,15 @@ export function validateFarmState(state: unknown, config: FarmConfig): string[] 
   // Optional fields (absent in pre-daily-task state_json): validate only
   // when present, so old rows keep parsing unchanged.
   if (state.unlockedGroups !== undefined) {
-    const groups = farmPlotGroups(config);
     const raw = state.unlockedGroups;
-    if (!Array.isArray(raw) || raw.length > groups.length
+    // Any purchase order is valid, and group numbers absent from the
+    // current scene (layout renumbering) are preserved, not fatal:
+    // they simply unlock nothing in this config. Only shape errors
+    // (non-integers, duplicates, absurd length) are corrupt state.
+    if (!Array.isArray(raw) || raw.length > MAX_PLOT_GROUPS
       || raw.some((g) => !isIntIn(g, 0, MAX_PLOT_GROUP))
       || new Set(raw).size !== raw.length) {
       problems.push("unlockedGroups is invalid");
-    } else {
-      // Groups are bought in ascending order, so the purchased set
-      // must be exactly a prefix of the config's sorted groups.
-      const sorted = [...raw].sort((a, b) => a - b);
-      const prefix = groups.slice(0, sorted.length).map((g) => g.group);
-      if (sorted.some((g, i) => g !== prefix[i])) {
-        problems.push(
-          "unlockedGroups must be a purchased prefix of the plot groups");
-      }
     }
   }
   if (state.daily !== undefined) {
@@ -474,6 +576,7 @@ export function initialFarmState(config: FarmConfig): FarmState {
   return {
     balance: config.startingCoins,
     level: 1,
+    xp: 0,
     plots: Object.fromEntries(config.plotIds.map((id) => [id, { status: "empty" as const }])),
     inventory: {},
     processed: {},
@@ -497,9 +600,13 @@ export function farmPlotStatus(
 }
 
 function cloneState(state: FarmState): FarmState {
+  // Every cloned (i.e. every persisted) state carries a synced
+  // xp+level pair, migrating legacy level-only rows on first write.
+  const xp = farmXp(state);
   return {
     balance: state.balance,
-    level: state.level,
+    level: farmLevelForXp(xp),
+    xp,
     plots: Object.fromEntries(
       Object.entries(state.plots).map(([id, p]) => [id, { ...p }]),
     ),
@@ -592,8 +699,10 @@ export function applyFarmAction(
   const prior = state.processed[key];
   if (prior !== undefined) {
     if (prior === fingerprint) {
+      const replayState = cloneState(state);
       return {
-        ok: true, replayed: true, state: cloneState(state), delta: 0,
+        ok: true, replayed: true, state: replayState, delta: 0,
+        xp: replayState.xp ?? 0, level: replayState.level,
         balanceAfter: state.balance,
         event: {
           action: action.type as FarmAction["type"],
@@ -634,6 +743,7 @@ export function applyFarmAction(
     next.inventory[crop.id] = owned - action.quantity;
     if (next.inventory[crop.id] === 0) delete next.inventory[crop.id];
     next.balance += delta;
+    grantXp(next, XP_PER_CROP_SOLD * action.quantity);
     eventCropId = crop.id;
     eventQuantity = action.quantity;
   } else {
@@ -659,7 +769,8 @@ export function applyFarmAction(
       }
       if ((crop.unlockLevel ?? 1) > next.level) {
         return reject("crop_locked",
-          `${crop.id} unlocks at level ${crop.unlockLevel ?? 1}`);
+          `${crop.id} unlocks at level ${crop.unlockLevel ?? 1}`
+          + ` (server level ${next.level}, xp ${next.xp ?? 0})`);
       }
       if (next.balance < crop.seedPrice) {
         return reject("insufficient_balance",
@@ -667,6 +778,7 @@ export function applyFarmAction(
       }
       next.balance -= crop.seedPrice;
       delta = -crop.seedPrice;
+      grantXp(next, XP_PLANT);
       next.plots[action.plotId] = {
         status: "growing",
         cropId: crop.id,
@@ -700,6 +812,7 @@ export function applyFarmAction(
       if (!crop) return reject("unknown_crop", `unknown crop: ${plot.cropId}`);
       next.inventory[crop.id] = (next.inventory[crop.id] ?? 0) + crop.yield;
       next.plots[action.plotId] = { status: "empty" };
+      grantXp(next, XP_HARVEST);
       eventCropId = crop.id;
       eventQuantity = crop.yield;
     }
@@ -736,10 +849,13 @@ export function applyFarmAction(
     }
   }
 
+  normalizeXp(next);
   return {
     ok: true,
     replayed: false,
     state: next,
+    xp: next.xp ?? 0,
+    level: next.level,
     delta,
     balanceAfter: next.balance,
     event: {
@@ -762,13 +878,16 @@ export function applyFarmAction(
 // `land` 0..N-1 (FarmVerse: 6 lands x 60 plots). Per-user authoritative
 // state is the player's OWN farm, so only the lowest-numbered land's
 // plots are taken as the canonical template; other lands are other
-// players' copies. Locked plots with a valid group (0-20) and a consistent group price
-// (groupPrice, else the per-plot price repeated on every plot of the
-// group) become purchasable plotGroups — they are NOT starter plots
-// and stay unplantable until buy_plot_group pays the scene price.
-// Locked plots without a valid group/price, and groups whose plots
-// disagree on price, are excluded entirely (never sold at a guessed
-// price, never free). Land-slot assignment remains a lobby concern.
+// players' copies (100 plots/land in groups of 10 is just data here:
+// group size/count/prices all come from the scene). Locked plots
+// become purchasable plotGroups at a scene-derived price: catalog
+// farming.plotGroups price, else the group's positive groupPrice
+// (repeated on any subset of member plots), else per-plot prices
+// (identical on every plot = whole-group price; differing = summed).
+// Locked plots with no group become one-plot groups at their scene
+// price. Groups with genuinely conflicting prices, or no price at
+// all, are excluded entirely (never sold at a guessed price, never
+// free). Land-slot assignment remains a lobby concern.
 // ---------------------------------------------------------------------------
 
 export interface ExtractedFarmConfig {
@@ -804,46 +923,173 @@ export function extractFarmConfig(scene: unknown): FarmConfigExtraction {
       reason: "scene.farming.plots and scene.farming.crops must be arrays" };
   }
   const plots = farming.plots.filter(isRecord);
+  // Optional scene catalog: farming.plotGroups (or .groups) may carry
+  // the group price and/or member plot ids when plots themselves only
+  // say locked:true. Prices still come only from the published scene.
+  const catalogPrice = new Map<number, number>();
+  const catalogConflict = new Set<number>();
+  const catalogPlotGroup = new Map<string, number>();
+  const catalogRaw = Array.isArray(farming.plotGroups) ? farming.plotGroups
+    : Array.isArray(farming.groups) ? farming.groups : [];
+  for (const raw of catalogRaw) {
+    if (!isRecord(raw)) continue;
+    const group = farmGroupNumber(raw.group ?? raw.id);
+    if (group === null) continue;
+    const price = raw.groupPrice ?? raw.price;
+    if (isIntIn(price, 0, MAX_FARM_PRICE)) {
+      const prior = catalogPrice.get(group);
+      if (prior !== undefined && prior !== price) {
+        catalogConflict.add(group);
+      } else catalogPrice.set(group, price);
+    } else if (price !== undefined) catalogConflict.add(group);
+    if (Array.isArray(raw.plotIds)) {
+      for (const pid of raw.plotIds) {
+        const id = sceneId(pid);
+        if (id !== null && !catalogPlotGroup.has(id)) {
+          catalogPlotGroup.set(id, group);
+        }
+      }
+    }
+  }
   const lands = plots
     .map((p) => p.land)
     .filter((l): l is number => typeof l === "number" && Number.isInteger(l));
   const templateLand = lands.length ? Math.min(...lands) : null;
   const plotIds: string[] = [];
-  const groupMap = new Map<number,
-    { price: number; plotIds: string[]; inconsistent: boolean }>();
+  interface GroupAcc {
+    plotIds: string[];
+    /** Distinct positive groupPrice values seen on member plots. */
+    groupPrices: Set<number>;
+    sawZeroGroupPrice: boolean;
+    /** Valid per-plot prices, in plot order. */
+    prices: number[];
+    inconsistent: boolean;
+  }
+  const groupMap = new Map<number, GroupAcc>();
+  const implicitSingles: { id: string; price: number }[] = [];
+  const seenIds = new Set<string>();
+  const seenLocalIds = new Set<string>();
   for (const p of plots) {
     if (templateLand !== null && p.land !== templateLand) continue;
-    if (p.locked === true) {
-      const group = p.group;
-      const price = p.groupPrice ?? p.price;
-      if (!isIntIn(group, 0, MAX_PLOT_GROUP)
-        || !isIntIn(price, 0, MAX_FARM_PRICE)) continue;
-      const entry = groupMap.get(group)
-        ?? { price, plotIds: [], inconsistent: false };
-      const id = sceneId(p.id);
-      if (id === null || entry.plotIds.includes(id)
-        || entry.price !== price) {
-        entry.inconsistent = true;
-      } else {
-        entry.plotIds.push(id);
-      }
-      groupMap.set(group, entry);
-      continue;
-    }
     const id = sceneId(p.id);
     if (id === null) {
+      if (p.locked === true) continue;
       return { ok: false, code: "invalid_config",
         reason: "scene.farming.plots[].id must be a string or integer id" };
     }
-    plotIds.push(id);
+    // Replicated lands without a `land` field repeat localId (and
+    // sometimes id) per copy: the first copy is the template, later
+    // copies are other players' farms, not extra plots for this one.
+    // Without this a 100-plots/land x N-lands scene overflowed the
+    // per-farm plot cap and every farm action failed invalid_config.
+    if (templateLand === null) {
+      const localId = sceneId(p.localId);
+      if (localId !== null) {
+        if (seenLocalIds.has(localId)) continue;
+        seenLocalIds.add(localId);
+      }
+    }
+    if (seenIds.has(id)) {
+      // Duplicate id inside one template land is corrupt scene data;
+      // only no-land replicated copies (handled above) may repeat.
+      if (templateLand !== null) {
+        return { ok: false, code: "invalid_config",
+          reason: `duplicate plot id in scene.farming.plots: ${id}` };
+      }
+      continue;
+    }
+    seenIds.add(id);
+    if (p.locked !== true) {
+      plotIds.push(id);
+      continue;
+    }
+    const group = farmGroupNumber(p.group) ?? catalogPlotGroup.get(id)
+      ?? null;
+    const groupPrice = p.groupPrice;
+    const price = p.price;
+    const groupPriceValid = groupPrice === undefined
+      || isIntIn(groupPrice, 0, MAX_FARM_PRICE);
+    const priceValid = price === undefined
+      || isIntIn(price, 0, MAX_FARM_PRICE);
+    if (group === null) {
+      // Locked plot with no group anywhere: the client save flow buys
+      // it singly at groupPrice/price, so model it as a one-plot
+      // group (numbered after the explicit groups below) instead of
+      // making it unpurchasable on the server. No price = not sold.
+      const single = isIntIn(groupPrice, 1, MAX_FARM_PRICE) ? groupPrice
+        : isIntIn(price, 0, MAX_FARM_PRICE) ? price : null;
+      if (single !== null && groupPriceValid && priceValid) {
+        implicitSingles.push({ id, price: single });
+      }
+      continue;
+    }
+    const entry = groupMap.get(group) ?? {
+      plotIds: [], groupPrices: new Set<number>(),
+      sawZeroGroupPrice: false, prices: [], inconsistent: false,
+    };
+    entry.plotIds.push(id);
+    if (!groupPriceValid || !priceValid) entry.inconsistent = true;
+    if (isIntIn(groupPrice, 1, MAX_FARM_PRICE)) {
+      entry.groupPrices.add(groupPrice);
+    } else if (groupPrice === 0) entry.sawZeroGroupPrice = true;
+    if (isIntIn(price, 0, MAX_FARM_PRICE)) entry.prices.push(price);
+    groupMap.set(group, entry);
   }
-  const plotGroups: FarmPlotGroup[] = [...groupMap.entries()]
-    .filter(([, e]) => !e.inconsistent && e.plotIds.length > 0)
-    .map(([group, e]) => ({ group, price: e.price, plotIds: e.plotIds }))
-    .sort((a, b) => a.group - b.group);
-  if (plotIds.length === 0) {
+  const resolveGroupPrice = (
+    group: number, e: GroupAcc,
+  ): number | null => {
+    if (e.inconsistent || catalogConflict.has(group)) return null;
+    const catalog = catalogPrice.get(group);
+    if (catalog !== undefined) {
+      // Catalog vs on-plot groupPrice disagreement is ambiguous
+      // scene data: never sell at a guessed price.
+      if (e.groupPrices.size > 0
+        && !(e.groupPrices.size === 1 && e.groupPrices.has(catalog))) {
+        return null;
+      }
+      return catalog;
+    }
+    // One distinct positive groupPrice wins even when only some
+    // member plots repeat it (others absent/0) — requiring it on
+    // every plot silently excluded such groups from purchase.
+    if (e.groupPrices.size === 1) return [...e.groupPrices][0];
+    if (e.groupPrices.size > 1) return null;
+    if (e.prices.length === e.plotIds.length && e.prices.length > 0) {
+      // groupPrice absent/0: mirror the client (groupPrice > 0 ?
+      // groupPrice : price). A price repeated identically on every
+      // plot is the whole-group price (existing scene convention);
+      // differing per-plot prices sum to the group total.
+      if (e.prices.every((v) => v === e.prices[0])) return e.prices[0];
+      const total = e.prices.reduce((a, b) => a + b, 0);
+      return total <= MAX_FARM_PRICE ? total : null;
+    }
+    if (e.sawZeroGroupPrice && e.prices.length === 0) return 0;
+    return null; // no usable scene price: never free, never guessed
+  };
+  const plotGroups: FarmPlotGroup[] = [];
+  for (const [group, e] of [...groupMap.entries()]
+    .sort((a, b) => a[0] - b[0])) {
+    const price = resolveGroupPrice(group, e);
+    if (price !== null && e.plotIds.length > 0) {
+      plotGroups.push({ group, price, plotIds: e.plotIds });
+    }
+  }
+  if (implicitSingles.length) {
+    const used = new Set(plotGroups.map((g) => g.group));
+    let nextGroup = used.size ? Math.max(...used) + 1 : 0;
+    for (const single of implicitSingles) {
+      while (used.has(nextGroup)) nextGroup++;
+      if (nextGroup > MAX_PLOT_GROUP) break;
+      plotGroups.push({ group: nextGroup, price: single.price,
+        plotIds: [single.id] });
+      used.add(nextGroup);
+      nextGroup++;
+    }
+    plotGroups.sort((a, b) => a.group - b.group);
+  }
+  if (plotIds.length === 0 && plotGroups.length === 0) {
     return { ok: false, code: "invalid_config",
-      reason: "scene.farming has no unlocked starter plots" };
+      reason: "scene.farming has no starter or purchasable plots" };
   }
   const crops: FarmCropDef[] = [];
   for (const raw of farming.crops) {
@@ -926,7 +1172,9 @@ export function farmActionFingerprint(action: unknown): string | null {
       intent.instanceId = action.instanceId;
       break;
     case "buy_plot_group":
-      intent.group = action.group;
+      // Normalised so group 1 and group "1" are the same intent for
+      // idempotency (a retry in the other form replays, not conflicts).
+      intent.group = farmGroupNumber(action.group) ?? action.group;
       break;
     default:
       return null;
@@ -949,7 +1197,10 @@ export function publicFarmState(
   }
   return {
     balance: state.balance,
-    level: state.level,
+    // xp+level always exposed, level derived from xp (legacy rows
+    // seed xp from their stored level; see farmXp).
+    xp: farmXp(state),
+    level: farmLevel(state),
     inventory: { ...state.inventory },
     plots,
     daily: state.daily ? {
@@ -1153,8 +1404,10 @@ function prepareFarmAction(
       return { ok: false, result: reject("idempotency_conflict",
         "Idempotency key already used with a different payload") };
     }
+    const replayState = cloneState(state);
     return { ok: false, result: {
-      ok: true, replayed: true, state: cloneState(state), delta: 0,
+      ok: true, replayed: true, state: replayState, delta: 0,
+      xp: replayState.xp ?? 0, level: replayState.level,
       balanceAfter: state.balance,
       event: { action: expectedType, plotId: null,
         cropId: typeof action.cropId === "string" ? action.cropId : null,
@@ -1180,8 +1433,10 @@ function finishFarmAction(
       delete next.processed[old];
     }
   }
+  normalizeXp(next);
   return {
     ok: true, replayed: false, state: next, delta,
+    xp: next.xp ?? 0, level: next.level,
     balanceAfter: next.balance,
     event: { action, plotId: null, cropId, quantity, idempotencyKey: key },
   };
@@ -1335,11 +1590,19 @@ export function removeDecoration(
 
 /**
  * Buy one locked plot group at the scene price (client-sent price /
- * balance fields are never read). Groups are bought in ascending
- * order — the next unpurchased group only — so progression pricing
- * cannot be skipped. Idempotent per key (replay is a no-op success);
- * buying an owned group under a new key is rejected, never re-charged.
- * Balance can never go negative: insufficient funds change nothing.
+ * balance fields are never read; the SERVER balance is the only
+ * spendable balance — save-side coins the server never saw cannot
+ * fund a purchase, and publicPlotGroups.affordable exposes that).
+ * Any unowned group may be bought in any order, matching the client
+ * save flow: the old ascending-order-only rule rejected purchases
+ * despite sufficient coins whenever the player tapped a later group
+ * or an earlier group was unlocked save-side only. Idempotent per
+ * key (replay is a no-op success), and buying an already-owned
+ * group under a fresh key (e.g. retry after a lost response, where
+ * the client mints a new key per tap) is also a no-charge success,
+ * ledgered with delta 0 — never re-charged, never a spurious
+ * failure. Balance can never go negative: insufficient funds
+ * change nothing.
  */
 export function buyPlotGroup(
   state: FarmState, config: FarmConfig, action: unknown,
@@ -1349,8 +1612,9 @@ export function buyPlotGroup(
     state, config, action, serverNowMs, "buy_plot_group");
   if (!prepared.ok) return prepared.result;
   const { next, key, fingerprint } = prepared;
-  const group = (action as Record<string, unknown>).group;
-  if (!isIntIn(group, 0, MAX_PLOT_GROUP)) {
+  const group = farmGroupNumber(
+    (action as Record<string, unknown>).group);
+  if (group === null) {
     return reject("invalid_action",
       `group must be an integer 0-${MAX_PLOT_GROUP}`);
   }
@@ -1362,18 +1626,18 @@ export function buyPlotGroup(
   }
   const unlocked = new Set(unlockedPlotGroups(next));
   if (unlocked.has(group)) {
-    return reject("plot_group_owned",
-      `plot group ${group} is already unlocked`);
-  }
-  const nextGroup = groups.find((g) => !unlocked.has(g.group));
-  if (nextGroup && nextGroup.group !== group) {
-    return reject("plot_group_locked",
-      `buy plot group ${nextGroup.group} (price ${nextGroup.price})`
-      + ` before group ${group}`);
+    // Already owned: idempotent no-charge success (see doc above).
+    // Plots are materialised in case state predates the group.
+    for (const plotId of def.plotIds) {
+      next.plots[plotId] ??= { status: "empty" };
+    }
+    return finishFarmAction(next, key, fingerprint,
+      "buy_plot_group", 0, null, 0);
   }
   if (next.balance < def.price) {
     return reject("insufficient_balance",
-      `plot group ${group} costs ${def.price}, balance is ${next.balance}`);
+      `plot group ${group} costs ${def.price},`
+      + ` server balance is ${next.balance}`);
   }
   next.balance -= def.price;
   next.unlockedGroups = [...unlocked, group].sort((a, b) => a - b);
@@ -1418,7 +1682,7 @@ export function publicRemoteFarmState(
   const placed = Array.isArray(state.decorations?.placed)
     ? state.decorations.placed : [];
   return {
-    level: isIntIn(state.level, 1, 99) ? state.level : 1,
+    level: farmLevel(state),
     unlockedGroups: unlockedPlotGroups(state),
     plots,
     decorations: {

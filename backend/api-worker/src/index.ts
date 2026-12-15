@@ -747,7 +747,7 @@ function validateSceneRules(rules: unknown): string | null {
  * findProtectedField, so crop fields must not use protected names
  * (speed, jump, gravity, controls, hud, ...).
  */
-export const MAX_FARMING_PLOTS = 500;
+export const MAX_FARMING_PLOTS = 1000;
 export const MAX_FARMING_CROPS = 50;
 function validateSceneFarming(farming: unknown): string | null {
   if (farming === undefined) return null;
@@ -832,7 +832,7 @@ function validateSceneFarming(farming: unknown): string | null {
       return "scene.farming.multiplayer.enabled must be a boolean";
     }
     for (const [key, max] of [["maxPlayers", PLATFORM.maxPlayersPerRoom], ["lands", PLATFORM.maxPlayersPerRoom],
-        ["plotsPerLand", 64]] as const) {
+        ["plotsPerLand", 128]] as const) {
       if (mp[key] !== undefined
         && (typeof mp[key] !== "number" || !Number.isInteger(mp[key])
           || (mp[key] as number) < 1 || (mp[key] as number) > max)) {
