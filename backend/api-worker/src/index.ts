@@ -131,9 +131,10 @@ const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 // ---------------------------------------------------------------------------
 // Scene format v4 (backward compatible with v3). A v4 scene is
 // { format: "3d", version: 4, spawn, platforms, checkpoints, finish?,
-//   voidY, sky?, objects?, triggers?, rules? } — see docs/game-development.md.
+//   voidY, sky?, objects?, triggers?, rules?, farming? }
+// — see docs/game-development.md.
 // v3 (format "3d", version 3 or absent) and legacy 2D scenes keep working
-// unchanged. The v4 fields (objects/triggers/sky/rules) are validated
+// unchanged. The v4 fields (objects/triggers/sky/rules/farming) are validated
 // whenever present, whatever the declared version, so a malformed or
 // protected payload can never slip through by omitting `version`.
 // ---------------------------------------------------------------------------
@@ -142,6 +143,8 @@ export const MAX_SCENE_TRIGGERS = 200;
 export const SCENE_OBJECT_TYPES = [
   "box", "sphere", "cylinder", "cone", "tree", "house", "rock",
   "coin", "star", "npc", "enemy", "door", "sign",
+  // Farming (scene.farming): crop plot, seed shop, produce market, barn.
+  "plot", "shop", "market", "barn",
 ] as const;
 export const SCENE_OBJECT_TEXTURES = [
   "none", "grass", "brick", "wood", "stone", "metal", "water", "lava", "checker",
@@ -420,6 +423,114 @@ function validateSceneRules(rules: unknown): string | null {
   return null;
 }
 
+/**
+ * Validate scene.farming (v4): a farm game's own in-game economy —
+ *   { enabled, currencyName, startingCoins,
+ *     plots: [{id, x, y, z}], shop: {x, y, z}, market: {x, y, z},
+ *     crops: [{id, name, seedPrice, sellPrice, growthSec, yield,
+ *              color, unlockLevel}] }
+ * This is game-local currency data only (not GV Coin / real money): the
+ * platform never mints it. Plot/shop/market coordinates are interaction
+ * points in the world (matching plot/shop/market objects carry the
+ * visuals). Protected/control keys are rejected before this runs by
+ * findProtectedField, so crop fields must not use protected names
+ * (speed, jump, gravity, controls, hud, ...).
+ */
+export const MAX_FARMING_PLOTS = 200;
+export const MAX_FARMING_CROPS = 50;
+function validateSceneFarming(farming: unknown): string | null {
+  if (farming === undefined) return null;
+  if (!isRecord(farming)) return "scene.farming must be an object";
+  const f = farming;
+  if (typeof f.enabled !== "boolean") {
+    return "scene.farming.enabled must be a boolean";
+  }
+  if (typeof f.currencyName !== "string"
+    || f.currencyName.length < 1 || f.currencyName.length > 32) {
+    return "scene.farming.currencyName must be a string of 1-32 characters";
+  }
+  if (typeof f.startingCoins !== "number" || !Number.isInteger(f.startingCoins)
+    || f.startingCoins < 0 || f.startingCoins > 100000) {
+    return "scene.farming.startingCoins must be an integer between 0 and 100000";
+  }
+  const coordErr = (v: Record<string, unknown>, at: string): string | null => {
+    for (const axis of ["x", "y", "z"] as const) {
+      if (!isNum(v[axis]) || !bounded(v[axis], 1e6)) {
+        return `${at}.${axis} must be a finite number within ±1000000`;
+      }
+    }
+    return null;
+  };
+  const idOk = (id: unknown): boolean =>
+    (typeof id === "string" && id.length >= 1 && id.length <= 64)
+    || (typeof id === "number" && Number.isInteger(id));
+
+  if (!Array.isArray(f.plots) || f.plots.length < 1
+    || f.plots.length > MAX_FARMING_PLOTS) {
+    return `scene.farming.plots must be an array of 1-${MAX_FARMING_PLOTS} plots`;
+  }
+  const plotIds = new Set<string>();
+  for (const [i, raw] of f.plots.entries()) {
+    const at = `scene.farming.plots[${i}]`;
+    if (!isRecord(raw)) return `${at} must be an object`;
+    if (!idOk(raw.id)) return `${at}.id must be a string of 1-64 characters`;
+    const idKey = String(raw.id);
+    if (plotIds.has(idKey)) {
+      return `${at}.id "${idKey}" is duplicated; plot ids must be unique`;
+    }
+    plotIds.add(idKey);
+    const err = coordErr(raw, at);
+    if (err) return err;
+  }
+  for (const place of ["shop", "market"] as const) {
+    const at = `scene.farming.${place}`;
+    if (!isRecord(f[place])) return `${at} must be an object {x, y, z}`;
+    const err = coordErr(f[place], at);
+    if (err) return err;
+  }
+
+  if (!Array.isArray(f.crops) || f.crops.length < 1
+    || f.crops.length > MAX_FARMING_CROPS) {
+    return `scene.farming.crops must be an array of 1-${MAX_FARMING_CROPS} crops`;
+  }
+  const cropIds = new Set<string>();
+  for (const [i, raw] of f.crops.entries()) {
+    const at = `scene.farming.crops[${i}]`;
+    if (!isRecord(raw)) return `${at} must be an object`;
+    const c = raw;
+    if (!idOk(c.id)) return `${at}.id must be a string of 1-64 characters`;
+    const idKey = String(c.id);
+    if (cropIds.has(idKey)) {
+      return `${at}.id "${idKey}" is duplicated; crop ids must be unique`;
+    }
+    cropIds.add(idKey);
+    if (typeof c.name !== "string" || c.name.length < 1 || c.name.length > 64) {
+      return `${at}.name must be a string of 1-64 characters`;
+    }
+    for (const price of ["seedPrice", "sellPrice"] as const) {
+      if (typeof c[price] !== "number" || !Number.isInteger(c[price])
+        || c[price] < 0) {
+        return `${at}.${price} must be an integer >= 0`;
+      }
+    }
+    if (!isNum(c.growthSec) || c.growthSec < 1 || c.growthSec > 86400) {
+      return `${at}.growthSec must be a finite number between 1 and 86400`;
+    }
+    if (typeof c.yield !== "number" || !Number.isInteger(c.yield)
+      || c.yield < 1 || c.yield > 100) {
+      return `${at}.yield must be an integer between 1 and 100`;
+    }
+    if (typeof c.unlockLevel !== "number" || !Number.isInteger(c.unlockLevel)
+      || c.unlockLevel < 1 || c.unlockLevel > 99) {
+      return `${at}.unlockLevel must be an integer between 1 and 99`;
+    }
+    if (typeof c.color !== "string" || !HEX_COLOR_RE.test(c.color)) {
+      return `${at}.color must be a hex colour such as "#f97316"`;
+    }
+  }
+  return null;
+}
+
 export function validateScene(scene: unknown): string | null {
   if (typeof scene !== "object" || scene === null || Array.isArray(scene)) {
     return "scene must be an object";
@@ -499,7 +610,8 @@ export function validateScene(scene: unknown): string | null {
   return validateSceneSky(o.sky)
     ?? validateSceneObjects(o.objects)
     ?? validateSceneTriggers(o.triggers)
-    ?? validateSceneRules(o.rules);
+    ?? validateSceneRules(o.rules)
+    ?? validateSceneFarming(o.farming);
 }
 
 export function validateDeployManifest(manifest: unknown, gameTitle: string): string | null {
