@@ -40,11 +40,15 @@ const farmScene = {
   },
 };
 
-test("farm config: template land only, locked plots excluded", () => {
+test("farm config: template land only, locked plot is a purchasable group", () => {
   const r = extractFarmConfig(farmScene);
   assert.equal(r.ok, true);
   if (!r.ok) return;
   assert.deepEqual(r.extracted.config.plotIds, ["land0-plot-1"]);
+  // Locked plot with a price but no group: one-plot group at scene
+  // price (client save flow buys it singly), not excluded/unknown.
+  assert.deepEqual(r.extracted.config.plotGroups,
+    [{ group: 0, price: 100, plotIds: ["land0-plot-2"] }]);
   assert.equal(r.extracted.config.startingCoins, 500);
   assert.equal(r.extracted.currencyName, "Farm Coins");
   assert.deepEqual(r.extracted.config.crops, [{
@@ -63,12 +67,22 @@ test("farm config: disabled/absent farming and invalid blocks rejected", () => {
   assert.equal(extractFarmConfig({}).ok, false);
   assert.equal(extractFarmConfig("not json").ok, false);
   assert.equal(extractFarmConfig(null).ok, false);
-  // All plots locked -> no starter farm.
+  // All plots locked -> buy-first farm: no starter plots, but the
+  // priced locked plot is still purchasable (the unpriced one is not
+  // sold). No starter AND no purchasable plot is invalid.
   const locked = structuredClone(farmScene);
   locked.farming.plots[0].locked = true;
   const r1 = extractFarmConfig(locked);
-  assert.equal(r1.ok, false);
-  if (!r1.ok) assert.equal(r1.code, "invalid_config");
+  assert.equal(r1.ok, true);
+  if (r1.ok) {
+    assert.deepEqual(r1.extracted.config.plotIds, []);
+    assert.deepEqual(r1.extracted.config.plotGroups,
+      [{ group: 0, price: 100, plotIds: ["land0-plot-2"] }]);
+  }
+  const unpriced = structuredClone(farmScene);
+  unpriced.farming.plots[0].locked = true;
+  delete (unpriced.farming.plots[1] as Record<string, unknown>).price;
+  assert.equal(extractFarmConfig(unpriced).ok, false);
   // Crop price beyond the authority cap (scene validator only says >= 0).
   const pricey = structuredClone(farmScene);
   pricey.farming.crops[0].seedPrice = 2_000_000_000;
@@ -481,6 +495,7 @@ test("farm endpoints: init, plant, replay, conflict, water, not-ready", async ()
   const init = await call("GET", "/api/player/games/game-1/farm/state");
   assert.equal(init.status, 200);
   assert.equal(init.data.state.balance, 500);
+  assert.deepEqual([init.data.state.xp, init.data.state.level], [0, 1]);
   assert.deepEqual(init.data.config.plotIds, ["land0-plot-1"]);
   assert.equal(init.data.version, 1);
   assert.equal("processed" in init.data.state, false);
@@ -491,6 +506,7 @@ test("farm endpoints: init, plant, replay, conflict, water, not-ready", async ()
     "/api/player/games/game-1/farm/action", plant);
   assert.equal(planted.status, 200);
   assert.equal(planted.data.state.balance, 490); // scene price, not client's 0
+  assert.deepEqual([planted.data.state.xp, planted.data.state.level], [2, 1]);
   assert.equal(planted.data.delta, -10);
   assert.equal(planted.data.version, 2);
   assert.equal(farmLedger.length, 1);
@@ -509,7 +525,7 @@ test("farm endpoints: init, plant, replay, conflict, water, not-ready", async ()
   const locked = await call("POST", "/api/player/games/game-1/farm/action",
     { type: "plant", plotId: "land0-plot-2", cropId: "carrot",
       idempotencyKey: "plant-0002" });
-  assert.deepEqual([locked.status, locked.data.code], [400, "unknown_plot"]);
+  assert.deepEqual([locked.status, locked.data.code], [409, "plot_locked"]);
 
   const watered = await call("POST", "/api/player/games/game-1/farm/action",
     { action: { type: "water", plotId: "land0-plot-1",

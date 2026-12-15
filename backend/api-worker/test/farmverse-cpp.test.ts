@@ -374,11 +374,11 @@ test("scene/economy contract is preserved by the C++ conversion", () => {
   assert.equal(scene.farming.enabled, true);
   assert.equal(scene.farming.currencyName, "Farm Coins");
   assert.equal(scene.farming.startingCoins, 500);
-  assert.equal(scene.farming.plots.length, 360);
+  assert.equal(scene.farming.plots.length, 600);
   assert.equal(scene.farming.multiplayer.enabled, true);
   assert.equal(scene.farming.multiplayer.maxPlayers, 6);
   assert.equal(scene.farming.multiplayer.lands, 6);
-  assert.equal(scene.farming.multiplayer.plotsPerLand, 60);
+  assert.equal(scene.farming.multiplayer.plotsPerLand, 100);
   assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
   const [maj, min] = manifest.version.split(".").map(Number);
   assert.ok(maj > 2 || (maj === 2 && min >= 4),

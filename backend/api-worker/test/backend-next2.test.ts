@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import {
   extractFarmConfig, farmActionFingerprint, initialFarmState,
   validateFarmConfig, validateFarmState, applyFarmAction,
-  buyPlotGroup, ownedPlotIds, publicPlotGroups,
+  buyPlotGroup, ownedPlotIds, publicPlotGroups, publicFarmState,
+  farmLevelForXp, farmXp, farmLevel,
   publicRemoteFarmState, buildRemoteFarmSync,
   MAX_REMOTE_FARM_MEMBERS, type FarmState,
 } from "../src/farm-authority.ts";
@@ -71,9 +72,9 @@ test("plot groups: extraction keeps starter plots, groups/prices from scene", ()
   ]);
   assert.deepEqual(validateFarmConfig(config), []);
 
-  // Locked plot without a group stays excluded and unpurchasable
-  // (pre-existing behaviour); inconsistent group prices are never
-  // sold at a guessed price.
+  // Locked plot without a group becomes a one-plot group at its
+  // scene price; inconsistent group prices are never sold at a
+  // guessed price.
   const messy = structuredClone(farmScene) as typeof farmScene & {
     farming: { plots: Record<string, unknown>[] };
   };
@@ -88,8 +89,10 @@ test("plot groups: extraction keeps starter plots, groups/prices from scene", ()
   const r = extractFarmConfig(messy);
   assert.equal(r.ok, true);
   if (r.ok) {
-    assert.deepEqual(r.extracted.config.plotGroups?.map((g) => g.group),
-      [1, 2]);
+    // Group 3 (conflicting groupPrice 100 vs 200) is excluded; the
+    // groupless priced plot is modelled as implicit group 3 @ 50.
+    assert.deepEqual(r.extracted.config.plotGroups?.map(
+      (g) => [g.group, g.price]), [[1, 300], [2, 1000], [3, 50]]);
   }
 
   // Config validation: overlap, duplicate group, price cap.
@@ -102,13 +105,14 @@ test("plot groups: extraction keeps starter plots, groups/prices from scene", ()
     { group: 1, price: 2_000_000_000, plotIds: ["a"] }] }).length > 0);
 });
 
-test("buy_plot_group: scene price, order, idempotent, never negative", () => {
+test("buy_plot_group: scene price, any order, idempotent, never negative", () => {
   const config = extractedConfig();
   let state = initialFarmState(config); // 500 coins
   assert.deepEqual(ownedPlotIds(state, config), config.plotIds);
+  // Any unowned group is purchasable; affordable tracks SERVER balance.
   assert.deepEqual(publicPlotGroups(state, config).map(
-    (g) => [g.group, g.owned, g.purchasable]),
-  [[1, false, true], [2, false, false]]);
+    (g) => [g.group, g.owned, g.purchasable, g.affordable]),
+  [[1, false, true, true], [2, false, true, false]]);
 
   // Locked plot is not plantable before purchase; unknown stays unknown.
   const lockedPlant = applyFarmAction(state, config,
@@ -122,19 +126,45 @@ test("buy_plot_group: scene price, order, idempotent, never negative", () => {
   assert.deepEqual([unknownPlant.ok, !unknownPlant.ok && unknownPlant.code],
     [false, "unknown_plot"]);
 
-  // Out of order, unknown group, bad group value.
+  // Later group first is allowed (matches client save flow); it
+  // fails here only on price: 1000 > 500 server balance.
   const skip = buyPlotGroup(state, config,
     { type: "buy_plot_group", group: 2, price: 0,
       idempotencyKey: "buy-group2a" }, 1000);
   assert.deepEqual([skip.ok, !skip.ok && skip.code],
-    [false, "plot_group_locked"]);
+    [false, "insufficient_balance"]);
+  // With enough server coins the later group buys first, and the
+  // earlier group remains purchasable afterwards.
+  const rich = { ...initialFarmState(config), balance: 2000 };
+  const laterFirst = buyPlotGroup(rich, config,
+    { type: "buy_plot_group", group: "2",
+      idempotencyKey: "buy-group2rich" }, 1000);
+  assert.equal(laterFirst.ok, true);
+  if (laterFirst.ok) {
+    assert.deepEqual([laterFirst.state.balance,
+      laterFirst.state.unlockedGroups], [1000, [2]]);
+    assert.deepEqual(validateFarmState(laterFirst.state, config), []);
+    const earlier = buyPlotGroup(laterFirst.state, config,
+      { type: "buy_plot_group", group: 1,
+        idempotencyKey: "buy-group1rich" }, 1000);
+    assert.equal(earlier.ok, true);
+    if (earlier.ok) {
+      assert.deepEqual([earlier.state.balance,
+        earlier.state.unlockedGroups], [700, [1, 2]]);
+    }
+  }
   const unknown = buyPlotGroup(state, config,
     { type: "buy_plot_group", group: 9, idempotencyKey: "buy-group9a" },
     1000);
   assert.deepEqual([unknown.ok, !unknown.ok && unknown.code],
     [false, "unknown_plot_group"]);
+  // Numeric-string group is the same intent as the number (and the
+  // fingerprint normalises it), but a non-numeric group is invalid.
+  assert.equal(
+    farmActionFingerprint({ type: "buy_plot_group", group: "1" }),
+    farmActionFingerprint({ type: "buy_plot_group", group: 1 }));
   assert.equal(buyPlotGroup(state, config,
-    { type: "buy_plot_group", group: "1", idempotencyKey: "buy-group1x" },
+    { type: "buy_plot_group", group: "x", idempotencyKey: "buy-group1x" },
     1000).ok, false);
 
   // Client price 0 is ignored; the scene price 300 is charged.
@@ -167,12 +197,18 @@ test("buy_plot_group: scene price, order, idempotent, never negative", () => {
     farmActionFingerprint({ type: "buy_plot_group", group: 1, price: 0 }),
     farmActionFingerprint({ type: "buy_plot_group", group: 1 }));
 
-  // Owned group under a new key: rejected, never re-charged.
+  // Owned group under a new key (retry after a lost response; the
+  // client mints a fresh key per tap): no-charge success, never
+  // re-charged, never a spurious failure.
   const again = buyPlotGroup(state, config,
     { type: "buy_plot_group", group: 1, idempotencyKey: "buy-group1b" },
     2000);
-  assert.deepEqual([again.ok, !again.ok && again.code],
-    [false, "plot_group_owned"]);
+  assert.equal(again.ok, true);
+  if (again.ok) {
+    assert.deepEqual([again.delta, again.state.balance,
+      again.state.unlockedGroups], [0, 200, [1]]);
+    state = again.state;
+  }
 
   // Next group costs 1000 > 200: rejected, balance untouched.
   const poor = buyPlotGroup(state, config,
@@ -190,25 +226,184 @@ test("buy_plot_group: scene price, order, idempotent, never negative", () => {
   if (planted.ok) assert.equal(planted.state.balance, 190);
 });
 
-test("plot groups: tampered unlockedGroups / unpurchased crops invalid", () => {
+test("plot groups: any-order/unknown unlockedGroups kept, tampering invalid", () => {
   const config = extractedConfig();
   const base = initialFarmState(config);
-  // Skipping group 1 in stored state is not a purchased prefix.
+  // Buying group 2 before group 1 is valid state (any order).
   const skipped: FarmState = { ...base, unlockedGroups: [2],
-    plots: { ...base.plots, "land0-plot-5": { status: "empty" } } };
-  assert.ok(validateFarmState(skipped, config).length > 0);
+    plots: { ...base.plots, "land0-plot-5": { status: "empty" },
+      "land0-plot-6": { status: "empty" } } };
+  assert.deepEqual(validateFarmState(skipped, config), []);
   // Crop on an unpurchased group's plot, no unlockedGroups at all.
   const freeCrop: FarmState = { ...base, plots: { ...base.plots,
     "land0-plot-3": { status: "growing", cropId: "carrot",
       plantedAtMs: 0, readyAtMs: 1000, wateredAtMs: null } } };
   assert.ok(validateFarmState(freeCrop, config).length > 0);
-  // Duplicate / unknown groups.
+  // Duplicates are corrupt; a group absent from the current scene
+  // (layout renumbering) is preserved, not fatal.
   assert.ok(validateFarmState(
     { ...base, unlockedGroups: [1, 1] }, config).length > 0);
-  assert.ok(validateFarmState(
-    { ...base, unlockedGroups: [7] }, config).length > 0);
+  assert.deepEqual(validateFarmState(
+    { ...base, unlockedGroups: [7] }, config), []);
   // Pre-plot-group state_json (no unlockedGroups) still validates.
   assert.deepEqual(validateFarmState(base, config), []);
+});
+
+test("xp/level: server grants XP, level derives, seeds unlock by level", () => {
+  assert.deepEqual([0, 99, 100, 250].map(farmLevelForXp), [1, 1, 2, 3]);
+  const config = {
+    startingCoins: 500, plotIds: ["p1", "p2"],
+    crops: [
+      { id: "carrot", seedPrice: 10, sellPrice: 18, growthSec: 60,
+        yield: 3, unlockLevel: 1 },
+      { id: "potato", seedPrice: 15, sellPrice: 28, growthSec: 60,
+        yield: 3, unlockLevel: 2 },
+    ],
+  };
+  let state = initialFarmState(config);
+  assert.deepEqual([state.xp, state.level], [0, 1]);
+  // unlockLevel 2 is locked at server level 1...
+  const locked = applyFarmAction(state, config,
+    { type: "plant", plotId: "p1", cropId: "potato",
+      idempotencyKey: "xp-locked1" }, 0);
+  assert.deepEqual([locked.ok, !locked.ok && locked.code],
+    [false, "crop_locked"]);
+  // ...until server XP reaches 100 (plant +2, harvest +10, sell +1ea).
+  state = { ...state, xp: 88, inventory: { carrot: 5 } };
+  const sold = applyFarmAction(state, config,
+    { type: "sell", cropId: "carrot", quantity: 5,
+      idempotencyKey: "xp-sell001" }, 0);
+  assert.equal(sold.ok, true);
+  if (!sold.ok) return;
+  assert.deepEqual([sold.xp, sold.level, sold.state.xp, sold.state.level],
+    [93, 1, 93, 1]);
+  state = sold.state;
+  const planted = applyFarmAction(state, config,
+    { type: "plant", plotId: "p1", cropId: "carrot",
+      idempotencyKey: "xp-plant01" }, 0);
+  assert.equal(planted.ok, true);
+  if (!planted.ok) return;
+  assert.deepEqual([planted.xp, planted.level], [95, 1]);
+  const watered = applyFarmAction(planted.state, config,
+    { type: "water", plotId: "p1", idempotencyKey: "xp-water01" }, 0);
+  assert.equal(watered.ok, true);
+  if (!watered.ok) return;
+  assert.equal(watered.xp, 95); // watering grants no XP
+  const harvested = applyFarmAction(watered.state, config,
+    { type: "harvest", plotId: "p1", idempotencyKey: "xp-harv001" },
+    61_000);
+  assert.equal(harvested.ok, true);
+  if (!harvested.ok) return;
+  assert.deepEqual([harvested.xp, harvested.level], [105, 2]);
+  // Now the level-2 seed plants on a server plot.
+  const potato = applyFarmAction(harvested.state, config,
+    { type: "plant", plotId: "p2", cropId: "potato",
+      idempotencyKey: "xp-plant02" }, 62_000);
+  assert.equal(potato.ok, true);
+  // Public state exposes xp+level; replay does not double-grant.
+  const view = publicFarmState(harvested.state, config, 62_000);
+  assert.deepEqual([view.xp, view.level], [105, 2]);
+  const replay = applyFarmAction(harvested.state, config,
+    { type: "harvest", plotId: "p1", idempotencyKey: "xp-harv001" },
+    63_000);
+  assert.deepEqual([replay.ok, replay.ok && replay.xp], [true, 105]);
+  // Legacy level-only state keeps its level (xp seeded, no demotion),
+  // and a stale stored level never overrides higher xp.
+  const legacy: FarmState = { ...initialFarmState(config), level: 3 };
+  delete legacy.xp;
+  assert.deepEqual([farmXp(legacy), farmLevel(legacy)], [200, 3]);
+  assert.deepEqual(validateFarmState(legacy, config), []);
+  const legacyPlant = applyFarmAction(legacy, config,
+    { type: "plant", plotId: "p1", cropId: "potato",
+      idempotencyKey: "xp-legacy1" }, 0);
+  assert.equal(legacyPlant.ok, true);
+  if (legacyPlant.ok) {
+    assert.deepEqual([legacyPlant.xp, legacyPlant.level], [202, 3]);
+  }
+});
+
+test("plot groups: 100 plots/land in groups of 10, generic scene prices", () => {
+  // New layout shape: 10 starter + 9 locked groups x 10 = 100/land,
+  // replicated over 6 lands. groupPrice repeated on only the first
+  // plot of each group; prices escalate per group from the scene.
+  const plots: Record<string, unknown>[] = [];
+  for (let land = 0; land < 6; land++) {
+    for (let i = 0; i < 100; i++) {
+      const group = Math.floor(i / 10);
+      plots.push({
+        id: `land${land}-plot-${i + 1}`, localId: `plot-${i + 1}`,
+        land, x: i, y: 0, z: land,
+        locked: group > 0, group,
+        ...(group > 0 && i % 10 === 0
+          ? { groupPrice: group * 1000 } : {}),
+      });
+    }
+  }
+  const scene = { farming: {
+    enabled: true, currencyName: "Farm Coins", startingCoins: 5000,
+    multiplayer: { enabled: true, lands: 6, plotsPerLand: 100 },
+    shop: { x: 0, y: 0, z: 0 }, market: { x: 1, y: 0, z: 0 },
+    plots,
+    crops: [{ id: "carrot", name: "Carrot", seedPrice: 10,
+      sellPrice: 18, growthSec: 60, yield: 3, unlockLevel: 1 }],
+  } };
+  const r = extractFarmConfig(scene);
+  assert.equal(r.ok, true);
+  if (!r.ok) return;
+  const config = r.extracted.config;
+  assert.equal(config.plotIds.length, 10);
+  assert.deepEqual(config.plotGroups?.map(
+    (g) => [g.group, g.price, g.plotIds.length]),
+  [1, 2, 3, 4, 5, 6, 7, 8, 9].map((g) => [g, g * 1000, 10]));
+  // Buy a later group first with sufficient server coins.
+  let state = initialFarmState(config); // 5000
+  const bought = buyPlotGroup(state, config,
+    { type: "buy_plot_group", group: 3, idempotencyKey: "buy-100g03" },
+    1000);
+  assert.equal(bought.ok, true);
+  if (!bought.ok) return;
+  state = bought.state;
+  assert.deepEqual([state.balance, state.unlockedGroups], [2000, [3]]);
+  assert.equal(ownedPlotIds(state, config).length, 20);
+  const planted = applyFarmAction(state, config,
+    { type: "plant", plotId: "land0-plot-31", cropId: "carrot",
+      idempotencyKey: "plant-100a" }, 2000);
+  assert.equal(planted.ok, true);
+  // Same layout without `land` fields (localId replication only)
+  // extracts the same 100-plot template instead of overflowing.
+  const noLand = structuredClone(scene) as typeof scene;
+  for (const p of noLand.farming.plots) delete p.land;
+  const r2 = extractFarmConfig(noLand);
+  assert.equal(r2.ok, true);
+  if (r2.ok) {
+    assert.equal(r2.extracted.config.plotIds.length, 10);
+    assert.equal(r2.extracted.config.plotGroups?.length, 9);
+  }
+  // Price variants: catalog price, groupPrice 0 + repeated price,
+  // and differing per-plot prices summed.
+  const variants = extractFarmConfig({ farming: {
+    enabled: true, startingCoins: 0,
+    shop: { x: 0, y: 0, z: 0 }, market: { x: 1, y: 0, z: 0 },
+    plotGroups: [{ group: 1, price: 700 }],
+    plots: [
+      { id: "s1", x: 0, y: 0, z: 0, locked: false },
+      { id: "a1", x: 1, y: 0, z: 0, locked: true, group: 1 },
+      { id: "a2", x: 2, y: 0, z: 0, locked: true, group: 1 },
+      { id: "b1", x: 3, y: 0, z: 0, locked: true, group: 2,
+        groupPrice: 0, price: 300 },
+      { id: "b2", x: 4, y: 0, z: 0, locked: true, group: 2,
+        groupPrice: 0, price: 300 },
+      { id: "c1", x: 5, y: 0, z: 0, locked: true, group: 3, price: 100 },
+      { id: "c2", x: 6, y: 0, z: 0, locked: true, group: 3, price: 250 },
+    ],
+    crops: [{ id: "carrot", name: "Carrot", seedPrice: 10,
+      sellPrice: 18, growthSec: 60, yield: 3, unlockLevel: 1 }],
+  } });
+  assert.equal(variants.ok, true);
+  if (variants.ok) {
+    assert.deepEqual(variants.extracted.config.plotGroups?.map(
+      (g) => [g.group, g.price]), [[1, 700], [2, 300], [3, 350]]);
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -637,8 +832,9 @@ test("endpoints: buy_plot_group through farm action route + ledger", async () =>
   assert.deepEqual(init.data.config.plotGroups.map(
     (g: any) => [g.group, g.price]), [[1, 300], [2, 1000]]);
   assert.deepEqual(init.data.state.plotGroups.map(
-    (g: any) => [g.group, g.owned, g.purchasable]),
-  [[1, false, true], [2, false, false]]);
+    (g: any) => [g.group, g.owned, g.purchasable, g.affordable]),
+  [[1, false, true, true], [2, false, true, false]]);
+  assert.deepEqual([init.data.state.xp, init.data.state.level], [0, 1]);
   assert.deepEqual(init.data.state.unlockedGroups, []);
 
   const lockedPlant = await call("POST",
@@ -665,11 +861,13 @@ test("endpoints: buy_plot_group through farm action route + ledger", async () =>
     replay.data.state.balance], [200, true, 200]);
   assert.equal(farmLedger.length, 1);
 
+  // Fresh-key retry for the owned group: 200, delta 0, no re-charge.
   const again = await call("POST", "/api/player/games/game-1/farm/action",
     { user: "user-1", body: { type: "buy_plot_group", group: 1,
       idempotencyKey: "buy-group1b" } });
-  assert.deepEqual([again.status, again.data.code],
-    [409, "plot_group_owned"]);
+  assert.deepEqual([again.status, again.data.delta,
+    again.data.state.balance, again.data.state.unlockedGroups],
+  [200, 0, 200, [1]]);
 
   const poor = await call("POST", "/api/player/games/game-1/farm/action",
     { user: "user-1", body: { type: "buy_plot_group", group: 2,
@@ -683,7 +881,7 @@ test("endpoints: buy_plot_group through farm action route + ledger", async () =>
   assert.deepEqual([planted.status, planted.data.state.balance],
     [200, 190]);
   assert.deepEqual(farmLedger.map((r) => r.action),
-    ["buy_plot_group", "plant"]);
+    ["buy_plot_group", "buy_plot_group", "plant"]);
 });
 
 test("endpoints: pre-0019 ledger rejects buy_plot_group with 503, no charge", async () => {
