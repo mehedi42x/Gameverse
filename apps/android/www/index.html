@@ -10205,6 +10205,7 @@ function loadGirlRig(){
     }).catch(function(){ girlRig.state = "failed"; });
   } catch(e) { girlRig.state = "failed"; }
 }
+loadGirlRig();
 function girlRigReady(){
   if (girlRig.state === "idle") loadGirlRig();
   return girlRig.state === "ready" && !!girlRig.data && !!girlRig.img;
@@ -10228,7 +10229,7 @@ function initGirlRigGL(shaderFn){
     + " + aWeight.y * boneMat(aJoint.y) + aWeight.z * boneMat(aJoint.z)"
     + " + aWeight.w * boneMat(aJoint.w);"
     + " vec4 wp = uModel * skin * vec4(aPos, 1.0); vWorld = wp.xyz;"
-    + " vNrm = mat3(uModel) * mat3(skin) * aNrm; vUv = aUv;"
+    + " vec3 sn = skin[0].xyz * aNrm.x + skin[1].xyz * aNrm.y + skin[2].xyz * aNrm.z; vNrm = uModel[0].xyz * sn.x + uModel[1].xyz * sn.y + uModel[2].xyz * sn.z; vUv = aUv;"
     + " vec4 p = uMVP * wp; vDepth = p.w; gl_Position = p; }";
   var fs = "precision mediump float; varying vec2 vUv; varying vec3 vNrm;"
     + "varying vec3 vWorld; varying float vDepth;"
