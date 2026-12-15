@@ -137,12 +137,51 @@ input:focus{border-color:var(--vio)}
 .econThumb{width:52px;height:52px;border-radius:14px;object-fit:cover;flex:none;border:1.5px solid var(--line)}
 .walletTop{display:flex;align-items:center;gap:16px}
 .walletTop .grow{flex:1;min-width:0}
+
+/* Animations (loading + UI motion) */
+@keyframes gvPulse{0%,100%{transform:scale(1);box-shadow:0 0 44px rgba(168,85,247,.65),0 18px 44px rgba(0,0,0,.55)}50%{transform:scale(1.06);box-shadow:0 0 86px rgba(192,38,211,.95),0 18px 44px rgba(0,0,0,.55)}}
+@keyframes gvSpin{to{transform:rotate(360deg)}}
+@keyframes gvDot{0%,80%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-9px);opacity:1}}
+@keyframes gvShimmer{0%{background-position:-400px 0}100%{background-position:400px 0}}
+@keyframes gvIn{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes gvPop{0%{opacity:0;transform:translateY(28px) scale(.96)}60%{transform:translateY(-3px) scale(1.01)}100%{opacity:1;transform:none}}
+@keyframes gvToast{from{opacity:0;transform:translate(-50%,18px) scale(.95)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes gvFloat{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-7px) rotate(3deg)}}
+@keyframes gvBounce{0%{transform:translateY(0)}35%{transform:translateY(-7px) scale(1.18)}70%{transform:translateY(2px)}100%{transform:translateY(0)}}
+@keyframes gvGlowText{0%,100%{text-shadow:0 0 12px rgba(168,85,247,.35)}50%{text-shadow:0 0 30px rgba(192,38,211,.85)}}
+#splashScreen .logoImg{animation:gvPulse 1.6s ease-in-out infinite}
+#splashScreen .logoText{animation:gvGlowText 1.8s ease-in-out infinite}
+.splashRing{width:186px;height:186px;margin:0 auto;position:relative;display:flex;align-items:center;justify-content:center}
+.splashRing:before{content:"";position:absolute;inset:0;border-radius:50%;border:4px solid rgba(124,58,237,.22);border-top-color:#e879f9;border-right-color:#a855f7;animation:gvSpin 1.1s linear infinite}
+.loadDots{display:flex;gap:8px;justify-content:center;margin-top:16px}
+.loadDots i{width:11px;height:11px;border-radius:50%;background:linear-gradient(145deg,var(--vio),#e879f9);animation:gvDot 1.1s ease-in-out infinite}
+.loadDots i:nth-child(2){animation-delay:.15s}.loadDots i:nth-child(3){animation-delay:.3s}
+.loadbar i{background:linear-gradient(90deg,var(--pur),#e879f9,#fbbf24,var(--pur));background-size:200% 100%}
+.screen.active{animation:gvIn .34s cubic-bezier(.22,1,.36,1)}
+.btn,.playPill,.chip,.iconBtn,.navItem,.gcard,.row,.char{transition:transform .15s ease,box-shadow .2s ease,background .2s ease}
+.btn:active,.playPill:active,.chip:active,.iconBtn:active{transform:scale(.94)}
+.gcard:active,.row:active{transform:scale(.975)}
+.gcard,.hero,.card{animation:gvIn .45s cubic-bezier(.22,1,.36,1) both}
+.hscroll .gcard:nth-child(2),.grid .gcard:nth-child(2){animation-delay:.06s}
+.hscroll .gcard:nth-child(3),.grid .gcard:nth-child(3){animation-delay:.12s}
+.hscroll .gcard:nth-child(4),.grid .gcard:nth-child(4){animation-delay:.18s}
+.hscroll .gcard:nth-child(5),.grid .gcard:nth-child(5){animation-delay:.24s}
+.hscroll .gcard:nth-child(6),.grid .gcard:nth-child(6){animation-delay:.3s}
+.navItem.on .ni{animation:gvBounce .45s ease}
+.modal.open .sheet{animation:gvPop .32s cubic-bezier(.22,1,.36,1)}
+.toast.show{animation:gvToast .3s cubic-bezier(.22,1,.36,1)}
+.coinImg{animation:gvFloat 2.6s ease-in-out infinite}
+.skel{border-radius:20px;background:linear-gradient(100deg,#1c1247 40%,#31206e 50%,#1c1247 60%);background-size:800px 100%;animation:gvShimmer 1.25s linear infinite;border:1.5px solid var(--line)}
+.skelCard{min-width:158px;height:168px}.skelHero{height:190px;border-radius:24px;margin-bottom:6px}
+.welcomeHero{animation:gvIn .55s cubic-bezier(.22,1,.36,1) both}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style></head><body>
 
 <section id="splashScreen" class="screen noNav">
- <div style="height:13vh"></div><img class="logoImg" src="assets/logo.webp" alt="GameVerse logo" />
+ <div style="height:11vh"></div><div class="splashRing"><img class="logoImg" src="assets/logo.webp" alt="GameVerse logo" /></div>
  <div class="logoText">GAMEVERSE</div><p class="tag">YOUR WORLD. YOUR GAMES.</p>
- <div class="loadbar"><i></i></div><p class="center muted">Loading…</p>
+ <div class="loadbar"><i></i></div><p class="center muted">Loading GameVerse…</p>
+ <div class="loadDots"><i></i><i></i><i></i></div>
 </section>
 
 <section id="welcomeScreen" class="screen noNav">
@@ -320,6 +359,18 @@ input:focus{border-color:var(--vio)}
 <div class="modal" id="modal"><div class="sheet" id="modalSheet"></div></div>
 <div class="toast" id="toast"></div>
 <script>
+/* Splash failsafe: even if main init throws, never stay on loading. */
+window.__gvBooted=false;
+setTimeout(function(){
+  if(window.__gvBooted) return;
+  var sp=document.getElementById("splashScreen");
+  if(sp&&sp.classList.contains("active")){
+    sp.classList.remove("active");
+    var w=document.getElementById("welcomeScreen"); if(w) w.classList.add("active");
+  }
+},4000);
+</script>
+<script>
 "use strict";
 
 var API = "https://gameverse-api.vid0.workers.dev";
@@ -331,10 +382,12 @@ var state = { token: localStorage.getItem("gv_token") || "", user: null,
 var NAV_SCREENS = ["homeScreen","discoverScreen","myGamesScreen","friendsScreen","profileScreen",
   "detailsScreen","economyScreen","inventoryScreen","notifScreen","settingsScreen","studioScreen"];
 function $(id){ return document.getElementById(id); }
+function on(id,fn){ var el=$(id); if(el) el.onclick=fn; return el; }
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(ch){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]; }); }
-function toast(msg){ var t=$("toast"); t.textContent=msg; t.style.display="block";
-  clearTimeout(t._h); t._h=setTimeout(function(){t.style.display="none";},3200); }
+function toast(msg){ var t=$("toast"); if(!t) return; t.textContent=msg; t.style.display="block";
+  t.classList.remove("show"); void t.offsetWidth; t.classList.add("show");
+  clearTimeout(t._h); t._h=setTimeout(function(){t.style.display="none";t.classList.remove("show");},3200); }
 function setOrientation(mode){
   // App screens portrait; gameplay landscape (user requirement).
   var target = mode === "landscape" ? "landscape" : "portrait";
@@ -353,7 +406,7 @@ function show(id){
   setOrientation(id === "gameScreen" ? "landscape" : "portrait");
   Array.prototype.forEach.call(document.querySelectorAll(".screen"), function(s){
     s.classList.toggle("active", s.id === id); });
-  $("bottomNav").classList.toggle("show", NAV_SCREENS.indexOf(id) >= 0);
+  var bn=$("bottomNav"); if(bn) bn.classList.toggle("show", NAV_SCREENS.indexOf(id) >= 0);
   Array.prototype.forEach.call(document.querySelectorAll(".navItem"), function(n){
     n.classList.toggle("on", n.getAttribute("data-nav") === id); });
   window.scrollTo(0,0);
@@ -367,8 +420,15 @@ function req(base, path, opts){
   opts = opts || {};
   var headers = { "content-type": "application/json" };
   if (state.token) headers["authorization"] = "Bearer " + state.token;
+  var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, opts.timeout || 10000) : null;
   return fetch(base + path, { method: opts.method || "GET", headers: headers,
+    signal: ctrl ? ctrl.signal : undefined,
     body: opts.body ? JSON.stringify(opts.body) : undefined })
+  .then(function(res){ if(timer) clearTimeout(timer); return res; },
+        function(e){ if(timer) clearTimeout(timer);
+          if(e && e.name === "AbortError") throw new Error("Server is taking too long. Check your connection and try again.");
+          throw e; })
   .then(function(res){ return res.json().catch(function(){ return {}; }).then(function(data){
     if (!res.ok || data.ok === false) { var e = new Error(data.error || ("Request failed (" + res.status + ")")); e.code = data.code; throw e; }
     return data; }); })
@@ -422,6 +482,9 @@ function bindCards(root){
     btn.onclick = function(ev){ ev.stopPropagation(); playGame(btn.getAttribute("data-id"), btn); }; });
 }
 function loadGames(){
+  if(!state.games.length){ var fg=$("featuredGame"), tg=$("trendingGames");
+    if(fg) fg.innerHTML='<div class="skel skelHero"></div>';
+    if(tg) tg.innerHTML='<div class="skel skelCard"></div><div class="skel skelCard"></div><div class="skel skelCard"></div>'; }
   api("/api/games").then(function(data){
     state.games = data.games || []; renderHomeGames(); renderDiscover();
   }).catch(function(e){
@@ -1173,19 +1236,27 @@ document.addEventListener("keyup", function(e){
 });
 
 
-$("restartBtn").onclick = function(){ startGame(); };
-$("againBtn").onclick = function(){ startGame(); };
-$("leaveBtn").onclick = function(){ stopGame(); enterHome(); };
-$("backBtn").onclick = function(){ stopGame(); enterHome(); };
-$("winHomeBtn").onclick = function(){ stopGame(); enterHome(); };
-setOrientation("portrait");
-show("splashScreen");
-setTimeout(function(){
+on("restartBtn", function(){ startGame(); });
+on("againBtn", function(){ startGame(); });
+on("leaveBtn", function(){ stopGame(); enterHome(); });
+on("winHomeBtn", function(){ stopGame(); enterHome(); });
+try {
+  setOrientation("portrait");
+  show("splashScreen");
+  var bootStart = Date.now();
+  var bootDone = function(go){
+    var wait = Math.max(0, 1200 - (Date.now() - bootStart));
+    setTimeout(function(){ window.__gvBooted = true; try { go(); } catch(e){ show("welcomeScreen"); } }, wait);
+  };
   if (state.token) {
-    api("/api/me").then(function(d){ state.user = d.user; enterHome(); })
-      .catch(function(){ saveSession("", null); show("welcomeScreen"); });
-  } else show("welcomeScreen");
-}, 1500);
+    api("/api/me", { timeout: 6000 })
+      .then(function(d){ bootDone(function(){ state.user = d.user; enterHome(); }); })
+      .catch(function(){ bootDone(function(){ saveSession("", null); show("welcomeScreen"); }); });
+  } else bootDone(function(){ show("welcomeScreen"); });
+} catch(e) {
+  window.__gvBooted = true;
+  try { show("welcomeScreen"); } catch(e2) {}
+}
 </script>
 </body>
 </html>
