@@ -1,0 +1,273 @@
+package com.gameverse.app.data.remote
+
+import com.gameverse.app.core.AppConfig
+import com.gameverse.app.data.model.ApiResult
+import com.gameverse.app.data.model.AuthSession
+import com.gameverse.app.data.model.FriendEntry
+import com.gameverse.app.data.model.FriendsState
+import com.gameverse.app.data.model.Game
+import com.gameverse.app.data.model.InstalledGame
+import com.gameverse.app.data.model.PackageManifest
+import com.gameverse.app.data.model.User
+import com.gameverse.app.data.model.UserSearchResult
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+/**
+ * Client for the existing GameVerse backend. Every route below was read from
+ * backend/api-worker/src/index.ts (+ economy routes mounted by that Worker
+ * from backend/economy-service/src/index.ts); nothing here invents an
+ * endpoint. Auth is `Authorization: Bearer <token>`.
+ *
+ * All functions are blocking — call from Dispatchers.IO. Deliberately uses
+ * HttpURLConnection + org.json (both in the Android SDK) so this increment
+ * adds no networking dependency; swap behind this interface later if needed.
+ */
+interface GameVerseApi {
+    fun health(): ApiResult<Boolean>
+
+    // Auth / account
+    fun login(email: String, password: String): ApiResult<AuthSession>
+    fun register(email: String, username: String, password: String): ApiResult<AuthSession>
+    fun logout(token: String): ApiResult<Unit>
+    fun me(token: String): ApiResult<User>
+    fun setCharacter(token: String, characterType: String): ApiResult<Unit> // boy|girl
+    fun updateProfile(
+        token: String,
+        displayName: String?,
+        bio: String?,
+        characterType: String?,
+    ): ApiResult<User>
+    fun enableDeveloper(token: String): ApiResult<Unit>
+
+    // Discovery / details
+    fun games(): ApiResult<List<Game>> // GET /api/games (published only)
+    fun game(gameId: String): ApiResult<Game> // GET /api/games/:id
+    fun rateGame(token: String, gameId: String, stars: Int): ApiResult<Unit>
+
+    // Packages / downloads / installs
+    fun packageManifest(gameId: String): ApiResult<PackageManifest>
+    fun createDownloadSession(token: String, gameId: String): ApiResult<PackageManifest>
+    fun checkUpdate(gameId: String, installedVersion: String?): ApiResult<Boolean>
+    fun recordInstall(token: String, gameId: String, version: String, packageSize: Long): ApiResult<Unit>
+    fun installedGames(token: String): ApiResult<List<InstalledGame>>
+    fun deleteInstalledRecord(token: String, gameId: String): ApiResult<Unit>
+
+    // Friends
+    fun friends(token: String): ApiResult<FriendsState>
+    fun searchUsers(token: String, query: String): ApiResult<List<UserSearchResult>>
+    fun sendFriendRequest(token: String, userId: String): ApiResult<Unit>
+    fun respondFriendRequest(token: String, userId: String, accept: Boolean): ApiResult<Unit>
+    fun removeFriend(token: String, userId: String): ApiResult<Unit>
+
+    // Economy (read-only here; purchases/payouts stay disabled platform-wide
+    // until explicitly approved with a verified provider)
+    fun gvWalletBalance(token: String): ApiResult<Long>
+}
+
+class HttpGameVerseApi(
+    private val baseUrl: String = AppConfig.API_BASE_URL,
+) : GameVerseApi {
+
+    override fun health(): ApiResult<Boolean> =
+        request("GET", "/api/health").map { it.optBoolean("ok") }
+
+    override fun login(email: String, password: String): ApiResult<AuthSession> =
+        request(
+            "POST", "/api/auth/login",
+            body = JSONObject().put("email", email).put("password", password),
+        ).map { AuthSession(it.optString("token"), it.optJSONObject("user")?.let(User::fromJson)) }
+
+    override fun register(email: String, username: String, password: String): ApiResult<AuthSession> =
+        request(
+            "POST", "/api/auth/register",
+            body = JSONObject()
+                .put("email", email)
+                .put("username", username)
+                .put("password", password),
+        ).map { AuthSession(it.optString("token"), it.optJSONObject("user")?.let(User::fromJson)) }
+
+    override fun logout(token: String): ApiResult<Unit> =
+        request("POST", "/api/auth/logout", token).map { Unit }
+
+    override fun me(token: String): ApiResult<User> =
+        request("GET", "/api/me", token).map { User.fromJson(it.getJSONObject("user")) }
+
+    override fun setCharacter(token: String, characterType: String): ApiResult<Unit> =
+        request(
+            "POST", "/api/me/character", token,
+            JSONObject().put("characterType", characterType),
+        ).map { Unit }
+
+    override fun updateProfile(
+        token: String,
+        displayName: String?,
+        bio: String?,
+        characterType: String?,
+    ): ApiResult<User> {
+        val body = JSONObject()
+        displayName?.let { body.put("displayName", it) }
+        bio?.let { body.put("bio", it) }
+        characterType?.let { body.put("characterType", it) }
+        return request("PATCH", "/api/me/profile", token, body)
+            .map { User.fromJson(it.getJSONObject("user")) }
+    }
+
+    override fun enableDeveloper(token: String): ApiResult<Unit> =
+        request("POST", "/api/me/developer", token).map { Unit }
+
+    override fun games(): ApiResult<List<Game>> =
+        request("GET", "/api/games").map { json ->
+            json.optJSONArray("games").toList { Game.fromJson(it) }
+        }
+
+    override fun game(gameId: String): ApiResult<Game> =
+        request("GET", "/api/games/${enc(gameId)}")
+            .map { Game.fromJson(it.getJSONObject("game")) }
+
+    override fun rateGame(token: String, gameId: String, stars: Int): ApiResult<Unit> =
+        request(
+            "POST", "/api/games/${enc(gameId)}/rating", token,
+            JSONObject().put("stars", stars.coerceIn(1, 5)),
+        ).map { Unit }
+
+    override fun packageManifest(gameId: String): ApiResult<PackageManifest> =
+        request("GET", "/api/games/${enc(gameId)}/package/manifest")
+            .map { PackageManifest.fromJson(it.getJSONObject("manifest")) }
+
+    override fun createDownloadSession(token: String, gameId: String): ApiResult<PackageManifest> =
+        request("POST", "/api/games/${enc(gameId)}/download-session", token)
+            .map { PackageManifest.fromJson(it.getJSONObject("manifest")) }
+
+    override fun checkUpdate(gameId: String, installedVersion: String?): ApiResult<Boolean> {
+        val query = if (installedVersion.isNullOrEmpty()) {
+            ""
+        } else {
+            "?installedVersion=${enc(installedVersion)}"
+        }
+        return request("GET", "/api/games/${enc(gameId)}/updates$query")
+            .map { it.optBoolean("updateAvailable") }
+    }
+
+    override fun recordInstall(
+        token: String,
+        gameId: String,
+        version: String,
+        packageSize: Long,
+    ): ApiResult<Unit> = request(
+        "POST", "/api/games/${enc(gameId)}/install-record", token,
+        JSONObject().put("version", version).put("packageSize", packageSize),
+    ).map { Unit }
+
+    override fun installedGames(token: String): ApiResult<List<InstalledGame>> =
+        request("GET", "/api/player/installed-games", token).map { json ->
+            json.optJSONArray("installedGames").toList { InstalledGame.fromJson(it) }
+        }
+
+    override fun deleteInstalledRecord(token: String, gameId: String): ApiResult<Unit> =
+        request("DELETE", "/api/player/installed-games/${enc(gameId)}", token).map { Unit }
+
+    override fun friends(token: String): ApiResult<FriendsState> =
+        request("GET", "/api/friends", token).map { json ->
+            FriendsState(
+                friends = json.optJSONArray("friends").toList { FriendEntry.fromJson(it) },
+                incoming = json.optJSONArray("incoming").toList { FriendEntry.fromJson(it) },
+                outgoing = json.optJSONArray("outgoing").toList { FriendEntry.fromJson(it) },
+            )
+        }
+
+    override fun searchUsers(token: String, query: String): ApiResult<List<UserSearchResult>> =
+        request("GET", "/api/users/search?q=${enc(query)}", token).map { json ->
+            json.optJSONArray("users").toList { UserSearchResult.fromJson(it) }
+        }
+
+    override fun sendFriendRequest(token: String, userId: String): ApiResult<Unit> =
+        request(
+            "POST", "/api/friends/request", token,
+            JSONObject().put("userId", userId),
+        ).map { Unit }
+
+    override fun respondFriendRequest(token: String, userId: String, accept: Boolean): ApiResult<Unit> =
+        request(
+            "POST", "/api/friends/respond", token,
+            JSONObject()
+                .put("userId", userId)
+                .put("action", if (accept) "accept" else "decline"),
+        ).map { Unit }
+
+    override fun removeFriend(token: String, userId: String): ApiResult<Unit> =
+        request(
+            "POST", "/api/friends/remove", token,
+            JSONObject().put("userId", userId),
+        ).map { Unit }
+
+    override fun gvWalletBalance(token: String): ApiResult<Long> =
+        request("GET", "/api/economy/gv-wallet", token).map { json ->
+            json.optJSONObject("wallet")?.optLong("balance") ?: 0L
+        }
+
+    // ---- transport -------------------------------------------------------
+
+    private fun request(
+        method: String,
+        path: String,
+        token: String? = null,
+        body: JSONObject? = null,
+    ): ApiResult<JSONObject> {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                setRequestProperty("Accept", "application/json")
+                if (token != null) setRequestProperty("Authorization", "Bearer $token")
+                if (body != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                }
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.let {
+                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { reader -> reader.readText() }
+            } ?: ""
+            val json = if (text.isBlank()) JSONObject() else JSONObject(text)
+            if (status in 200..299 && json.optBoolean("ok", true)) {
+                ApiResult.Ok(json)
+            } else {
+                ApiResult.Err(
+                    json.optString("error").ifEmpty { "Request failed (HTTP $status)" },
+                    status,
+                )
+            }
+        } catch (e: Exception) {
+            ApiResult.Err(e.message ?: "Network error")
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
+
+    private fun <T> ApiResult<JSONObject>.map(transform: (JSONObject) -> T): ApiResult<T> =
+        when (this) {
+            is ApiResult.Ok -> try {
+                ApiResult.Ok(transform(value))
+            } catch (e: Exception) {
+                ApiResult.Err("Unexpected server response: ${e.message}")
+            }
+            is ApiResult.Err -> this
+        }
+
+    private fun <T> JSONArray?.toList(transform: (JSONObject) -> T): List<T> {
+        if (this == null) return emptyList()
+        return List(length()) { index -> transform(getJSONObject(index)) }
+    }
+}
