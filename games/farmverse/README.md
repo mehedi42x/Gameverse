@@ -1,6 +1,6 @@
 # FarmVerse
 
-**Multiplayer 3D farming (v2.3.0):** 6-player lobbies — 20 online
+**Multiplayer 3D farming (v2.3.1):** 6-player lobbies — 20 online
 players split into lobbies of 6/6/6/2, and when players leave, the
 lobby is refilled from a smaller lobby (you move with your land).
 One long central road, **3 lands on each side**, each land enclosed
