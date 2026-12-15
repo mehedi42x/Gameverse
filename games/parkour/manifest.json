@@ -12,17 +12,18 @@
   },
   "controls": {
     "keyboard": [
-      "ArrowLeft/A",
-      "ArrowRight/D",
-      "ArrowUp/W/Space"
+      "WASD/Arrows move",
+      "Space jump",
+      "Shift sprint",
+      "Mouse drag camera"
     ],
     "touch": [
-      "left",
-      "right",
-      "jump"
+      "Virtual joystick move",
+      "Drag screen camera",
+      "Jump button"
     ]
   },
-  "description": "The Long Run: a very long parkour course \u2014 1,400 floating platforms across 10 sections over the void, 27 checkpoints, about 30+ minutes to finish for a typical player. Falling sends you back to your last checkpoint.",
+  "description": "The Long Run 3D: a very long third-person 3D parkour course \u2014 1,400 floating platforms turning through 10 sections over the void, 27 checkpoints, about 30+ minutes to finish for a typical player. Falling sends you back to your last checkpoint.",
   "entryScene": "scene.json",
   "id": "sky-parkour",
   "maxPlayers": 50,
@@ -33,5 +34,6 @@
     "winCondition": "reach-finish-gate"
   },
   "title": "Sky Parkour",
-  "version": "2.0.0"
+  "version": "3.0.0",
+  "sceneFormat": "3d"
 }
