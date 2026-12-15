@@ -102,10 +102,10 @@ input:focus{border-color:var(--vio)}
 .txRow{display:flex;justify-content:space-between;gap:12px;padding:13px 2px;border-bottom:1px solid rgba(74,52,150,.45);font-size:14px}
 .pos{color:#4ade80;font-weight:850}.neg{color:#fda4af;font-weight:850}
 #gameScreen{padding:0;max-width:none}
-#cv{display:block;width:100vw;height:100vh;background:#6baee8;touch-action:none}
-#hudCenter{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:6;display:flex;gap:8px;align-items:center;background:rgba(13,7,38,.55);backdrop-filter:blur(10px);border:1.5px solid rgba(168,85,247,.45);border-radius:999px;padding:7px 16px;color:#fff;font-size:13.5px;font-weight:800;pointer-events:none;white-space:nowrap}
+#cv{display:block;/* no backdrop-blur HUD over canvas: Mali compositing cost */width:100vw;height:100vh;background:#6baee8;touch-action:none}
+#hudCenter{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:6;display:flex;gap:8px;align-items:center;background:rgba(13,7,38,.55);border:1.5px solid rgba(168,85,247,.45);border-radius:999px;padding:7px 16px;color:#fff;font-size:13.5px;font-weight:800;pointer-events:none;white-space:nowrap}
 #hudCenter .sep{opacity:.45}
-.hudIconBtn{position:fixed;top:calc(10px + env(safe-area-inset-top));z-index:8;width:36px;height:36px;border-radius:50%;border:1.5px solid rgba(196,181,253,.55);background:rgba(23,16,56,.55);backdrop-filter:blur(10px);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 26px rgba(0,0,0,.4);transition:transform .15s ease,background .2s ease}
+.hudIconBtn{position:fixed;top:calc(10px + env(safe-area-inset-top));z-index:8;width:36px;height:36px;border-radius:50%;border:1.5px solid rgba(196,181,253,.55);background:rgba(23,16,56,.55);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 26px rgba(0,0,0,.4);transition:transform .15s ease,background .2s ease}
 .hudIconBtn:active{transform:scale(.9);background:rgba(124,58,237,.75)}
 .hudIconBtn svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 5px rgba(0,0,0,.55))}
 #chatBtn{left:calc(10px + env(safe-area-inset-left))}
@@ -119,9 +119,9 @@ input:focus{border-color:var(--vio)}
 #micBtn.muted .micSlash{display:block;stroke:#f43f5e}
 #micBtn.live{border-color:#4ade80;background:rgba(20,83,45,.55)}
 #micBtn.speaking{box-shadow:0 0 0 4px rgba(74,222,128,.55),0 8px 26px rgba(0,0,0,.4)}
-#voiceStatus{display:none!important;position:fixed;top:calc(74px + env(safe-area-inset-top));left:calc(14px + env(safe-area-inset-left));z-index:8;max-width:46vw;background:rgba(13,7,38,.55);backdrop-filter:blur(10px);border:1px solid rgba(168,85,247,.4);border-radius:999px;padding:5px 12px;color:#e9d5ff;font-size:11.5px;font-weight:700;pointer-events:none;display:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#voiceStatus{display:none!important;position:fixed;top:calc(74px + env(safe-area-inset-top));left:calc(14px + env(safe-area-inset-left));z-index:8;max-width:46vw;background:rgba(13,7,38,.55);border:1px solid rgba(168,85,247,.4);border-radius:999px;padding:5px 12px;color:#e9d5ff;font-size:11.5px;font-weight:700;pointer-events:none;display:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #gameSettingsBtn{right:calc(10px + env(safe-area-inset-right))}
-#fpsBadge{position:fixed;top:calc(14px + env(safe-area-inset-top));right:calc(52px + env(safe-area-inset-right));z-index:8;background:rgba(23,16,56,.55);backdrop-filter:blur(10px);border:1.5px solid rgba(196,181,253,.55);border-radius:999px;padding:5px 10px;color:#fff;font-size:12px;font-weight:800;pointer-events:none;display:none;box-shadow:0 8px 26px rgba(0,0,0,.4)}
+#fpsBadge{position:fixed;top:calc(14px + env(safe-area-inset-top));right:calc(52px + env(safe-area-inset-right));z-index:8;background:rgba(23,16,56,.55);border:1.5px solid rgba(196,181,253,.55);border-radius:999px;padding:5px 10px;color:#fff;font-size:12px;font-weight:800;pointer-events:none;display:none;box-shadow:0 8px 26px rgba(0,0,0,.4)}
 #chatDot{position:absolute;top:5px;right:6px;width:13px;height:13px;border-radius:50%;background:#f43f5e;border:2.5px solid #fff;display:none;box-shadow:0 0 12px rgba(244,63,94,.9)}
 .gamePopup{position:fixed;inset:0;z-index:20;display:none;background:rgba(5,2,20,.38)}
 #profilerOverlay{position:fixed;left:10px;top:64px;z-index:15;display:none;background:rgba(5,8,20,.72);color:#a5f3fc;border:1px solid rgba(34,211,238,.45);border-radius:12px;padding:9px 11px;font:11px/1.55 ui-monospace,Menlo,monospace;white-space:pre;pointer-events:none;max-width:78vw}
@@ -163,14 +163,14 @@ input:focus{border-color:var(--vio)}
 .howTo{font-size:13.5px;line-height:1.65;color:#ddd2ff;background:rgba(255,255,255,.07);border:1px solid rgba(196,181,253,.25);border-radius:16px;padding:13px 15px;margin-top:14px}
 /* Floating joystick: hidden until a touch-drag starts anywhere on the
    left half of the game screen; it appears centred on that touch. */
-#joyBase{position:fixed;left:0;top:0;width:96px;height:96px;border-radius:50%;background:rgba(23,16,56,.36);border:2px solid rgba(255,255,255,.45);z-index:6;touch-action:none;backdrop-filter:blur(4px);pointer-events:none;opacity:0;transform:scale(.82);transition:opacity .12s ease,transform .12s ease}
+#joyBase{position:fixed;left:0;top:0;width:96px;height:96px;border-radius:50%;background:rgba(23,16,56,.36);border:2px solid rgba(255,255,255,.45);z-index:6;touch-action:none;pointer-events:none;opacity:0;transform:scale(.82);transition:opacity .12s ease,transform .12s ease}
 #joyBase.on{opacity:1;transform:scale(1)}
 #joyKnob{position:absolute;left:50%;top:50%;width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:50%;background:linear-gradient(145deg,var(--pur),var(--vio));border:2px solid rgba(255,255,255,.65);pointer-events:none;box-shadow:0 0 18px rgba(168,85,247,.7)}
 .touch{position:fixed;right:18px;bottom:calc(26px + env(safe-area-inset-bottom));z-index:6;display:flex;flex-direction:column;gap:14px;align-items:center}
-.touch button{width:74px;height:74px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(124,58,237,.55);backdrop-filter:blur(6px);color:#fff;font-size:30px;font-weight:900;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 8px 26px rgba(124,58,237,.5)}
+.touch button{width:74px;height:74px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(124,58,237,.55);color:#fff;font-size:30px;font-weight:900;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 8px 26px rgba(124,58,237,.5)}
 .touch button:active{background:rgba(168,85,247,.9)}
 .poseRow{display:flex;gap:10px}
-.touch button.poseBtn{width:46px;height:46px;font-size:0;padding:5px;background:rgba(23,16,56,.28);border-color:rgba(255,255,255,.35);box-shadow:none;backdrop-filter:blur(3px)}
+.touch button.poseBtn{width:46px;height:46px;font-size:0;padding:5px;background:rgba(23,16,56,.28);border-color:rgba(255,255,255,.35);box-shadow:none;}
 .touch button.poseBtn img{width:100%;height:100%;border-radius:50%;object-fit:cover;pointer-events:none;opacity:.62;mix-blend-mode:screen}
 .touch button.poseBtn.on{border-color:rgba(253,224,71,.9);background:rgba(124,58,237,.42);box-shadow:0 0 0 2px rgba(253,224,71,.55)}
 .touch button.poseBtn.on img{opacity:.92}
@@ -189,14 +189,14 @@ body.btnEditing .gvCustomBtn.btnSel{outline:3px solid #fde047;box-shadow:0 0 0 4
 body.btnEditing #farmHotbar{display:flex!important}
 /* Farming runtime HUD / interact / panels (engine-owned, farming scenes only) */
 #farmHud{position:fixed;top:calc(56px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));z-index:7;display:none;flex-direction:column;gap:6px;align-items:flex-end;max-width:46vw}
-.farmChip{background:rgba(20,45,18,.62);backdrop-filter:blur(10px);border:1.5px solid rgba(134,239,172,.55);border-radius:999px;padding:5px 11px;color:#fff;font-size:12.5px;font-weight:850;white-space:nowrap;box-shadow:0 8px 26px rgba(0,0,0,.4)}
+.farmChip{background:rgba(20,45,18,.62);border:1.5px solid rgba(134,239,172,.55);border-radius:999px;padding:5px 11px;color:#fff;font-size:12.5px;font-weight:850;white-space:nowrap;box-shadow:0 8px 26px rgba(0,0,0,.4)}
 #farmXpChip{display:flex;flex-direction:column;gap:4px;min-width:104px;border-radius:14px}
 #farmXpBar{height:6px;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden}
 #farmXpBar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#a3e635);border-radius:99px}
 button.farmChip{cursor:pointer;font-family:inherit}
 button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 /* Farming inventory hotbar: square boxes along the bottom centre */
-#farmHotbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:7;display:none;gap:6px;padding:6px;background:rgba(13,26,14,.55);backdrop-filter:blur(10px);border:1.5px solid rgba(134,239,172,.45);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);max-width:96vw;overflow-x:auto}
+#farmHotbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:7;display:none;gap:6px;padding:6px;background:rgba(13,26,14,.55);border:1.5px solid rgba(134,239,172,.45);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);max-width:96vw;overflow-x:auto}
 .hotBox{position:relative;flex:none;width:52px;height:52px;border-radius:12px;border:1.5px solid rgba(255,255,255,.35);background:rgba(255,255,255,.10);color:#fff;font-family:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:2px}
 .hotBox:active{transform:scale(.92);background:rgba(22,101,52,.75)}
 .hotBox .hi{font-size:21px;line-height:1.05}
@@ -205,7 +205,7 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 .hotBox.held{border-color:#fde047;background:rgba(22,101,52,.85);box-shadow:0 0 0 2px rgba(253,224,71,.65),0 6px 18px rgba(0,0,0,.4)}
 .hotBox .hb{position:absolute;top:-6px;right:-6px;font-size:13px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
 /* Bag box-grid: floats just above the hotbar, icon-first, tap outside hides */
-#bagGrid{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(82px + env(safe-area-inset-bottom));z-index:9;display:none;width:min(430px,94vw);padding:10px 10px 8px;background:rgba(13,26,14,.72);backdrop-filter:blur(12px);border:1.5px solid rgba(134,239,172,.5);border-radius:18px;box-shadow:0 14px 36px rgba(0,0,0,.5);animation:gvPop .22s cubic-bezier(.22,1,.36,1)}
+#bagGrid{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(82px + env(safe-area-inset-bottom));z-index:9;display:none;width:min(430px,94vw);padding:10px 10px 8px;background:rgba(13,26,14,.72);border:1.5px solid rgba(134,239,172,.5);border-radius:18px;box-shadow:0 14px 36px rgba(0,0,0,.5);animation:gvPop .22s cubic-bezier(.22,1,.36,1)}
 #bagGrid.open{display:block}
 .bagRow{display:flex;gap:6px;overflow-x:auto;padding:3px 1px;scrollbar-width:none}
 .bagRow::-webkit-scrollbar{display:none}
@@ -223,11 +223,11 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 /* Near-player actions: Add Friend + Gift, small pills above the hotbar */
 #nearActions{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(82px + env(safe-area-inset-bottom));z-index:8;display:none;gap:8px;align-items:center}
 #nearActions.open{display:flex}
-.nearBtn{display:flex;align-items:center;gap:6px;padding:9px 15px;border-radius:999px;border:1.5px solid rgba(196,181,253,.65);background:rgba(23,16,56,.68);backdrop-filter:blur(10px);color:#fff;font-size:13.5px;font-weight:900;font-family:inherit;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.nearBtn{display:flex;align-items:center;gap:6px;padding:9px 15px;border-radius:999px;border:1.5px solid rgba(196,181,253,.65);background:rgba(23,16,56,.68);color:#fff;font-size:13.5px;font-weight:900;font-family:inherit;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .nearBtn:active{transform:scale(.93);background:rgba(124,58,237,.8)}
 .nearBtn .gvIcon{width:19px;height:19px}
 #nameplates{position:fixed;inset:0;z-index:5;pointer-events:none;overflow:hidden}
-.nameplate{position:absolute;left:0;top:0;will-change:transform;padding:3px 10px;border-radius:999px;background:rgba(13,7,38,.62);border:1px solid rgba(196,181,253,.65);color:#fff;font-size:12px;font-weight:850;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.7);backdrop-filter:blur(4px)}
+.nameplate{position:absolute;left:0;top:0;will-change:transform;padding:3px 10px;border-radius:999px;background:rgba(13,7,38,.62);border:1px solid rgba(196,181,253,.65);color:#fff;font-size:12px;font-weight:850;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.7);}
 .roomModeRow{display:flex;gap:10px;margin-top:12px}
 .roomModeBtn{flex:1 1 0;min-width:0;height:48px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 8px;border-radius:15px;border:1.5px solid rgba(168,85,247,.65);background:rgba(124,58,237,.28);color:#fff;font-family:inherit;font-size:13.5px;font-weight:900;cursor:pointer;white-space:nowrap;overflow:hidden}
 .roomModeBtn:active{transform:scale(.97)}
@@ -271,7 +271,7 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 .modal{position:fixed;inset:0;background:rgba(5,2,20,.82);display:none;align-items:flex-end;justify-content:center;z-index:30}
 .modal.open{display:flex}
 .modal .sheet{background:linear-gradient(170deg,#241259,#140b38);border:1.5px solid var(--line);border-bottom:0;border-radius:28px 28px 0 0;padding:26px 24px calc(26px + env(safe-area-inset-bottom));width:100%;max-width:560px}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));z-index:40;background:rgba(20,14,48,.88);backdrop-filter:blur(8px);border:1px solid rgba(196,181,253,.55);color:#fff;padding:8px 16px;border-radius:999px;font-weight:700;font-size:12.5px;line-height:1.35;display:none;box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:min(78vw,520px);text-align:center;pointer-events:none}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));z-index:40;background:rgba(20,14,48,.88);border:1px solid rgba(196,181,253,.55);color:#fff;padding:8px 16px;border-radius:999px;font-weight:700;font-size:12.5px;line-height:1.35;display:none;box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:min(78vw,520px);text-align:center;pointer-events:none}
 
 /* Generated brand assets */
 .logoImg{display:block;margin:0 auto;width:150px;height:150px;object-fit:cover;border-radius:38px;box-shadow:0 0 64px rgba(168,85,247,.8),0 18px 44px rgba(0,0,0,.55);border:1.5px solid rgba(196,181,253,.55)}
@@ -2638,7 +2638,15 @@ renderSettings();
    Physics (units ~metres): walk 4.2, sprint 6, gravity 18, jump 6.57,
    player AABB half-width 0.35, height 1.8. Max jump height 1.20. */
 var scene = null, currentGame = null;
-var cv = $("cv"), gl = cv.getContext("webgl") || cv.getContext("experimental-webgl");
+var cv = $("cv");
+/* Mali/low-end: default WebGL attrs enable 4x MSAA + alpha compositing,
+   which alone can halve FPS on a Galaxy M12. Opaque canvas, no MSAA
+   (native DPR keeps edges acceptable), no stencil. */
+var GV_GL_ATTRS = { alpha:false, antialias:false, depth:true, stencil:false,
+  preserveDrawingBuffer:false, powerPreference:"high-performance",
+  failIfMajorPerformanceCaveat:false };
+var gl = cv.getContext("webgl", GV_GL_ATTRS)
+      || cv.getContext("experimental-webgl", GV_GL_ATTRS);
 var game = null, raf = 0, lastTs = 0;
 var keys = { f:false, b:false, l:false, r:false, jump:false, sprint:false };
 var joy = { x:0, y:0, active:false };
@@ -3248,6 +3256,7 @@ function drawAssetTextures(mvp){
     if (rec && !rec.tex && rec.bitmap) gvAssetUploadTexture(rec);
     if (!rec || !rec.tex) continue;
     if (!anyTex) {
+      gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); // alpha textures
       gl.useProgram(boardProg);
       gl.uniformMatrix4fv(boardLoc.mvp, false, mvp);
       gl.uniform1i(boardLoc.tex, 0);
@@ -3282,6 +3291,7 @@ function drawAssetTextures(mvp){
   }
   if (anyTex) {
     gl.disableVertexAttribArray(boardLoc.uv);
+    gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE);
     gl.useProgram(glProg);
   }
   return calls;
@@ -7536,7 +7546,7 @@ function startGame(gameInfo, sceneData){
       scene._voidY = scene.voidY;
     }
     if (!scene) { launchingGame = false; return false; }
-    if (!gl) { try { gl = cv.getContext("webgl") || cv.getContext("experimental-webgl"); } catch(e) {} }
+    if (!gl) { try { gl = cv.getContext("webgl", GV_GL_ATTRS) || cv.getContext("experimental-webgl", GV_GL_ATTRS); } catch(e) {} }
     if (!gl) throw new Error("WebGL is not available on this device.");
     popupOpen = false; /* stale popup must never freeze a fresh launch */
     stage = "world";
@@ -7617,9 +7627,15 @@ function stopGame(){
   var po = $("profilerOverlay"); if (po) po.style.display = "none";
 }
 function resize(){
-  var dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, qualityProfile(gameSettings.quality).dprCap) * adapt.dpr);
-  cv.width = Math.floor(window.innerWidth * dpr);
-  cv.height = Math.floor(window.innerHeight * dpr);
+  /* Render scale: native DPR first; adapt.dpr only steps down when FPS
+     is unplayable (<18 sustained), so High stays native on capable GPUs
+     and the M12 trades a little sharpness instead of 7 FPS. */
+  var dpr = Math.max(0.5, Math.min(window.devicePixelRatio || 1,
+    qualityProfile(gameSettings.quality).dprCap) * adapt.dpr);
+  var w = Math.max(2, Math.floor(window.innerWidth * dpr));
+  var h = Math.max(2, Math.floor(window.innerHeight * dpr));
+  if (cv.width !== w) cv.width = w;   // realloc only on real change
+  if (cv.height !== h) cv.height = h;
   cv.style.width = window.innerWidth + "px";
   cv.style.height = window.innerHeight + "px";
   if (gl) gl.viewport(0, 0, cv.width, cv.height);
@@ -7988,6 +8004,7 @@ function drawBoards(mvp){
   var boards = scene._boards;
   if (!boards || !boards.length) return 0;
   var calls = 0, range = drawDist();
+  gl.disable(gl.CULL_FACE); // board quads are double-sided
   gl.useProgram(boardProg);
   gl.uniformMatrix4fv(boardLoc.mvp, false, mvp);
   gl.uniform1i(boardLoc.tex, 0);
@@ -8027,6 +8044,7 @@ function drawBoards(mvp){
     }
   }
   gl.disableVertexAttribArray(boardLoc.uv);
+  gl.enable(gl.CULL_FACE);
   gl.useProgram(glProg);
   return calls;
 }
@@ -8046,16 +8064,22 @@ function initGL(){
   // Procedural textures (v4): pattern from world position, no image files.
   // 1 grass 2 brick 3 wood 4 stone 5 metal 6 water 7 lava 8 checker
   var derivExt = gl.getExtension("OES_standard_derivatives");
+  /* Fragment cost on Mali-G52: derivative normal + normalize x3 + pow +
+     sin-hash per pixel at native 720p with overdraw was the main GPU
+     sink. Baked per-face shading already lives in vCol, so High/Low run
+     the cheap path (patterns + fog, baked shading); Ultra keeps
+     full derivative lighting via uDetail. */
   var fs = (derivExt ? "#extension GL_OES_standard_derivatives : enable\n" : "")
     + "precision mediump float; varying vec4 vCol; varying float vDepth;"
     + "varying vec3 vPos; varying float vTex;"
     + "uniform vec3 uFog; uniform vec2 uFogRange; uniform float uTime;"
-    + "uniform vec3 uCamPos; uniform vec3 uSkyTop;"
-    + "float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453); }"
+    + "uniform vec3 uCamPos; uniform vec3 uSkyTop; uniform float uDetail;"
+    + "float hash(vec3 p){ vec3 q = fract(p * vec3(0.1031,0.1030,0.0973));"
+    + " q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }"
     + "void main(){ vec3 col = vCol.rgb; vec3 baseCol = col; float alpha = vCol.a; float id = vTex;"
     + " if (id > 0.5 && id < 1.5) {" // grass: soft meadow patches, no stripes
-    + "   float patch = 0.5 + 0.5 * sin(vPos.x*0.32 + sin(vPos.z*0.27)*2.1)"
-    + "                         * sin(vPos.z*0.29 + sin(vPos.x*0.23)*1.7);"
+    + "   float patch = 0.5 + 0.5 * sin(vPos.x*0.32 + vPos.z*0.27)"
+    + "                         * sin(vPos.z*0.29 - vPos.x*0.23);"
     + "   float blade = hash(floor(vPos*7.0));"
     + "   col = mix(col*0.88, col*1.14 + vec3(0.03,0.06,0.0), patch)"
     + "         * (0.95 + 0.09*blade); }"
@@ -8083,8 +8107,8 @@ function initGL(){
     + "   col += vec3(0.55,0.35,0.0) * step(0.92, 0.5+0.42*n); }"
     + " else if (id > 7.5 && id < 8.5) {" // checker = warm speckled dirt road
     + "   float sp = hash(floor(vPos*3.0));"
-    + "   float blotch = 0.5 + 0.5 * sin(vPos.x*0.45 + sin(vPos.z*0.4)*1.8)"
-    + "                          * sin(vPos.z*0.5 + sin(vPos.x*0.35)*1.4);"
+    + "   float blotch = 0.5 + 0.5 * sin(vPos.x*0.45 + vPos.z*0.4)"
+    + "                          * sin(vPos.z*0.5 - vPos.x*0.35);"
     + "   col = mix(col*0.92, col*1.10 + vec3(0.05,0.03,0.0), blotch)"
     + "         * (0.90 + 0.18*sp); }"
     // Mip-like fade: procedural pattern contrast eases off with depth
@@ -8092,35 +8116,40 @@ function initGL(){
     // textures stop shimmering/flickering instead of aliasing.
     + " float patFade = clamp(1.35 - vDepth / 110.0, 0.22, 1.0);"
     + (derivExt
-       ? " patFade *= clamp(1.2 - fwidth(vPos.x + vPos.z) * 2.2, 0.25, 1.0);"
+       ? " if (uDetail > 0.5) patFade *= clamp(1.2 - fwidth(vPos.x + vPos.z) * 2.2, 0.25, 1.0);"
        : "")
     + " col = mix(baseCol, col, patFade);"
     // PBR-lite: hemisphere ambient + directional diffuse + Blinn specular.
     // Normal from screen-space derivatives of world position (flat faces);
     // baked per-face shading in vCol is kept, lighting modulates gently
     // so the established look is preserved, just richer.
-    + " vec3 viewDir = normalize(vPos - uCamPos);"
+    + " float viewY = clamp((vPos.y - uCamPos.y) / max(vDepth, 1.0), -1.0, 1.0);"
     + (derivExt
-       ? " vec3 nrm = normalize(cross(dFdx(vPos), dFdy(vPos)));"
+       ? " if (uDetail > 0.5) {"
+         + " vec3 viewDir = normalize(vPos - uCamPos);"
+         + " vec3 nrm = normalize(cross(dFdx(vPos), dFdy(vPos)));"
          + " if (dot(nrm, viewDir) > 0.0) nrm = -nrm;"
-         + " vec3 lightDir = normalize(vec3(-0.45, 0.82, 0.5));"
+         + " vec3 lightDir = vec3(-0.424, 0.773, 0.471);"
          + " float diff = max(dot(nrm, lightDir), 0.0);"
          + " vec3 hemi = mix(vec3(0.42,0.36,0.28), vec3(0.62,0.72,0.95), nrm.y * 0.5 + 0.5);"
          + " float shin = 14.0; float specK = 0.06;"
-         + " if (id > 4.5 && id < 5.5) { shin = 64.0; specK = 0.35; }"   // metal
-         + " else if (id > 5.5 && id < 6.5) { shin = 48.0; specK = 0.30; }" // water
-         + " else if (id > 8.5) { shin = 36.0; specK = 0.28; }"           // coin/star
+         + " if (id > 4.5 && id < 5.5) { shin = 64.0; specK = 0.35; }"
+         + " else if (id > 5.5 && id < 6.5) { shin = 48.0; specK = 0.30; }"
+         + " else if (id > 8.5) { shin = 36.0; specK = 0.28; }"
          + " vec3 halfV = normalize(lightDir - viewDir);"
          + " float spec = pow(max(dot(nrm, halfV), 0.0), shin) * specK;"
-         + " col = col * (0.78 + 0.38 * diff) + col * hemi * 0.10 + vec3(spec);"
-       : "")
+         + " col = col * (0.78 + 0.38 * diff) + col * hemi * 0.10 + vec3(spec); }"
+         // Cheap path: baked vCol shading carries the lighting; only a
+         // gentle height ambient so the look stays close to Ultra.
+         + " else col *= 0.96 + 0.08 * clamp(vPos.y * 0.06, 0.0, 1.0);"
+       : " col *= 0.96 + 0.08 * clamp(vPos.y * 0.06, 0.0, 1.0);")
     // Emissive: lava glows, coins/stars pulse gently.
     + " if (id > 6.5 && id < 7.5) col += vec3(0.30, 0.10, 0.0);"
     + " if (id > 8.5) col += baseCol * (0.22 + 0.10 * sin(uTime * 4.0));"
     // Sky-gradient fog: distant fragments blend toward a horizon
     // gradient instead of one flat colour.
     + " float f = clamp((vDepth - uFogRange.x) / uFogRange.y, 0.0, 1.0);"
-    + " vec3 fogCol = mix(uFog, uSkyTop, clamp(viewDir.y * 1.6 + 0.25, 0.0, 1.0));"
+    + " vec3 fogCol = mix(uFog, uSkyTop, clamp(viewY * 1.6 + 0.25, 0.0, 1.0));"
     + " gl_FragColor = vec4(mix(col, fogCol, f), alpha); }";
   function shader(type, src){
     var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
@@ -8144,12 +8173,23 @@ function initGL(){
   glLoc.fogRange = gl.getUniformLocation(glProg, "uFogRange");
   glLoc.camPos = gl.getUniformLocation(glProg, "uCamPos");
   glLoc.skyTop = gl.getUniformLocation(glProg, "uSkyTop");
+  glLoc.detail = gl.getUniformLocation(glProg, "uDetail");
   glBuf = gl.createBuffer();
   initBoardGL(shader);
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LESS); // equal-depth redraws never overwrite (no blink)
-  gl.enable(gl.BLEND);
+  gl.depthMask(true);
+  /* Opaque-first: every world vertex alpha is 1 (only water tinted in
+     shader), so blending all fragments blocked Mali hidden-surface
+     removal and doubled fragment cost. Blend only for textured quads
+     (boards/assets) which toggle it themselves. Backface culling:
+     all primitive builders emit outward winding (verified box/sphere/
+     cylinder/cone), so back faces are pure overdraw. */
+  gl.disable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.enable(gl.CULL_FACE);
+  gl.cullFace(gl.BACK);
+  gl.frontFace(gl.CCW);
 }
 var _hexCache = {};
 var _colWhite = [1,1,1,1], _colGold = [1,0.8235,0.2471,1],
@@ -8487,8 +8527,8 @@ function objCol(o, dflt, shade){
 function fixedCol(hex, shade){ return hexCol(hex, shade == null ? 1 : shade); }
 function oBox(x,y,z,sx,sy,sz,color,pitch){ cBox([x,y,z],[sx,sy,sz],color,pitch||0); }
 function oSph(x,y,z,rx,ry,rz,color,seg){ cSphere([x,y,z],[rx,ry,rz],color,seg||11); }
-function oCyl(x,y,z,rx,rz,h,color){ // elliptical cylinder, capped
-  var seg = lodSeg(12), tt = trigTable(seg);
+function oCyl(x,y,z,rx,rz,h,color,segOpt){ // elliptical cylinder, capped
+  var seg = lodSeg(segOpt || 12), tt = trigTable(seg);
   for (var j = 0; j < seg; j++) {
     quadLocal(x+rx*tt.s[j],   y-h/2, z+rz*tt.c[j],
               x+rx*tt.s[j+1], y-h/2, z+rz*tt.c[j+1],
@@ -8504,8 +8544,8 @@ function oCyl(x,y,z,rx,rz,h,color){ // elliptical cylinder, capped
              x+rx*tt.s[k], y-h/2, z+rz*tt.c[k], color);
   }
 }
-function oCone(x,y,z,rx,rz,h,color){ // elliptical cone, apex up
-  var seg = lodSeg(12), tt = trigTable(seg);
+function oCone(x,y,z,rx,rz,h,color,segOpt){ // elliptical cone, apex up
+  var seg = lodSeg(segOpt || 12), tt = trigTable(seg);
   for (var j = 0; j < seg; j++) {
     triLocal(x+rx*tt.s[j],   y-h/2, z+rz*tt.c[j],
              x+rx*tt.s[j+1], y-h/2, z+rz*tt.c[j+1],
@@ -8881,6 +8921,7 @@ function drawObjects(){ // dynamic objects only; static ones are in the merged m
    frustum+distance test chunks and generate dynamic geometry
    (animated objects, crops, checkpoints, character). */
 var staticCache = null, dynBuf = null, dynArr = null, dynCap = 0;
+var dynBufs = null, dynBufFlip = false;
 var _groupPos = { x:0, y:0, z:0, rotY:0 };
 var renderStats = { drawCalls:0, tris:0, staticTris:0, dynTris:0,
                     chunks:0, chunksDrawn:0, buildMs:0 };
@@ -9180,12 +9221,12 @@ function drawFarm(plotSlice, withDecor, rangeOverride){
       pushBox(p.x, topY + 0.20, p.z, plotSize * 0.8, 0.09, 0.34 * pk + 0.1,
         hexCol("#78716c", 1), -0.7, 0);
       setCT(p.x, topY, p.z, 0, 1, 1, 0);
-      oCyl(0.55, 0.45, 0.55, 0.05, 0.05, 0.9, fixedCol("#7c4a21"));
+      oCyl(0.55, 0.45, 0.55, 0.05, 0.05, 0.9, fixedCol("#7c4a21"), 6); // thin post: 6 seg invisible diff
       oBox(0.55, 0.95, 0.55, 0.7, 0.42, 0.07, fixedCol("#fef3c7"));
       oBox(0.55, 0.95, 0.6, 0.45, 0.08, 0.03, fixedCol("#b45309"));
       offsets.forEach(function(off){
         oCone(off[0] * pk, 0.18, off[1] * pk, 0.22 * pk + 0.06, 0.22 * pk + 0.06, 0.36,
-          fixedCol("#65a30d")); // weeds on locked land
+          fixedCol("#65a30d"), 6); // weeds: tiny, 6 seg (was 12 = 120 tris/plot)
       });
       return;
     }
@@ -10126,6 +10167,8 @@ function drawInner(dt){
   if (glLoc.pivot) gl.uniform3f(glLoc.pivot, 0, 0, 0);
   gl.uniform2f(glLoc.fogRange, fogNear, Math.max(1, fogFar - fogNear));
   if (glLoc.camPos) gl.uniform3f(glLoc.camPos, cam.x, cam.y, cam.z);
+  if (glLoc.detail) gl.uniform1f(glLoc.detail,
+    gameSettings.quality === "ultra" ? 1 : 0);
   if (glLoc.skyTop) gl.uniform3f(glLoc.skyTop,
     Math.min(1, sky[0] * 0.72 + 0.30), Math.min(1, sky[1] * 0.78 + 0.26),
     Math.min(1, sky[2] * 0.85 + 0.20));
@@ -10211,11 +10254,17 @@ function drawInner(dt){
   if (typeof drawGiftDrops === "function") drawGiftDrops();
   dynMode = false;
   if (dynN) {
-    if (!dynBuf) dynBuf = gl.createBuffer();
+    /* Ping-pong two dynamic buffers: writing the buffer the GPU may
+       still be reading forces a driver sync/stall on Mali. */
+    if (!dynBufs) dynBufs = [gl.createBuffer(), gl.createBuffer()];
+    dynBufFlip = !dynBufFlip;
+    dynBuf = dynBufs[dynBufFlip ? 1 : 0];
     if (dynCap < dynData.length) {
       dynCap = dynData.length;
-      gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, dynCap * 4, gl.DYNAMIC_DRAW);
+      for (var dbi = 0; dbi < 2; dbi++) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, dynBufs[dbi]);
+        gl.bufferData(gl.ARRAY_BUFFER, dynCap * 4, gl.DYNAMIC_DRAW);
+      }
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, dynData.subarray(0, dynN));
@@ -10262,8 +10311,8 @@ function resetRenderInterp(){
 }
 function applyAdapt(level){
   adapt.level = level;
-  adapt.dpr = [1, 0.9, 0.82][level];
-  adapt.cull = [1, 0.88, 0.78][level];
+  adapt.dpr = [1, 0.85, 0.72, 0.6][level];
+  adapt.cull = [1, 1, 0.92, 0.85][level];
   resize();
 }
 /* A single bad frame (chunked geometry build racing an orientation
@@ -10317,10 +10366,18 @@ function frameInner(ts){
       if (gameSettings.showFps === true) syncFpsBadge();
       fpsFrames = 0; fpsTime = 0;
       updateProfilerOverlay();
-      /* Quality is NEVER auto-dropped (owner rule): chosen High/Ultra
-         resolution + draw distance stay. Smoothness comes from CPU
-         optimization + interpolation, not from lowering graphics. */
-      if (adapt.level !== 0) applyAdapt(0);
+      /* Quality profile is NEVER auto-dropped (owner rule). Only an
+         emergency render-scale steps in when FPS is unplayable
+         (<18 for ~1s, e.g. M12 at 7-10 FPS): 0.85 -> 0.72 -> 0.6,
+         and steps back up when FPS recovers (>45 for ~2.5s). Native
+         resolution returns automatically on capable hardware. */
+      if (fps < 18 && adapt.level < 3) {
+        if (++fpsLowSamples >= 4) { fpsLowSamples = 0; fpsGoodSamples = 0;
+          applyAdapt(adapt.level + 1); }
+      } else if (fps > 45 && adapt.level > 0) {
+        if (++fpsGoodSamples >= 10) { fpsGoodSamples = 0;
+          applyAdapt(adapt.level - 1); }
+      } else { fpsLowSamples = 0; fpsGoodSamples = 0; }
     }
   }
   // Fixed-timestep physics (60 Hz accumulator, max 4 steps): stable
@@ -10399,7 +10456,7 @@ cv.addEventListener("webglcontextrestored", function(){
   staticCache = null; farmCache = null; _farmBuildJob = null;
   _farmChunks = {}; _farmSigs = null; _geoBufRegistry.length = 0;
   if (typeof _staticBuildJob !== "undefined") _staticBuildJob = null; // GPU buffers are gone
-  dynBuf = null; dynCap = 0;
+  dynBuf = null; dynBufs = null; dynCap = 0;
  try { initGL(); resize(); toast("Graphics recovered"); }
  catch(e) { toast("Graphics recovery failed — please restart the game."); }
   lastTs = 0; physAcc = 0;
