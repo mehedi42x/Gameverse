@@ -1,12 +1,12 @@
 # FarmVerse
 
-**Multiplayer 3D farming (v2.3.1):** 6-player lobbies — 20 online
+**Multiplayer 3D farming (v2.4.0):** 6-player lobbies — 20 online
 players split into lobbies of 6/6/6/2, and when players leave, the
 lobby is refilled from a smaller lobby (you move with your land).
 One long central road, **3 lands on each side**, each land enclosed
 by a **vine-covered wooden fence** with a gate to the road and a
 **small house**, your name written on the board in front of your
-land, **48 small plots per land split both sides of a thin
+land, **60 small plots per land split both sides of a thin
 middle path** (24 + 24; first **12 open**, then groups of 12 unlock
 together for Farm Coins), big and small trees around
 the map, square open-front **STORE** + **SELL STORE** rooms at the far end
