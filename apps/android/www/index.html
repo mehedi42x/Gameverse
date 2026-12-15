@@ -386,6 +386,8 @@ input:focus{border-color:var(--vio)}
   <div class="setRow"><span>Music<small>Background music</small></span><button class="setSwitch" id="musicToggle" aria-label="Toggle music"></button></div>
   <div class="setRow"><span>Sound effects<small>Jump and game sounds</small></span><button class="setSwitch" id="soundToggle" aria-label="Toggle sound effects"></button></div>
   <div class="setRow"><span>Graphics quality<small>High = sharper, longer view</small></span><select id="qualitySel"><option value="low">Low</option><option value="high">High</option></select></div>
+  <div class="setRow"><span>Performance<small>Frames per second on this phone</small></span><b id="fpsVal">— FPS</b></div>
+  <div class="setRow"><span>Auto quality<small>Drop to Low if FPS stays low</small></span><button class="setSwitch" id="autoQualityToggle" aria-label="Toggle auto quality"></button></div>
   <div class="setRow" style="display:block"><span>Character</span>
    <div class="charSwitch">
     <button id="charBoyGame"><img src="assets/boy.webp" alt="Boy" />Boy</button>
@@ -484,7 +486,7 @@ function req(base, path, opts){
           if(e && e.name === "AbortError") throw new Error("Server is taking too long. Check your connection and try again.");
           throw e; })
   .then(function(res){ return res.json().catch(function(){ return {}; }).then(function(data){
-    if (!res.ok || data.ok === false) { var e = new Error(data.error || ("Request failed (" + res.status + ")")); e.code = data.code; throw e; }
+    if (!res.ok || data.ok === false) { var e = new Error(data.error || ("Request failed (" + res.status + ")")); e.code = data.code; e.status = res.status; e.data = data; throw e; }
     return data; }); })
   .catch(function(e){ if (e instanceof TypeError) throw new Error("No connection to GameVerse servers. Check your internet and try again."); throw e; });
 }
@@ -497,7 +499,7 @@ function saveSession(token, user){
   if (user && user.characterType) { state.character = user.characterType; localStorage.setItem("gv_character", state.character); }
 }
 function username(){ return state.guest ? "Guest" : (state.user ? state.user.username : "Player"); }
-function enterHome(){ renderCharacter(); renderProfile(); loadGames(); loadGvBalance(); show("homeScreen"); }
+function enterHome(){ renderCharacter(); renderProfile(); loadGames(); loadGvBalance(); flushSaveQueue(); show("homeScreen"); }
 function renderCharacter(){
   ["charBoy","charBoy2"].forEach(function(id){ if($(id)) $(id).classList.toggle("selected", state.character === "boy"); });
   ["charGirl","charGirl2"].forEach(function(id){ if($(id)) $(id).classList.toggle("selected", state.character === "girl"); });
@@ -813,7 +815,17 @@ function loadStudio(){
    kept for rollback; a failed update never destroys the working one.
    ===================================================================== */
 var RUNTIME_VERSION = "1.0.0";
-var activeDownloads = {}; // gameId -> {ctrl} duplicate-download prevention
+var activeDownloads = {}; // gameId -> {ctrl, pauseRequested} duplicate prevention
+var partialDownloads = {}; // gameId -> {version, hash, chunks:[Uint8Array], received}
+function pauseDownload(gameId){
+  var act = activeDownloads[gameId];
+  if (act) { act.pauseRequested = true; if (act.ctrl) act.ctrl.abort(); }
+}
+function cancelDownload(gameId){
+  var act = activeDownloads[gameId];
+  if (act) { act.pauseRequested = false; if (act.ctrl) act.ctrl.abort(); }
+  delete partialDownloads[gameId];
+}
 function installedRegistry(){
   try { return JSON.parse(localStorage.getItem("gv_installed") || "{}"); } catch(e){ return {}; }
 }
@@ -915,31 +927,42 @@ function showDownloadSheet(g, manifest, opts){
    '<div class="bar" id="dlBarWrap" style="display:none"><i id="dlBar" style="width:0%"></i></div>' +
    '<div class="dlStatus" id="dlStatus"></div>' +
    '<button class="btn" id="dlStartBtn">' + (opts.update ? "⬇ Download update" : "⬇ Download & Play") + '</button>' +
+   '<button class="btn outline" id="dlPauseBtn" style="display:none">⏸ Pause</button>' +
    '<button class="btn outline" id="dlCancelBtn">Cancel</button>');
   storageFreeText().then(function(t){ var el = $("dlFree"); if (el) el.textContent = t; });
-  $("dlCancelBtn").onclick = function(){
-    var act = activeDownloads[g.id];
-    if (act && act.ctrl) act.ctrl.abort();
-    closeModal();
-  };
+  $("dlCancelBtn").onclick = function(){ cancelDownload(g.id); closeModal(); };
+  $("dlPauseBtn").onclick = function(){ pauseDownload(g.id); };
   $("dlStartBtn").onclick = function(){
     var btn = $("dlStartBtn"); btn.disabled = true; btn.textContent = "Downloading…";
     $("dlBarWrap").style.display = "block";
+    $("dlPauseBtn").style.display = "block";
     downloadAndInstall(g, manifest, function(pct, status){
       var bar = $("dlBar"), st = $("dlStatus");
       if (bar && pct != null) bar.style.width = Math.min(100, pct) + "%";
       if (st && status) st.textContent = status;
     }).then(function(){
+      var pb = $("dlPauseBtn"); if (pb) pb.style.display = "none";
       closeModal();
       toast((opts.update ? "Updated to v" : "Installed v") + manifest.packageVersion + " ✓");
       if (state.currentScreen === "myGamesScreen") renderMyGames();
       if (state.currentScreen === "detailsScreen") renderPkgInfo(g);
       if (!opts.update) launchInstalled(g.id);
     }).catch(function(e){
-      var st = $("dlStatus");
-      if (e && e.name === "AbortError") { if (st) st.textContent = "Download cancelled."; }
-      else if (st) st.textContent = "Failed: " + e.message + (inst ? " Your installed v" + inst.version + " still works." : "");
-      btn.disabled = false; btn.textContent = "↻ Retry download";
+      var st = $("dlStatus"), pb = $("dlPauseBtn");
+      if (pb) pb.style.display = "none";
+      if (e && e.name === "DownloadPaused") {
+        if (st) st.textContent = "Paused at " + fmtBytes(e.received || 0) +
+          " — Resume continues where it stopped.";
+        btn.disabled = false; btn.textContent = "▶ Resume download";
+      } else if (e && e.name === "AbortError") {
+        if (st) st.textContent = "Download cancelled.";
+        btn.disabled = false; btn.textContent = "↻ Retry download";
+      } else {
+        if (st) st.textContent = "Failed: " + e.message +
+          " Retry resumes from where it stopped." +
+          (inst ? " Your installed v" + inst.version + " still works." : "");
+        btn.disabled = false; btn.textContent = "↻ Retry download";
+      }
     });
   };
 }
@@ -950,45 +973,82 @@ function downloadAndInstall(g, manifest, onProgress){
       manifest.minimumRuntimeVersion + "). Please update the app."));
   }
   var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
-  activeDownloads[g.id] = { ctrl: ctrl };
+  var act = { ctrl: ctrl, pauseRequested: false };
+  activeDownloads[g.id] = act;
   var cleanup = function(){ delete activeDownloads[g.id]; };
+  // Resume state: keep partial bytes across pause/failure for this exact
+  // version+hash; a different version/hash starts fresh.
+  var part = partialDownloads[g.id];
+  if (!part || part.version !== manifest.packageVersion ||
+      (manifest.contentHash && part.hash && part.hash !== manifest.contentHash)) {
+    part = partialDownloads[g.id] = { version: manifest.packageVersion,
+      hash: manifest.contentHash || "", chunks: [], received: 0 };
+  }
   var session = state.token
     ? api("/api/games/" + encodeURIComponent(g.id) + "/download-session", { method: "POST", body: {} })
         .catch(function(){ return null; })
     : Promise.resolve(null);
   return session.then(function(){
-    onProgress(0, "Downloading…");
+    onProgress(manifest.packageSize ? part.received / manifest.packageSize * 100 : 0,
+      part.received ? "Resuming download…" : "Downloading…");
     var headers = {};
     if (state.token) headers["authorization"] = "Bearer " + state.token;
+    if (part.received > 0) headers["range"] = "bytes=" + part.received + "-";
     return fetch(API + manifest.downloadUrl, { headers: headers,
       signal: ctrl ? ctrl.signal : undefined });
   }).then(function(res){
-    if (!res.ok) throw new Error("Download failed (" + res.status + ")");
-    var total = Number(manifest.packageSize) || 0, received = 0, text = "";
-    if (!res.body || !res.body.getReader) {
-      return res.text().then(function(t){ onProgress(100, "Downloaded"); return t; });
+    if (res.status === 416 && part.received > 0) {
+      // Partial is stale on the server side: restart clean once.
+      part.chunks = []; part.received = 0;
+      var headers = {};
+      if (state.token) headers["authorization"] = "Bearer " + state.token;
+      return fetch(API + manifest.downloadUrl, { headers: headers,
+        signal: ctrl ? ctrl.signal : undefined });
     }
-    var reader = res.body.getReader(), decoder = new TextDecoder();
+    return res;
+  }).then(function(res){
+    if (!res.ok) throw new Error("Download failed (" + res.status + ")");
+    if (part.received > 0 && res.status !== 206) {
+      // Server ignored Range: restart from byte 0 with this response.
+      part.chunks = []; part.received = 0;
+    }
+    var total = Number(manifest.packageSize) || 0;
+    if (!res.body || !res.body.getReader) {
+      return res.arrayBuffer().then(function(buf){
+        var bytes = new Uint8Array(buf);
+        if (res.status === 206) { part.chunks.push(bytes); part.received += bytes.length; }
+        else { part.chunks = [bytes]; part.received = bytes.length; }
+        onProgress(100, "Downloaded");
+      });
+    }
+    var reader = res.body.getReader();
     var pump = function(){
       return reader.read().then(function(r){
-        if (r.done) { text += decoder.decode(); return text; }
-        received += r.value.length;
-        text += decoder.decode(r.value, { stream: true });
-        onProgress(total ? received / total * 100 : null,
-          "Downloading… " + fmtBytes(received) + (total ? " / " + fmtBytes(total) : ""));
+        if (r.done) return;
+        part.chunks.push(r.value); part.received += r.value.length;
+        onProgress(total ? part.received / total * 100 : null,
+          "Downloading… " + fmtBytes(part.received) + (total ? " / " + fmtBytes(total) : ""));
         return pump();
       });
     };
     return pump();
-  }).then(function(text){
+  }).then(function(){
+    var all = new Uint8Array(part.received), off = 0;
+    part.chunks.forEach(function(c){ all.set(c, off); off += c.length; });
+    var text = new TextDecoder().decode(all);
     onProgress(100, "Verifying package…");
     return sha256Hex(text).then(function(hash){
       if (hash && manifest.contentHash && hash !== manifest.contentHash) {
+        delete partialDownloads[g.id]; // corrupt bytes: never resume them
         throw new Error("Package integrity check failed (hash mismatch). Nothing was installed.");
       }
       var scene;
-      try { scene = JSON.parse(text); } catch(e){ throw new Error("Downloaded package is corrupted."); }
+      try { scene = JSON.parse(text); } catch(e){
+        delete partialDownloads[g.id];
+        throw new Error("Downloaded package is corrupted.");
+      }
       if (!scene || !Array.isArray(scene.platforms) || !scene.platforms.length) {
+        delete partialDownloads[g.id];
         throw new Error("Downloaded package has no playable scene.");
       }
       onProgress(100, "Installing…");
@@ -1001,6 +1061,7 @@ function downloadAndInstall(g, manifest, onProgress){
         })
         .then(function(){ return deletePkg(g.id, tmpVersion); })
         .then(function(){
+          delete partialDownloads[g.id];
           // Commit registry last — until here the old version stays live.
           var reg = installedRegistry(), prev = reg[g.id];
           reg[g.id] = { gameId: g.id, title: manifest.name || g.title,
@@ -1021,7 +1082,100 @@ function downloadAndInstall(g, manifest, onProgress){
         });
     });
   }).then(function(v){ cleanup(); return v; },
-          function(e){ cleanup(); throw e; });
+          function(e){
+            cleanup();
+            if (e && e.name === "AbortError" && act.pauseRequested) {
+              var paused = new Error("Download paused");
+              paused.name = "DownloadPaused"; paused.received = part.received;
+              throw paused; // partial kept for Resume
+            }
+            if (e && e.name === "AbortError") delete partialDownloads[g.id];
+            // Other failures keep the partial so Retry resumes.
+            throw e;
+          });
+}
+/* ---- Cloud saves: checkpoint progress, local-first + cloud sync ----
+   Local save (gv_save_<gameId>) is written immediately at each checkpoint;
+   when signed in + online it syncs to PUT /api/player/games/:id/save with
+   optimistic baseVersion. Offline/guest saves queue in gv_save_queue and
+   flush on reconnect/login. On launch the newer save (local vs cloud,
+   by updatedAt) wins. Economy is never part of a save. */
+var pendingSaveApply = null; // save to restore on next startGame(game, scene)
+function localSave(gameId){
+  try { return JSON.parse(localStorage.getItem("gv_save_" + gameId) || "null"); }
+  catch(e){ return null; }
+}
+function writeLocalSave(gameId, save){
+  try { localStorage.setItem("gv_save_" + gameId, JSON.stringify(save)); } catch(e) {}
+}
+function saveQueue(){
+  try { return JSON.parse(localStorage.getItem("gv_save_queue") || "[]"); } catch(e){ return []; }
+}
+function queueSave(gameId){
+  var q = saveQueue();
+  if (q.indexOf(gameId) < 0) { q.push(gameId);
+    try { localStorage.setItem("gv_save_queue", JSON.stringify(q)); } catch(e) {} }
+}
+function dequeueSave(gameId){
+  var q = saveQueue().filter(function(id){ return id !== gameId; });
+  try { localStorage.setItem("gv_save_queue", JSON.stringify(q)); } catch(e) {}
+}
+function syncSave(gameId){
+  var save = localSave(gameId);
+  if (!save) { dequeueSave(gameId); return Promise.resolve(false); }
+  if (!state.token || !navigator.onLine) { queueSave(gameId); return Promise.resolve(false); }
+  return api("/api/player/games/" + encodeURIComponent(gameId) + "/save",
+    { method: "PUT", body: { save: save, baseVersion: save.cloudVersion || 0 } })
+  .then(function(d){
+    save.cloudVersion = d.version; writeLocalSave(gameId, save);
+    dequeueSave(gameId); return true;
+  }).catch(function(e){
+    if (e && e.status === 409) {
+      // Another device saved meanwhile: newer updatedAt wins.
+      return api("/api/player/games/" + encodeURIComponent(gameId) + "/save")
+      .then(function(d){
+        if (d.save && (d.save.updatedAt || "") > (save.updatedAt || "")) {
+          d.save.cloudVersion = d.version; writeLocalSave(gameId, d.save);
+          dequeueSave(gameId); return true;
+        }
+        save.cloudVersion = d.version; writeLocalSave(gameId, save);
+        return syncSave(gameId);
+      }).catch(function(){ queueSave(gameId); return false; });
+    }
+    queueSave(gameId); return false;
+  });
+}
+function flushSaveQueue(){
+  if (!state.token || !navigator.onLine) return;
+  saveQueue().slice().forEach(function(id){ syncSave(id); });
+}
+window.addEventListener("online", flushSaveQueue);
+function recordProgress(){
+  if (!currentGame || !game) return;
+  var prev = localSave(currentGame.id) || {};
+  var save = { checkpoint: game.cp, time: Math.round(game.time * 10) / 10,
+    falls: game.falls, gameVersion: currentGame.version || "",
+    updatedAt: new Date().toISOString(),
+    cloudVersion: prev.cloudVersion || 0 };
+  writeLocalSave(currentGame.id, save);
+  syncSave(currentGame.id);
+}
+function loadSaveForLaunch(gameId){
+  var local = localSave(gameId);
+  if (!state.token || !navigator.onLine) return Promise.resolve(local);
+  return api("/api/player/games/" + encodeURIComponent(gameId) + "/save",
+    { timeout: 4000 })
+  .then(function(d){
+    if (d.save && (!local || (d.save.updatedAt || "") > (local.updatedAt || ""))) {
+      d.save.cloudVersion = d.version; writeLocalSave(gameId, d.save);
+      return d.save;
+    }
+    if (local && (local.updatedAt || "") > ((d.save && d.save.updatedAt) || "")) {
+      local.cloudVersion = d.version; writeLocalSave(gameId, local);
+      syncSave(gameId);
+    }
+    return local;
+  }).catch(function(){ return local; });
 }
 function launchInstalled(gameId){
   var inst = installedRegistry()[gameId];
@@ -1038,8 +1192,11 @@ function launchInstalled(gameId){
     var reg = installedRegistry();
     if (reg[gameId]) { reg[gameId].lastPlayedAt = new Date().toISOString(); saveRegistry(reg); }
     var p = played(); if (p.indexOf(gameId) < 0) { p.push(gameId); localStorage.setItem("gv_played", JSON.stringify(p)); }
-    startGame({ id: gameId, title: inst.title, version: inst.version }, scene);
-    return true;
+    return loadSaveForLaunch(gameId).then(function(save){
+      pendingSaveApply = save;
+      startGame({ id: gameId, title: inst.title, version: inst.version }, scene);
+      return true;
+    });
   }).catch(function(){
     // Corrupted/missing payload: offer clean re-download, keep registry honest.
     toast("Installed package could not be loaded — please download it again.");
@@ -1188,6 +1345,10 @@ function syncGameSettingsUI(){
   $("musicToggle").classList.toggle("on", !!gameSettings.music);
   $("soundToggle").classList.toggle("on", !!gameSettings.sound);
   $("qualitySel").value = gameSettings.quality;
+  var aqt = $("autoQualityToggle");
+  if (aqt) aqt.classList.toggle("on", gameSettings.autoQuality !== false);
+  var fv = $("fpsVal");
+  if (fv) fv.textContent = (window.__gvFps ? window.__gvFps + " FPS" : "— FPS");
   $("charBoyGame").classList.toggle("on", state.character === "boy");
   $("charGirlGame").classList.toggle("on", state.character === "girl");
 }
@@ -1225,6 +1386,10 @@ $("chatInput").addEventListener("keydown", function(e){
 addChatMsg("<b>GameVerse:</b> Welcome! Tap ⚙️ for settings, restart or leave.");
 $("camSens").oninput = function(){ gameSettings.sens = Number(this.value) || 1; saveGameSettings(); };
 $("qualitySel").onchange = function(){ gameSettings.quality = this.value; saveGameSettings(); resize(); };
+on("autoQualityToggle", function(){
+  gameSettings.autoQuality = gameSettings.autoQuality === false;
+  saveGameSettings(); syncGameSettingsUI();
+});
 [["invertToggle","invert"],["musicToggle","music"],["soundToggle","sound"]].forEach(function(pair){
   $(pair[0]).onclick = function(){
     gameSettings[pair[1]] = !gameSettings[pair[1]];
@@ -1250,7 +1415,7 @@ var joy = { x:0, y:0, active:false };
 var cam = { yaw:0, pitch:0.32, dist:9.5, x:0, y:0, z:0, init:false };
 var P = { walk:6.2, sprint:9, grav:22, jump:8.6, half:0.35, height:1.8 };
 var frameDt = 0.016, popupOpen = false;
-var gameSettings = { sens:1, music:true, sound:true, quality:"high", invert:false };
+var gameSettings = { sens:1, music:true, sound:true, quality:"high", invert:false, autoQuality:true };
 try { var _gs = JSON.parse(localStorage.getItem("gv_game_settings") || "{}");
   for (var _k in gameSettings) if (_gs[_k] !== undefined) gameSettings[_k] = _gs[_k]; } catch(e) {}
 function saveGameSettings(){ try { localStorage.setItem("gv_game_settings", JSON.stringify(gameSettings)); } catch(e) {} }
@@ -1285,6 +1450,25 @@ function startGame(gameInfo, sceneData){
   if (!scene) return;
   if (!gl) { alert("WebGL is not available on this device."); return; }
   game = newGame(); respawn();
+  if (gameInfo && sceneData) {
+    var sv = pendingSaveApply; pendingSaveApply = null;
+    if (sv && typeof sv.checkpoint === "number" && sv.checkpoint >= 0 &&
+        sv.checkpoint < checkpoints().length) {
+      game.cp = sv.checkpoint;
+      game.time = Number(sv.time) || 0;
+      game.falls = Number(sv.falls) || 0;
+      game.started = game.time > 0;
+      respawn();
+      toast("Progress restored — checkpoint " + (game.cp + 1) + " ☁️");
+    }
+  } else if (currentGame) {
+    // Restart / Play again: fresh run, clear saved progress.
+    var old = localSave(currentGame.id) || {};
+    writeLocalSave(currentGame.id, { checkpoint: -1, time: 0, falls: 0,
+      gameVersion: currentGame.version || "",
+      updatedAt: new Date().toISOString(), cloudVersion: old.cloudVersion || 0 });
+    syncSave(currentGame.id);
+  }
   $("winOverlay").style.display = "none";
   closePopups();
   setOrientation("landscape");
@@ -1293,7 +1477,7 @@ function startGame(gameInfo, sceneData){
   cancelAnimationFrame(raf); lastTs = 0;
   raf = requestAnimationFrame(frame);
 }
-function stopGame(){ cancelAnimationFrame(raf); closePopups(); setOrientation("portrait"); }
+function stopGame(){ if (game && game.cp >= 0 && !game.won) recordProgress(); cancelAnimationFrame(raf); closePopups(); setOrientation("portrait"); }
 function resize(){
   var dpr = Math.min(window.devicePixelRatio || 1, gameSettings.quality === "low" ? 1 : 2);
   cv.width = Math.floor(window.innerWidth * dpr);
@@ -1395,11 +1579,12 @@ function step(dt){
   }
   game.coyote = game.grounded ? 0.1 : Math.max(0, game.coyote - dt);
 
-  var cps = checkpoints();
+  var cps = checkpoints(), prevCp = game.cp;
   for (i = 0; i < cps.length; i++) {
     if (i > game.cp && Math.hypot(game.x - cps[i].x, game.z - cps[i].z) < 3.2
         && Math.abs(game.y - cps[i].y) < 3) game.cp = i;
   }
+  if (game.cp > prevCp) recordProgress();
   if (game.y < scene._voidY || game.y < game.groundY - 22) { game.falls++; respawn(); }
   var f = scene.finish;
   if (Math.abs(game.x - f.x) < f.w / 2 && Math.abs(game.z - f.z) < f.d / 2
@@ -1417,6 +1602,14 @@ function win(){
   var best = Number(localStorage.getItem(key) || 0);
   var isBest = !best || t < best;
   if (isBest) localStorage.setItem(key, String(t));
+  if (currentGame) {
+    var oldSave = localSave(currentGame.id) || {};
+    writeLocalSave(currentGame.id, { checkpoint: -1, time: 0, falls: 0,
+      finished: true, bestTime: Math.round(Math.min(best || t, t) * 10) / 10,
+      gameVersion: currentGame.version || "",
+      updatedAt: new Date().toISOString(), cloudVersion: oldSave.cloudVersion || 0 });
+    syncSave(currentGame.id);
+  }
   $("winText").textContent = "Time: " + t.toFixed(1) + "s · Falls: " + game.falls +
     (isBest ? " · New best time! 🎉" : " · Best: " + best.toFixed(1) + "s");
   $("winOverlay").style.display = "flex";
@@ -1830,10 +2023,31 @@ function draw(dt){
   else gl.uniform2f(glLoc.fogRange, 60, 170);
   gl.drawArrays(gl.TRIANGLES, 0, verts.length / 7);
 }
+var fpsFrames = 0, fpsTime = 0, fpsLowSamples = 0;
 function frame(ts){
   if (!game) return;
-  var dt = lastTs ? Math.min((ts - lastTs) / 1000, 0.033) : 0.016;
+  var rawDt = lastTs ? (ts - lastTs) / 1000 : 0.016;
+  var dt = Math.min(rawDt, 0.033);
   lastTs = ts; frameDt = dt;
+  // FPS meter + optional auto quality drop (High -> Low, never auto-raise).
+  if (rawDt > 0 && rawDt < 1) {
+    fpsFrames++; fpsTime += rawDt;
+    if (fpsTime >= 0.5) {
+      var fps = Math.round(fpsFrames / fpsTime);
+      window.__gvFps = fps; fpsFrames = 0; fpsTime = 0;
+      var fv = $("fpsVal");
+      if (fv && popupOpen) fv.textContent = fps + " FPS";
+      if (gameSettings.autoQuality !== false && gameSettings.quality === "high" &&
+          fps < 28) {
+        if (++fpsLowSamples >= 3) {
+          fpsLowSamples = 0;
+          gameSettings.quality = "low"; saveGameSettings(); resize();
+          syncGameSettingsUI();
+          toast("Auto quality: switched to Low for smoother FPS (" + fps + ")");
+        }
+      } else fpsLowSamples = 0;
+    }
+  }
   if (!popupOpen) step(dt); // popups pause gameplay + timer, loop keeps drawing
   draw(dt);
   raf = requestAnimationFrame(frame);
