@@ -226,3 +226,14 @@
 - Task 207: TESTING
 - Task 208: TESTING
 Phase3 increment (2026-12-15): renderer abstraction + software/headless renderer, scene-v4 minimal loader, AABB physics + protected character controller (walk4.2/sprint6/jump1.20m), animation state machine, orbit camera/input/audio interface/asset manager/profiler in native/engine/include/gv/{renderer,physics,scene_loader,systems}.hpp. CMake build + ctest PASS locally. Honest: OpenGL ES/WebGL2 native renderer, full JSON lib, rigged animation, spatial audio, GPU profiling still pending — Tasks 025-050 remain IN PROGRESS.
+Phase4-6 increment (2026-12-15): C++20 SDK expanded (capabilities, quest/
+inventory/shop/farming/NPC/UI/multiplayer/save/economy APIs) + 3 runnable
+examples; native sandbox ABI validator + fuel/memory limits
+(native/sandbox/include/gv/sandbox.hpp); visual scripting graph->IR compiler
+native (gv/visual_ir.hpp) and backend (compileVisual -> sandboxed bytecode);
+Studio C++20/C/Visual editor modes with templates + node palette; backend
+compile/deploy/publish language-aware (c/cpp/visual) with rescan. Verified:
+native ctest 5/5, backend clogic tests 7/7. Honest: safe C++ subset to
+bytecode transition, not full ISO C++->WASM; WASM runtime selection/
+benchmark, node-canvas editor, device sandbox testing pending.
+Tasks 051-087 remain IN PROGRESS.
