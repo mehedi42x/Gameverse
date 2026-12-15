@@ -1,0 +1,315 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import worker, { validateScene, SCENE_OBJECT_TYPES } from "../src/index.ts";
+import { hashToken } from "../src/auth.ts";
+
+// FarmVerse part A: scene v4 + scene.farming contract. The backend
+// validates the farming block (plots/shop/market/crops) and the new
+// plot/shop/market/barn object types; protected Boy/Girl and
+// engine-control keys stay rejected anywhere, including inside farming.
+
+// Minimal in-memory D1 fake covering exactly the deploy/publish/scene SQL
+// (same pattern as scene-v4.test.ts).
+function fakeDb() {
+  const users = new Map<string, any>();
+  const sessions = new Map<string, string>();
+  const games = new Map<string, any>();
+  const versions = new Map<string, any>();
+  const stmt = (sql: string) => ({
+    args: [] as any[],
+    bind(...a: any[]) { this.args = a; return this; },
+    async first() {
+      const a = this.args;
+      if (sql.includes("FROM sessions")) {
+        const uid = sessions.get(a[0] as string);
+        return uid ? { ...users.get(uid), avatar_url: null } : null;
+      }
+      if (sql.includes("SELECT * FROM games WHERE id")) return games.get(a[0]) ?? null;
+      if (sql.includes("FROM game_versions WHERE id")) return versions.get(a[0]) ?? null;
+      if (sql.includes("JOIN game_versions")) {
+        const g = games.get(a[0]);
+        if (!g || g.status !== "published") return null;
+        const v = versions.get(g.current_version_id);
+        if (!v || v.status !== "published") return null;
+        return { id: g.id, title: g.title, version: v.version,
+          manifest_json: v.manifest_json, scene_json: v.scene_json };
+      }
+      throw new Error("unhandled first: " + sql);
+    },
+    async all() { return { results: [] }; },
+    async run() {
+      const a = this.args;
+      if (sql.startsWith("INSERT INTO game_versions")) {
+        for (const v of versions.values()) {
+          if (v.game_id === a[1] && v.version === a[2]) {
+            throw new Error("UNIQUE constraint failed: game_versions.game_id, game_versions.version");
+          }
+        }
+        versions.set(a[0], { id: a[0], game_id: a[1], version: a[2],
+          manifest_json: a[3], scene_json: a[4], status: "in_review",
+          created_at: "now", published_at: null });
+      } else if (sql.includes("status = 'superseded'")) {
+        for (const v of versions.values()) {
+          if (v.game_id === a[0] && v.status === "published" && v.id !== a[1]) v.status = "superseded";
+        }
+      } else if (sql.includes("SET status = 'published', published_at")) {
+        versions.get(a[0]).status = "published";
+      } else if (sql.startsWith("UPDATE games SET status = 'published'")) {
+        const g = games.get(a[1]); g.status = "published"; g.current_version_id = a[0];
+      } else {
+        throw new Error("unhandled run: " + sql);
+      }
+      return { success: true };
+    },
+  });
+  return {
+    users, sessions, games, versions,
+    prepare: (sql: string) => stmt(sql),
+    batch: async (stmts: any[]) => { for (const s of stmts) await s.run(); },
+  };
+}
+
+async function setup() {
+  const db = fakeDb();
+  db.users.set("u1", { id: "u1", email: "owner@x.com", username: "owner",
+    password_hash: "x", character_type: "boy", developer_enabled: 1,
+    is_admin: 0, suspended_at: null, created_at: "now" });
+  db.sessions.set(await hashToken("token-u1"), "u1");
+  db.games.set("g1", { id: "g1", developer_id: "u1", title: "FarmVerse",
+    status: "draft", current_version_id: null, max_players: 50 });
+  const env = { DB: db as any, ALLOWED_ORIGIN: "https://example.com" };
+  const call = async (method: string, path: string, body?: unknown) => {
+    const res = await worker.fetch(new Request(`https://api.test${path}`, {
+      method,
+      headers: { "content-type": "application/json",
+        authorization: "Bearer token-u1" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }), env);
+    return { status: res.status, data: await res.json() as any };
+  };
+  return { db, call };
+}
+
+const obj = (extra: Record<string, unknown> = {}) => ({
+  id: "plot-1", type: "plot", x: -12, y: 0.15, z: -8, sx: 4, sy: 0.3, sz: 4,
+  rotY: 0, color: "#78350f", texture: "checker", solid: false,
+  animation: { kind: "none", axis: "y", distance: 0, speed: 0 },
+  logic: { onTouch: "none", amount: 0, message: "", target: "" },
+  ...extra,
+});
+
+const crop = (extra: Record<string, unknown> = {}) => ({
+  id: "carrot", name: "Carrot", seedPrice: 10, sellPrice: 18,
+  growthSec: 180, yield: 3, color: "#f97316", unlockLevel: 1, ...extra,
+});
+
+const farming = (extra: Record<string, unknown> = {}) => ({
+  enabled: true,
+  currencyName: "Farm Coins",
+  startingCoins: 500,
+  plots: [{ id: "plot-1", x: -12, y: 0, z: -8 },
+    { id: "plot-2", x: -4, y: 0, z: -8 }],
+  shop: { x: 30, y: 0, z: -14 },
+  market: { x: 32, y: 0, z: 10 },
+  crops: [crop(), crop({ id: "watermelon", name: "Watermelon",
+    seedPrice: 150, sellPrice: 400, growthSec: 960, yield: 2,
+    color: "#16a34a", unlockLevel: 10 })],
+  ...extra,
+});
+
+// A farming scene: v4, no finish gate, new object types.
+const farmScene = {
+  format: "3d",
+  version: 4,
+  name: "FarmVerse",
+  spawn: { x: -30, y: 0, z: -14 },
+  platforms: [
+    { x: 0, y: -1, z: 0, w: 96, d: 72, h: 1, color: "#4ade80", texture: "grass" },
+  ],
+  checkpoints: [],
+  voidY: -10,
+  sky: { color: "#87ceeb", fog: 170 },
+  objects: [
+    obj(),
+    obj({ id: "plot-2", x: -4 }),
+    obj({ id: "shop", type: "shop", x: 30, y: 2.5, z: -20, sx: 8, sy: 5, sz: 7,
+      color: "#0ea5e9", texture: "wood", solid: true }),
+    obj({ id: "market", type: "market", x: 32, y: 2.5, z: 16, sx: 9, sy: 5, sz: 7,
+      color: "#f59e0b", texture: "wood", solid: true }),
+    obj({ id: "barn", type: "barn", x: -32, y: 3.5, z: 16, sx: 12, sy: 7, sz: 9,
+      color: "#b91c1c", texture: "wood", solid: true }),
+    obj({ id: "farmhouse", type: "house", x: -30, y: 3, z: -22, sx: 10, sy: 6, sz: 8,
+      color: "#fef3c7", texture: "brick", solid: true }),
+  ],
+  rules: { lives: 99 },
+  farming: farming(),
+};
+
+test("farming: valid scene + new plot/shop/market/barn types accepted", () => {
+  for (const t of ["plot", "shop", "market", "barn"]) {
+    assert.ok((SCENE_OBJECT_TYPES as readonly string[]).includes(t), t);
+  }
+  assert.equal(validateScene(farmScene), null);
+  // Each new type on its own, and boundary values.
+  for (const type of ["plot", "shop", "market", "barn"]) {
+    assert.equal(validateScene({ ...farmScene,
+      objects: [obj({ id: `o-${type}`, type })] }), null, type);
+  }
+  assert.equal(validateScene({ ...farmScene, farming: farming({
+    startingCoins: 0, currencyName: "x".repeat(32),
+    crops: [crop({ seedPrice: 0, sellPrice: 0, growthSec: 1, yield: 1,
+      unlockLevel: 1, color: "#abc" }),
+      crop({ id: "c2", growthSec: 86400, yield: 100, unlockLevel: 99 })],
+  }) }), null);
+  assert.equal(validateScene({ ...farmScene,
+    farming: farming({ startingCoins: 100000, enabled: false }) }), null);
+  // Count limits: 200 plots / 50 crops pass.
+  assert.equal(validateScene({ ...farmScene, farming: farming({
+    plots: Array.from({ length: 200 }, (_, i) => ({ id: `p-${i}`, x: i, y: 0, z: 0 })),
+    crops: Array.from({ length: 50 }, (_, i) => crop({ id: `c-${i}` })),
+  }) }), null);
+  // Scenes without farming are unchanged.
+  const { farming: _f, ...noFarming } = farmScene as any;
+  assert.equal(validateScene(noFarming), null);
+});
+
+test("farming: invalid crop/plot/shop/market/currency rejected", () => {
+  const withFarming = (f: unknown) => validateScene({ ...farmScene, farming: f });
+  const bad: [string, unknown, RegExp][] = [
+    ["farming not object", "yes", /farming must be an object/],
+    ["enabled not bool", farming({ enabled: "yes" }), /farming\.enabled must be a boolean/],
+    ["currencyName empty", farming({ currencyName: "" }), /currencyName/],
+    ["currencyName too long", farming({ currencyName: "x".repeat(33) }), /currencyName/],
+    ["startingCoins -1", farming({ startingCoins: -1 }), /startingCoins/],
+    ["startingCoins too big", farming({ startingCoins: 100001 }), /startingCoins/],
+    ["startingCoins fractional", farming({ startingCoins: 1.5 }), /startingCoins/],
+    ["plots empty", farming({ plots: [] }), /farming\.plots must be an array of 1-200/],
+    ["plots too many", farming({ plots: Array.from({ length: 201 },
+      (_, i) => ({ id: `p-${i}`, x: 0, y: 0, z: 0 })) }), /farming\.plots/],
+    ["plot duplicate id", farming({ plots: [
+      { id: "plot-1", x: 0, y: 0, z: 0 }, { id: "plot-1", x: 4, y: 0, z: 0 }] }),
+      /plots\[1\]\.id "plot-1" is duplicated/],
+    ["plot missing id", farming({ plots: [{ x: 0, y: 0, z: 0 }] }), /plots\[0\]\.id/],
+    ["plot coord NaN", farming({ plots: [{ id: "p", x: NaN, y: 0, z: 0 }] }),
+      /plots\[0\]\.x/],
+    ["plot coord huge", farming({ plots: [{ id: "p", x: 0, y: 0, z: 2e6 }] }),
+      /plots\[0\]\.z/],
+    ["shop missing coord", farming({ shop: { x: 1, y: 0 } }), /farming\.shop\.z/],
+    ["market not object", farming({ market: null }), /farming\.market must be an object/],
+    ["crops empty", farming({ crops: [] }), /farming\.crops must be an array of 1-50/],
+    ["crops too many", farming({ crops: Array.from({ length: 51 },
+      (_, i) => crop({ id: `c-${i}` })) }), /farming\.crops/],
+    ["crop duplicate id", farming({ crops: [crop(), crop()] }),
+      /crops\[1\]\.id "carrot" is duplicated/],
+    ["crop name empty", farming({ crops: [crop({ name: "" })] }), /crops\[0\]\.name/],
+    ["seedPrice negative", farming({ crops: [crop({ seedPrice: -1 })] }),
+      /crops\[0\]\.seedPrice/],
+    ["sellPrice fractional", farming({ crops: [crop({ sellPrice: 2.5 })] }),
+      /crops\[0\]\.sellPrice/],
+    ["growthSec 0", farming({ crops: [crop({ growthSec: 0 })] }), /growthSec/],
+    ["growthSec too big", farming({ crops: [crop({ growthSec: 86401 })] }), /growthSec/],
+    ["yield 0", farming({ crops: [crop({ yield: 0 })] }), /crops\[0\]\.yield/],
+    ["yield 101", farming({ crops: [crop({ yield: 101 })] }), /crops\[0\]\.yield/],
+    ["yield fractional", farming({ crops: [crop({ yield: 1.5 })] }), /crops\[0\]\.yield/],
+    ["unlockLevel 0", farming({ crops: [crop({ unlockLevel: 0 })] }), /unlockLevel/],
+    ["unlockLevel 100", farming({ crops: [crop({ unlockLevel: 100 })] }), /unlockLevel/],
+    ["color named", farming({ crops: [crop({ color: "orange" })] }),
+      /crops\[0\]\.color must be a hex/],
+  ];
+  for (const [label, f, re] of bad) {
+    assert.match(withFarming(f)!, re, label);
+  }
+});
+
+test("farming: protected/control keys still rejected inside farming", () => {
+  const attempts: [string, unknown][] = [
+    ["crops[0].speed", farming({ crops: [crop({ speed: 99 })] })],
+    ["crops[0].jumpPower", farming({ crops: [crop({ jumpPower: 9 })] })],
+    ["crops[0].gravity", farming({ crops: [crop({ gravity: -5 })] })],
+    ["crops[0].character", farming({ crops: [crop({ character: "robot" })] })],
+    ["farming.controls", farming({ controls: { joystick: false } })],
+    ["farming.hud", farming({ hud: { chat: false } })],
+    ["plots[0].joystick", farming({ plots: [{ id: "p", x: 0, y: 0, z: 0, joystick: false }] })],
+    ["shop.input", farming({ shop: { x: 1, y: 0, z: 1, input: {} } })],
+  ];
+  for (const [label, f] of attempts) {
+    assert.match(validateScene({ ...farmScene, farming: f })!,
+      /protected|engine-controlled/, label);
+  }
+});
+
+test("generated games/farmverse/scene.json is a valid farming scene", () => {
+  const scene = JSON.parse(readFileSync(
+    new URL("../../../games/farmverse/scene.json", import.meta.url), "utf8"));
+  assert.equal(validateScene(scene), null);
+  assert.equal(scene.version, 4);
+  assert.equal(scene.farming.enabled, true);
+  assert.equal(scene.farming.currencyName, "Farm Coins");
+  assert.equal(scene.farming.startingCoins, 500);
+  assert.equal(scene.farming.plots.length, 12);
+  assert.equal(scene.farming.crops.length, 10);
+  assert.deepEqual(scene.farming.crops.map((c: any) => c.id),
+    ["carrot", "potato", "tomato", "wheat", "corn", "cabbage",
+      "strawberry", "pumpkin", "sunflower", "watermelon"]);
+  for (const c of scene.farming.crops) {
+    assert.ok(c.growthSec >= 180 && c.growthSec <= 960, c.id);
+    assert.ok(c.yield >= 2 && c.yield <= 5, c.id);
+    assert.ok(c.unlockLevel >= 1 && c.unlockLevel <= 10, c.id);
+  }
+  // Every farming plot matches a plot object; shop/market/barn exist.
+  const byId = new Map(scene.objects.map((o: any) => [o.id, o]));
+  for (const p of scene.farming.plots) {
+    const o = byId.get(p.id) as any;
+    assert.ok(o && o.type === "plot" && o.x === p.x && o.z === p.z, p.id);
+  }
+  assert.equal((byId.get("shop") as any).type, "shop");
+  assert.equal((byId.get("market") as any).type, "market");
+  assert.equal((byId.get("barn") as any).type, "barn");
+  assert.equal(scene.finish, undefined);
+  assert.equal(scene.rules.lives, 99);
+  assert.equal(scene.voidY, -10);
+  // Ground top is y=0 and spawn stands on it.
+  assert.equal(scene.platforms[0].y + scene.platforms[0].h, 0);
+  assert.equal(scene.spawn.y, 0);
+});
+
+test("farming deploy + publish + scene fetch end to end", async () => {
+  const { call } = await setup();
+  const badCrop = await call("POST", "/api/developer/games/g1/versions",
+    { version: "1.0.0", scene: { ...farmScene,
+      farming: farming({ crops: [crop({ seedPrice: -5 })] }) } });
+  assert.equal(badCrop.status, 400);
+  assert.match(badCrop.data.error, /farming\.crops\[0\]\.seedPrice/);
+  const badPlot = await call("POST", "/api/developer/games/g1/versions",
+    { version: "1.0.0", scene: { ...farmScene,
+      farming: farming({ plots: [{ id: "p", x: 0, y: 0, z: 0 },
+        { id: "p", x: 4, y: 0, z: 0 }] }) } });
+  assert.equal(badPlot.status, 400);
+  assert.match(badPlot.data.error, /duplicated/);
+  const badProtected = await call("POST", "/api/developer/games/g1/versions",
+    { version: "1.0.0", scene: { ...farmScene,
+      farming: farming({ crops: [crop({ speed: 99 })] }) } });
+  assert.equal(badProtected.status, 400);
+  assert.match(badProtected.data.error, /protected/);
+
+  const ok = await call("POST", "/api/developer/games/g1/versions",
+    { version: "1.0.0", scene: farmScene });
+  assert.equal(ok.status, 201);
+  assert.equal((await call("GET", "/api/games/g1/scene")).status, 404);
+  const pub = await call("POST", "/api/developer/games/g1/publish",
+    { versionId: ok.data.version.id });
+  assert.equal(pub.status, 200);
+  const scene = await call("GET", "/api/games/g1/scene");
+  assert.equal(scene.status, 200);
+  assert.equal(scene.data.scene.version, 4);
+  assert.equal(scene.data.scene.farming.currencyName, "Farm Coins");
+  assert.equal(scene.data.scene.farming.startingCoins, 500);
+  assert.equal(scene.data.scene.farming.plots.length, 2);
+  assert.equal(scene.data.scene.farming.crops[0].id, "carrot");
+  assert.equal(scene.data.scene.farming.shop.x, 30);
+  assert.equal(scene.data.scene.farming.market.z, 10);
+  assert.deepEqual(scene.data.scene.objects.map((o: any) => o.type),
+    ["plot", "plot", "shop", "market", "barn", "house"]);
+  assert.equal(scene.data.manifest.characterSystem.protected, true);
+});
