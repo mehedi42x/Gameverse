@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type ApiGame, type ApiUser, type ApiVersion } from "./api";
+import { api, economyApi, ApiError, type ApiGame, type ApiUser, type ApiVersion, type Row } from "./api";
 
 function useRoute(): [string, (p: string) => void] {
   const [path, setPath] = useState(window.location.pathname);
@@ -13,7 +13,7 @@ function useRoute(): [string, (p: string) => void] {
 }
 
 const NAV: Array<[string, string]> = [
-  ["/", "Home"], ["/games", "Games"], ["/developer", "Create"],
+  ["/", "Home"], ["/games", "Games"], ["/wallet", "Wallet"], ["/developer", "Create"],
   ["/download", "Download"], ["/help", "Help"],
 ];
 
@@ -50,7 +50,8 @@ export default function App() {
 
       <main>
         {path === "/" && <Home go={go} />}
-        {path === "/games" && <Games />}
+        {path === "/games" && <Games user={user} go={go} />}
+        {path === "/wallet" && <Wallet user={user} go={go} />}
         {path === "/download" && <Download />}
         {path === "/login" && <AuthForm mode="login" go={go} setUser={setUser} />}
         {path === "/register" && <AuthForm mode="register" go={go} setUser={setUser} />}
@@ -127,7 +128,7 @@ function Home({ go }: { go: (p: string) => void }) {
   );
 }
 
-function Games() {
+function Games({ user, go }: { user: ApiUser | null; go: (p: string) => void }) {
   const [games, setGames] = useState<ApiGame[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -147,6 +148,7 @@ function Games() {
             <p>{g.description}</p>
             <p className="muted">by {g.developer_username} · {g.category} · up to {g.max_players} players
               {g.current_version ? ` · v${g.current_version}` : ""}</p>
+            <GameEconomy game={g} user={user} go={go} />
           </article>
         ))}
       </div>
@@ -242,6 +244,7 @@ function Dashboard({ user, setUser, go }: {
         ? <><p>Enabled. </p><button className="btn" onClick={() => go("/developer")}>Open Developer Portal</button></>
         : <button className="btn" onClick={() => act(() => api.enableDeveloper(), { developerEnabled: true })}>
             Enable developer access</button>}
+      {user.isAdmin && <AdminEconomy />}
       <h2>Friends & achievements</h2>
       <p className="muted">Friends, recently played games and achievements arrive with the
          social features in later phases.</p>
@@ -313,11 +316,13 @@ function Developer({ user, setUser, go, path }: {
         {games.map((g) => (
           <article className="card" key={g.id}><h3>{g.title}</h3>
             <p className="muted">{g.status} · {g.category}</p><p>{g.description}</p>
+            <DeveloperGameEconomy game={g} />
             <DeployForm game={g} onPublished={() =>
               api.myGames().then((r) => setGames(r.games)).catch(() => {})} />
           </article>
         ))}
       </div>
+      <EarningsPanel />
       {path !== "/developer" && (
         <p className="muted">Visual editor and analytics pages are scheduled in
            later phases and are not available yet. Scene deployment below is live:
@@ -406,4 +411,344 @@ function DeployForm({ game, onPublished }: { game: ApiGame; onPublished: () => v
 
 function Static({ title, body }: { title: string; body: string }) {
   return <section className="page"><h1>{title}</h1><p>{body}</p></section>;
+}
+
+
+// ---- GV Economy UI ---------------------------------------------------------
+const num = (v: unknown) => Number(v ?? 0);
+const fmtMinor = (minor: number) => (minor / 100).toFixed(2);
+
+function Wallet({ user, go }: { user: ApiUser | null; go: (p: string) => void }) {
+  const [wallet, setWallet] = useState<Row | null>(null);
+  const [txs, setTxs] = useState<Row[]>([]);
+  const [pkgs, setPkgs] = useState<Row[]>([]);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const load = () => {
+    economyApi.gvWallet().then((r) => setWallet(r.wallet)).catch((e: Error) => setError(e.message));
+    economyApi.gvTransactions().then((r) => setTxs(r.transactions)).catch(() => {});
+    economyApi.gvPackages().then((r) => setPkgs(r.packages)).catch(() => {});
+  };
+  useEffect(() => { if (user) load(); }, [user]);
+  if (!user) return (
+    <section className="page"><h1>GV Wallet</h1><p>Log in to see your GV Coin wallet.</p>
+      <button className="btn" onClick={() => go("/login")}>Log in</button></section>);
+  const buy = async (pkg: Row) => {
+    setError(""); setNotice("");
+    try {
+      await economyApi.gvPurchaseOrder(String(pkg.id));
+      setNotice("Order created. Complete payment with the provider to receive GV Coin.");
+      load();
+    } catch (e) {
+      const err = e as ApiError;
+      setNotice(err.code === "payments_not_configured"
+        ? "Real-money payments are not enabled yet — GV Coin cannot be bought until an admin configures and approves a payment provider."
+        : err.message);
+    }
+  };
+  return (
+    <section className="page">
+      <h1>GV Wallet</h1>
+      {error && <p className="error">{error}</p>}
+      <div className="grid">
+        <article className="card"><h2>{wallet ? num(wallet.balance) : "…"}</h2>
+          <p>GV Coin balance{wallet && num(wallet.frozen) === 1 ? " (frozen)" : ""}</p></article>
+      </div>
+      <p className="muted">GV Coin is the global GameVerse currency. Spend it inside games
+        for their own coin or items. It cannot be transferred between players.</p>
+      <h2>Buy GV Coin</h2>
+      {pkgs.length === 0 && <p className="muted">No GV Coin packages are on sale yet.
+        Real-money payments are not enabled until a payment provider is configured and approved.</p>}
+      <div className="grid">
+        {pkgs.map((pkg) => (
+          <article className="card" key={String(pkg.id)}>
+            <h3>{String(pkg.name)}</h3>
+            <p>{num(pkg.gv_amount) + num(pkg.bonus_amount)} GV Coin</p>
+            <p className="muted">{fmtMinor(num(pkg.price_minor))} {String(pkg.currency)}</p>
+            <button className="btn" onClick={() => buy(pkg)}>Buy</button>
+          </article>
+        ))}
+      </div>
+      {notice && <p>{notice}</p>}
+      <h2>Transactions</h2>
+      {txs.length === 0 && <p className="muted">No GV Coin transactions yet.</p>}
+      {[...txs].reverse().slice(0, 50).map((t) => (
+        <p key={String(t.id)} className="muted">
+          {String(t.created_at)} · {String(t.kind)} · {num(t.amount) > 0 ? "+" : ""}{num(t.amount)} GV
+          {" "}· balance {num(t.balance_after)}</p>
+      ))}
+    </section>
+  );
+}
+
+function GameEconomy({ game, user, go }: { game: ApiGame; user: ApiUser | null; go: (p: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [settings, setSettings] = useState<Row | null>(null);
+  const [pkgs, setPkgs] = useState<Row[]>([]);
+  const [items, setItems] = useState<Row[]>([]);
+  const [gBalance, setGBalance] = useState<number | null>(null);
+  const [gvBalance, setGvBalance] = useState<number | null>(null);
+  const [confirm, setConfirm] = useState<Row | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const load = () => {
+    economyApi.gameEconomy(game.id).then((r) => { setSettings(r.settings); setPkgs(r.packages); })
+      .catch((e: Error) => setError(e.message));
+    economyApi.shop(game.id).then((r) => setItems(r.items)).catch(() => {});
+    if (user) {
+      economyApi.gameWallet(game.id).then((r) => setGBalance(num(r.wallet.balance))).catch(() => {});
+      economyApi.gvWallet().then((r) => setGvBalance(num(r.wallet.balance))).catch(() => {});
+    }
+  };
+  useEffect(() => { if (open) load(); }, [open]);
+  const rate = num(settings?.exchange_rate);
+  const coinName = String(settings?.coin_name ?? "G Coin");
+  const doBuy = async () => {
+    if (!confirm) return;
+    setError(""); setNotice("");
+    try {
+      const r = await economyApi.coinPurchase(game.id, String(confirm.id));
+      setNotice(`Bought ${num(r.order.g_received)} ${coinName} for ${num(r.order.gv_spent)} GV. ` +
+        `New balances: ${num(r.order.g_balance_after)} ${coinName}, ${num(r.order.gv_balance_after)} GV.`);
+      setConfirm(null); load();
+    } catch (e) { setError((e as Error).message); }
+  };
+  const buyItem = async (item: Row) => {
+    setError(""); setNotice("");
+    try {
+      const r = await economyApi.shopPurchase(game.id, String(item.id));
+      setNotice(`Bought ${String(item.name)} for ${num(r.order.gv_spent)} GV. GV balance: ${num(r.order.gv_balance_after)}.`);
+      load();
+    } catch (e) { setError((e as Error).message); }
+  };
+  return (
+    <div>
+      <button className="btn small ghost" onClick={() => setOpen(!open)}>
+        {open ? "Hide economy" : "Game economy"}</button>
+      {open && (
+        <div>
+          {error && <p className="error">{error}</p>}
+          {notice && <p>{notice}</p>}
+          {!settings && <p className="muted">This game has no coin economy yet.</p>}
+          {settings && num(settings.g_coin_enabled) !== 1 &&
+            <p className="muted">{coinName} purchases are not enabled for this game.</p>}
+          {settings && num(settings.g_coin_enabled) === 1 && (
+            <>
+              <p className="muted">1 GV = {rate} {coinName}
+                {user && gBalance !== null ? ` · your balance: ${gBalance} ${coinName}` : ""}
+                {user && gvBalance !== null ? ` · ${gvBalance} GV` : ""}</p>
+              {!user && <button className="btn small" onClick={() => go("/login")}>Log in to buy</button>}
+              {pkgs.length === 0 && <p className="muted">No coin packages yet.</p>}
+              {pkgs.map((pkg) => {
+                const g = num(pkg.gv_cost) * rate + num(pkg.bonus_g);
+                return (
+                  <p key={String(pkg.id)}>{g} {coinName} for {num(pkg.gv_cost)} GV{" "}
+                    {user && <button className="btn small" onClick={() => setConfirm(pkg)}>Buy</button>}</p>
+                );
+              })}
+              {confirm && (
+                <div className="card">
+                  <p>Confirm: spend <strong>{num(confirm.gv_cost)} GV</strong> to receive{" "}
+                    <strong>{num(confirm.gv_cost) * rate + num(confirm.bonus_g)} {coinName}</strong>
+                    {" "}in {game.title} (rate 1 GV = {rate} {coinName}).
+                    {gvBalance !== null && <> GV balance after: {gvBalance - num(confirm.gv_cost)}.</>}
+                    {" "}{coinName} works only in this game and cannot be converted back to GV.</p>
+                  <div className="row">
+                    <button className="btn small" onClick={doBuy}>Confirm purchase</button>
+                    <button className="btn small ghost" onClick={() => setConfirm(null)}>Cancel</button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+          {settings && num(settings.direct_gv_purchases_enabled) === 1 && items.length > 0 && (
+            <>
+              <h4>Shop (pay with GV)</h4>
+              {items.map((item) => (
+                <p key={String(item.id)}>{String(item.name)} — {num(item.price_amount)} GV{" "}
+                  {user && <button className="btn small" onClick={() => buyItem(item)}>Buy</button>}</p>
+              ))}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DeveloperGameEconomy({ game }: { game: ApiGame }) {
+  const [open, setOpen] = useState(false);
+  const [settings, setSettings] = useState<Row | null>(null);
+  const [pkgs, setPkgs] = useState<Row[]>([]);
+  const [items, setItems] = useState<Row[]>([]);
+  const [history, setHistory] = useState<Row[]>([]);
+  const [coinName, setCoinName] = useState("G Coin");
+  const [rate, setRate] = useState("100");
+  const [gvCost, setGvCost] = useState("10");
+  const [bonus, setBonus] = useState("0");
+  const [itemName, setItemName] = useState("");
+  const [itemPrice, setItemPrice] = useState("5");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const load = () => {
+    economyApi.gameEconomy(game.id).then((r) => {
+      setSettings(r.settings); setPkgs(r.packages);
+      if (r.settings) { setCoinName(String(r.settings.coin_name)); setRate(String(r.settings.exchange_rate)); }
+    }).catch((e: Error) => setError(e.message));
+    economyApi.ownShopItems(game.id).then((r) => setItems(r.items)).catch(() => {});
+    economyApi.rateHistory(game.id).then((r) => setHistory(r.history)).catch(() => {});
+  };
+  useEffect(() => { if (open) load(); }, [open]);
+  const act = async (fn: () => Promise<unknown>, msg: string) => {
+    setError(""); setNotice("");
+    try { await fn(); setNotice(msg); load(); }
+    catch (e) { setError((e as Error).message); }
+  };
+  const enabled = settings && num(settings.g_coin_enabled) === 1;
+  const direct = settings && num(settings.direct_gv_purchases_enabled) === 1;
+  return (
+    <div>
+      <button className="btn small ghost" onClick={() => setOpen(!open)}>
+        {open ? "Hide economy settings" : "Economy settings"}</button>
+      {open && (
+        <div>
+          {error && <p className="error">{error}</p>}
+          {notice && <p>{notice}</p>}
+          <label>Coin name<input value={coinName} onChange={(e) => setCoinName(e.target.value)} /></label>
+          <div className="row">
+            <button className="btn small" onClick={() => act(
+              () => economyApi.updateSettings(game.id, { coinName, gCoinEnabled: !enabled }),
+              enabled ? "Coin purchases disabled." : "Coin purchases enabled.")}>
+              {enabled ? "Disable coin purchases" : "Enable coin purchases"}</button>
+            <button className="btn small ghost" onClick={() => act(
+              () => economyApi.updateSettings(game.id, { coinName, directGvPurchasesEnabled: !direct }),
+              direct ? "Direct GV purchases disabled." : "Direct GV purchases enabled.")}>
+              {direct ? "Disable direct GV shop" : "Enable direct GV shop"}</button>
+          </div>
+          <label>Exchange rate (coin per 1 GV)
+            <input type="number" min="1" max="100000" value={rate}
+              onChange={(e) => setRate(e.target.value)} /></label>
+          <button className="btn small" onClick={() => act(
+            () => economyApi.setExchangeRate(game.id, Number(rate), "website"),
+            "Exchange rate updated for future purchases.")}>Set rate</button>
+          {history.length > 0 && <p className="muted">Rate history: {[...history].reverse()
+            .map((h) => `${num(h.previous_rate)}→${num(h.new_rate)} (${String(h.status)})`).join(", ")}</p>}
+          <h4>Coin packages</h4>
+          {pkgs.length === 0 && <p className="muted">No packages yet.</p>}
+          {pkgs.map((p) => <p key={String(p.id)} className="muted">
+            {num(p.gv_cost)} GV → {num(p.gv_cost) * num(settings?.exchange_rate) + num(p.bonus_g)} coin</p>)}
+          <label>Package GV cost<input type="number" min="1" value={gvCost}
+            onChange={(e) => setGvCost(e.target.value)} /></label>
+          <label>Bonus coin<input type="number" min="0" value={bonus}
+            onChange={(e) => setBonus(e.target.value)} /></label>
+          <button className="btn small" onClick={() => act(
+            () => economyApi.createCoinPackage(game.id, Number(gvCost), Number(bonus)),
+            "Package created.")}>Create package</button>
+          <h4>Shop items (direct GV)</h4>
+          {items.length === 0 && <p className="muted">No shop items yet. New items need staff approval before players can buy them.</p>}
+          {items.map((i) => <p key={String(i.id)} className="muted">
+            {String(i.name)} — {num(i.price_amount)} {String(i.price_currency)} · {String(i.approval_status)}</p>)}
+          <label>Item name<input value={itemName} onChange={(e) => setItemName(e.target.value)} /></label>
+          <label>Price (GV)<input type="number" min="1" value={itemPrice}
+            onChange={(e) => setItemPrice(e.target.value)} /></label>
+          <button className="btn small" disabled={!itemName.trim()} onClick={() => act(
+            () => economyApi.createShopItem(game.id,
+              { name: itemName, priceCurrency: "GV", priceAmount: Number(itemPrice) }),
+            "Shop item created (pending approval).")}>Create shop item</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EarningsPanel() {
+  const [data, setData] = useState<Awaited<ReturnType<typeof economyApi.earnings>>["earnings"] | null>(null);
+  const [payouts, setPayouts] = useState<Row[]>([]);
+  const [accounts, setAccounts] = useState<Row[]>([]);
+  const [method, setMethod] = useState("bank");
+  const [ref, setRef] = useState("");
+  const [amount, setAmount] = useState("");
+  const [accountId, setAccountId] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const load = () => {
+    economyApi.earnings().then((r) => setData(r.earnings)).catch((e: Error) => setError(e.message));
+    economyApi.payouts().then((r) => setPayouts(r.payouts)).catch(() => {});
+    economyApi.payoutAccounts().then((r) => {
+      setAccounts(r.accounts);
+      if (r.accounts[0]) setAccountId(String(r.accounts[0].id));
+    }).catch(() => {});
+  };
+  useEffect(load, []);
+  const act = async (fn: () => Promise<unknown>, msg: string) => {
+    setError(""); setNotice("");
+    try { await fn(); setNotice(msg); load(); }
+    catch (e) { setError((e as Error).message); }
+  };
+  return (
+    <section>
+      <h2>Earnings & payouts</h2>
+      {error && <p className="error">{error}</p>}
+      {notice && <p>{notice}</p>}
+      {data && (
+        <div className="grid">
+          <article className="card"><h3>{fmtMinor(data.availableMinor)}</h3><p>Available</p></article>
+          <article className="card"><h3>{fmtMinor(data.pendingMinor)}</h3><p>Pending</p></article>
+          <article className="card"><h3>{fmtMinor(data.withdrawnMinor)}</h3><p>Withdrawn</p></article>
+          <article className="card"><h3>{fmtMinor(data.netMinor)}</h3><p>Net earnings</p></article>
+        </div>
+      )}
+      <p className="muted">Amounts in major currency units. Payouts need a verified payout
+        account and admin review; no automatic payouts.</p>
+      <h3>Payout accounts</h3>
+      {accounts.length === 0 && <p className="muted">No payout account yet.</p>}
+      {accounts.map((a) => <p key={String(a.id)} className="muted">
+        {String(a.method)} · {String(a.account_reference)} · {num(a.verified) === 1 ? "verified" : "unverified"}</p>)}
+      <label>Method<input value={method} onChange={(e) => setMethod(e.target.value)} /></label>
+      <label>Account reference (provider reference, not card/bank numbers)
+        <input value={ref} onChange={(e) => setRef(e.target.value)} /></label>
+      <button className="btn small" disabled={!ref.trim()} onClick={() => act(
+        () => economyApi.addPayoutAccount(method, ref),
+        "Payout account added (unverified until staff/provider verification).")}>Add payout account</button>
+      <h3>Request payout</h3>
+      <label>Account
+        <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+          {accounts.map((a) => <option key={String(a.id)} value={String(a.id)}>
+            {String(a.method)} · {String(a.account_reference)}</option>)}
+        </select></label>
+      <label>Amount (minor units, min 1000)
+        <input type="number" min="1000" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+      <button className="btn small" disabled={!accountId || !amount} onClick={() => act(
+        () => economyApi.requestPayout(accountId, Number(amount)),
+        "Payout requested (pending review).")}>Request payout</button>
+      {payouts.length > 0 && <><h3>Payout history</h3>
+        {[...payouts].reverse().map((p) => <p key={String(p.id)} className="muted">
+          {String(p.created_at)} · {fmtMinor(num(p.amount_minor))} {String(p.currency)} · {String(p.status)}</p>)}</>}
+    </section>
+  );
+}
+
+function AdminEconomy() {
+  const [data, setData] = useState<Awaited<ReturnType<typeof economyApi.adminOverview>>["overview"] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    economyApi.adminOverview().then((r) => setData(r.overview))
+      .catch((e: Error) => setError(e.message));
+  }, []);
+  return (
+    <section>
+      <h2>Admin — Economy overview</h2>
+      {error && <p className="error">{error}</p>}
+      {data && (
+        <div className="grid">
+          <article className="card"><h3>{data.gvIssued}</h3><p>GV issued</p></article>
+          <article className="card"><h3>{data.gvLiabilityUnspent}</h3><p>Unspent GV liability</p></article>
+          <article className="card"><h3>{data.conversions}</h3><p>GV→G conversions</p></article>
+          <article className="card"><h3>{data.directPurchases}</h3><p>Direct GV purchases</p></article>
+          <article className="card"><h3>{fmtMinor(data.developerRevenueNetMinor)}</h3><p>Developer revenue (net)</p></article>
+          <article className="card"><h3>{data.outstandingPayouts}</h3><p>Outstanding payouts</p></article>
+        </div>
+      )}
+    </section>
+  );
 }

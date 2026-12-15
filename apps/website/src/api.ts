@@ -24,15 +24,28 @@ const TOKEN_KEY = "gv_token";
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 const setToken = (t: string | null) => t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY);
 
-async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+const ECONOMY = (import.meta.env.VITE_ECONOMY_URL as string | undefined)
+  ?? "https://gameverse-economy.vid0.workers.dev";
+
+export class ApiError extends Error {
+  code?: string; status?: number;
+  constructor(message: string, code?: string, status?: number) {
+    super(message); this.code = code; this.status = status;
+  }
+}
+
+async function call<T>(path: string, init: RequestInit = {}, base = API): Promise<T> {
   const token = getToken();
-  const res = await fetch(`${API}${path}`, {
+  const res = await fetch(`${base}${path}`, {
     ...init,
     headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(init.headers ?? {}) },
   });
-  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; token?: string } & T;
+  const data = (await res.json().catch(() => ({}))) as
+    { ok?: boolean; error?: string; code?: string; token?: string } & T;
   if (data.token) setToken(data.token);
-  if (!res.ok || data.ok === false) throw new Error(data.error ?? `Request failed (${res.status})`);
+  if (!res.ok || data.ok === false) {
+    throw new ApiError(data.error ?? `Request failed (${res.status})`, data.code, res.status);
+  }
   return data;
 }
 
@@ -62,4 +75,69 @@ export const api = {
     call<{ game: { id: string; status: string }; version: ApiVersion }>(
       `/api/developer/games/${gameId}/publish`,
       { method: "POST", body: JSON.stringify({ versionId }) }),
+};
+
+// ---- GV Economy (separate Worker, same session token) ---------------------
+export type Row = Record<string, string | number | null>;
+const eco = <T>(path: string, init: RequestInit = {}) => call<T>(path, init, ECONOMY);
+const post = (body: unknown): RequestInit =>
+  ({ method: "POST", body: JSON.stringify(body) });
+export const idemKey = () =>
+  (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
+
+export interface Earnings {
+  pendingMinor: number; availableMinor: number; withdrawnMinor: number;
+  grossMinor: number; processingFeesMinor: number; platformFeesMinor: number;
+  refundsMinor: number; chargebacksMinor: number; netMinor: number;
+  byGame: Record<string, number>; ledger: Row[];
+}
+export interface AdminOverview {
+  gvIssued: number; gvLiabilityUnspent: number; conversions: number;
+  directPurchases: number; developerRevenueNetMinor: number; outstandingPayouts: number;
+}
+
+export const economyApi = {
+  gvWallet: () => eco<{ wallet: Row }>("/api/economy/gv-wallet"),
+  gvTransactions: () => eco<{ transactions: Row[] }>("/api/economy/gv-transactions"),
+  gvPackages: () => eco<{ packages: Row[] }>("/api/economy/gv-packages"),
+  gvPurchaseOrder: (packageId: string) =>
+    eco<{ order: Row }>("/api/economy/gv-purchase-order", post({ packageId, idempotencyKey: idemKey() })),
+  gameEconomy: (gameId: string) =>
+    eco<{ settings: Row | null; packages: Row[] }>(`/api/games/${gameId}/economy`),
+  gameWallet: (gameId: string) => eco<{ wallet: Row }>(`/api/games/${gameId}/wallet`),
+  coinPackages: (gameId: string) =>
+    eco<{ packages: Row[] }>(`/api/games/${gameId}/coin-packages`),
+  coinPurchase: (gameId: string, packageId: string) =>
+    eco<{ order: Row }>(`/api/games/${gameId}/coin-purchase`,
+      post({ packageId, idempotencyKey: idemKey() })),
+  gameTransactions: (gameId: string) =>
+    eco<{ transactions: Row[] }>(`/api/games/${gameId}/transactions`),
+  shop: (gameId: string) => eco<{ items: Row[] }>(`/api/games/${gameId}/shop`),
+  shopPurchase: (gameId: string, itemId: string) =>
+    eco<{ order: Row }>(`/api/games/${gameId}/shop/purchase`,
+      post({ itemId, idempotencyKey: idemKey() })),
+  updateSettings: (gameId: string, patch: Record<string, unknown>) =>
+    eco<{ settings: Row }>(`/api/developer/games/${gameId}/economy/settings`,
+      { method: "PUT", body: JSON.stringify(patch) }),
+  setExchangeRate: (gameId: string, exchangeRate: number, reason: string) =>
+    eco<{ history: Row }>(`/api/developer/games/${gameId}/economy/exchange-rate`,
+      post({ exchangeRate, reason })),
+  rateHistory: (gameId: string) =>
+    eco<{ history: Row[] }>(`/api/developer/games/${gameId}/economy/history`),
+  createCoinPackage: (gameId: string, gvCost: number, bonusG: number) =>
+    eco<{ package: Row }>(`/api/developer/games/${gameId}/economy/packages`,
+      post({ gvCost, bonusG })),
+  ownShopItems: (gameId: string) =>
+    eco<{ items: Row[] }>(`/api/developer/games/${gameId}/economy/shop-items`),
+  createShopItem: (gameId: string, input: Record<string, unknown>) =>
+    eco<{ item: Row }>(`/api/developer/games/${gameId}/economy/shop-items`, post(input)),
+  earnings: () => eco<{ earnings: Earnings }>("/api/developer/earnings"),
+  payouts: () => eco<{ payouts: Row[] }>("/api/developer/payouts"),
+  payoutAccounts: () => eco<{ accounts: Row[] }>("/api/developer/payout-accounts"),
+  addPayoutAccount: (method: string, accountReference: string) =>
+    eco<{ account: Row }>("/api/developer/payout-accounts", post({ method, accountReference })),
+  requestPayout: (payoutAccountId: string, amountMinor: number) =>
+    eco<{ payout: Row }>("/api/developer/payouts/request",
+      post({ payoutAccountId, amountMinor, idempotencyKey: idemKey() })),
+  adminOverview: () => eco<{ overview: AdminOverview }>("/api/admin/economy/overview"),
 };
