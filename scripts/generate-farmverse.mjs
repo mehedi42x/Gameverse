@@ -131,8 +131,16 @@ add({ id: "market", type: "market", x: 10, y: 2.6, z: -54.2, sx: 6.4, sy: 5.2, s
   color: "#f59e0b", texture: "wood", solid: true, logic: msg("SELL STORE") });
 add({ id: "marketkeeper", type: "npc", x: 10, y: 0.9, z: -53.2, sx: 0.9, sy: 1.8, sz: 0.9,
   color: "#d97706", texture: "none", solid: true, logic: msg("SELL STORE") });
+// DECOR STORE: single enclosed room between STORE and SELL STORE
+// (edges -3.2..3.2, 3.6m clear of each neighbour). Decorations are
+// bought here by walking to it -- there is no HUD decor button.
+add({ id: "decorstore", type: "shop", x: 0, y: 2.6, z: -54.2, sx: 6.4, sy: 5.2, sz: 6.4,
+  color: "#fbcfe8", texture: "wood", solid: true, logic: msg("DECOR STORE") });
+add({ id: "decorstorekeeper", type: "npc", x: 0, y: 0.9, z: -53.2, sx: 0.9, sy: 1.8, sz: 0.9,
+  color: "#db2777", texture: "none", solid: true, logic: msg("DECOR STORE") });
 const SHOP_POINT = { x: -10, y: 0, z: -49.7 };
 const MARKET_POINT = { x: 10, y: 0, z: -49.7 };
+const DECOR_POINT = { x: 0, y: 0, z: -49.7 };
 const SPAWN = { x: 0, y: 0, z: 50 };
 
 // 6 lands x 100 small plots (1.6 size, 2.2 pitch = 0.6 gap) in
@@ -301,6 +309,7 @@ const scene = {
     plots,
     shop: SHOP_POINT,
     market: MARKET_POINT,
+    decorStore: DECOR_POINT,
     crops: CROPS,
   },
 };
@@ -310,7 +319,7 @@ const solidAt = (x, z) => objects.filter((o) => o.solid && o.y - o.sy / 2 < 1.8
   && Math.abs(x - o.x) < (o.rotY % 180 === 90 || o.rotY % 180 === -90 ? o.sz : o.sx) / 2 + 0.35
   && Math.abs(z - o.z) < (o.rotY % 180 === 90 || o.rotY % 180 === -90 ? o.sx : o.sz) / 2 + 0.35);
 for (const [label, p] of [["spawn", SPAWN], ["shop", SHOP_POINT],
-  ["market", MARKET_POINT], ...plots.map((p) => [p.id, p])]) {
+  ["market", MARKET_POINT], ["decorStore", DECOR_POINT], ...plots.map((p) => [p.id, p])]) {
   const hit = solidAt(p.x, p.z);
   if (hit.length) throw new Error(`${label} at ${p.x},${p.z} is inside solid ${hit[0].id}`);
 }
