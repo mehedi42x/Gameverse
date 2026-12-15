@@ -97,46 +97,46 @@ export const api = {
       method: "POST", body: JSON.stringify({ title, description, category }),
     }),
   myVersions: (gameId: string) =>
-    call<{ versions: ApiVersion[] }>(`/api/developer/games/${gameId}/versions`),
+    call<{ versions: ApiVersion[] }>(`/api/developer/games/${encodeURIComponent(gameId)}/versions`),
   deployVersion: (gameId: string, version: string, manifest: unknown, scene: unknown,
       clogic?: { source?: string; language?: string; graph?: unknown }) =>
-    call<{ version: ApiVersion }>(`/api/developer/games/${gameId}/versions`, {
+    call<{ version: ApiVersion }>(`/api/developer/games/${encodeURIComponent(gameId)}/versions`, {
       method: "POST", body: JSON.stringify({ version, manifest, scene, clogic }),
     }),
   compileC: (gameId: string, source: string, language = "c", graph?: unknown) =>
     call<{ ok: boolean; language?: string; errors: {line:number;message:string}[];
       flags: {line:number;kind:string;severity:string;detail:string}[];
       stats: {lines:number;functions:number;instructions:number} }>(
-      `/api/developer/games/${gameId}/clogic/compile`,
+      `/api/developer/games/${encodeURIComponent(gameId)}/clogic/compile`,
       { method: "POST", body: JSON.stringify({ source, language, graph }) }),
   validateAssets: (gameId: string, assets: {name:string;size:number}[]) =>
     call<{ ok: boolean; results: {name:string;ok:boolean;kind?:string;error?:string}[] }>(
-      `/api/developer/games/${gameId}/clogic/assets/validate`,
+      `/api/developer/games/${encodeURIComponent(gameId)}/clogic/assets/validate`,
       { method: "POST", body: JSON.stringify({ assets }) }),
   publishVersion: (gameId: string, versionId: string) =>
     call<{ game: { id: string; status: string }; version: ApiVersion }>(
-      `/api/developer/games/${gameId}/publish`,
+      `/api/developer/games/${encodeURIComponent(gameId)}/publish`,
       { method: "POST", body: JSON.stringify({ versionId }) }),
   // Roll the live game back to an earlier published/superseded version.
   // Owner-only on the backend; the app picks the change up via the
   // package manifest endpoint on next update check.
   rollbackVersion: (gameId: string, versionId: string) =>
     call<{ ok: boolean; game?: { id: string; status: string }; version?: ApiVersion }>(
-      `/api/developer/games/${gameId}/rollback`,
+      `/api/developer/games/${encodeURIComponent(gameId)}/rollback`,
       { method: "POST", body: JSON.stringify({ versionId }) }),
   updateGame: (gameId: string, patch: {
     title?: string; description?: string; category?: string;
     maxPlayers?: number; thumbnailUrl?: string | null;
-  }) => call<{ game: ApiGame }>(`/api/developer/games/${gameId}`,
+  }) => call<{ game: ApiGame }>(`/api/developer/games/${encodeURIComponent(gameId)}`,
     { method: "PATCH", body: JSON.stringify(patch) }),
   unpublishGame: (gameId: string) =>
-    call<{ game: ApiGame }>(`/api/developer/games/${gameId}/unpublish`,
+    call<{ game: ApiGame }>(`/api/developer/games/${encodeURIComponent(gameId)}/unpublish`,
       { method: "POST", body: "{}" }),
   republishGame: (gameId: string) =>
-    call<{ game: ApiGame }>(`/api/developer/games/${gameId}/republish`,
+    call<{ game: ApiGame }>(`/api/developer/games/${encodeURIComponent(gameId)}/republish`,
       { method: "POST", body: "{}" }),
   deleteGame: (gameId: string) =>
-    call<{ deleted: string }>(`/api/developer/games/${gameId}`, { method: "DELETE" }),
+    call<{ deleted: string }>(`/api/developer/games/${encodeURIComponent(gameId)}`, { method: "DELETE" }),
 
   // ---- Platform / profile / support / admin (newer endpoints; callers
   // must degrade gracefully — these throw ApiError with status 404 until
@@ -210,34 +210,34 @@ export const economyApi = {
   gvPurchaseOrder: (packageId: string) =>
     eco<{ order: Row }>("/api/economy/gv-purchase-order", post({ packageId, idempotencyKey: idemKey() })),
   gameEconomy: (gameId: string) =>
-    eco<{ settings: Row | null; packages: Row[] }>(`/api/games/${gameId}/economy`),
-  gameWallet: (gameId: string) => eco<{ wallet: Row }>(`/api/games/${gameId}/wallet`),
+    eco<{ settings: Row | null; packages: Row[] }>(`/api/games/${encodeURIComponent(gameId)}/economy`),
+  gameWallet: (gameId: string) => eco<{ wallet: Row }>(`/api/games/${encodeURIComponent(gameId)}/wallet`),
   coinPackages: (gameId: string) =>
-    eco<{ packages: Row[] }>(`/api/games/${gameId}/coin-packages`),
+    eco<{ packages: Row[] }>(`/api/games/${encodeURIComponent(gameId)}/coin-packages`),
   coinPurchase: (gameId: string, packageId: string) =>
-    eco<{ order: Row }>(`/api/games/${gameId}/coin-purchase`,
+    eco<{ order: Row }>(`/api/games/${encodeURIComponent(gameId)}/coin-purchase`,
       post({ packageId, idempotencyKey: idemKey() })),
   gameTransactions: (gameId: string) =>
-    eco<{ transactions: Row[] }>(`/api/games/${gameId}/transactions`),
-  shop: (gameId: string) => eco<{ items: Row[] }>(`/api/games/${gameId}/shop`),
+    eco<{ transactions: Row[] }>(`/api/games/${encodeURIComponent(gameId)}/transactions`),
+  shop: (gameId: string) => eco<{ items: Row[] }>(`/api/games/${encodeURIComponent(gameId)}/shop`),
   shopPurchase: (gameId: string, itemId: string) =>
-    eco<{ order: Row }>(`/api/games/${gameId}/shop/purchase`,
+    eco<{ order: Row }>(`/api/games/${encodeURIComponent(gameId)}/shop/purchase`,
       post({ itemId, idempotencyKey: idemKey() })),
   updateSettings: (gameId: string, patch: Record<string, unknown>) =>
-    eco<{ settings: Row }>(`/api/developer/games/${gameId}/economy/settings`,
+    eco<{ settings: Row }>(`/api/developer/games/${encodeURIComponent(gameId)}/economy/settings`,
       { method: "PUT", body: JSON.stringify(patch) }),
   setExchangeRate: (gameId: string, exchangeRate: number, reason: string) =>
-    eco<{ history: Row }>(`/api/developer/games/${gameId}/economy/exchange-rate`,
+    eco<{ history: Row }>(`/api/developer/games/${encodeURIComponent(gameId)}/economy/exchange-rate`,
       post({ exchangeRate, reason })),
   rateHistory: (gameId: string) =>
-    eco<{ history: Row[] }>(`/api/developer/games/${gameId}/economy/history`),
+    eco<{ history: Row[] }>(`/api/developer/games/${encodeURIComponent(gameId)}/economy/history`),
   createCoinPackage: (gameId: string, gvCost: number, bonusG: number) =>
-    eco<{ package: Row }>(`/api/developer/games/${gameId}/economy/packages`,
+    eco<{ package: Row }>(`/api/developer/games/${encodeURIComponent(gameId)}/economy/packages`,
       post({ gvCost, bonusG })),
   ownShopItems: (gameId: string) =>
-    eco<{ items: Row[] }>(`/api/developer/games/${gameId}/economy/shop-items`),
+    eco<{ items: Row[] }>(`/api/developer/games/${encodeURIComponent(gameId)}/economy/shop-items`),
   createShopItem: (gameId: string, input: Record<string, unknown>) =>
-    eco<{ item: Row }>(`/api/developer/games/${gameId}/economy/shop-items`, post(input)),
+    eco<{ item: Row }>(`/api/developer/games/${encodeURIComponent(gameId)}/economy/shop-items`, post(input)),
   earnings: () => eco<{ earnings: Earnings }>("/api/developer/earnings"),
   payouts: () => eco<{ payouts: Row[] }>("/api/developer/payouts"),
   payoutAccounts: () => eco<{ accounts: Row[] }>("/api/developer/payout-accounts"),
