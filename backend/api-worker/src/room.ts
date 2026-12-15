@@ -18,6 +18,8 @@
  *    u32 ackSeq, f32 x, f32 y, f32 z, f32 rot, f32 vx, f32 vz.
  *  Ping/Pong (16 B): u8 type=3/4, u8 ver, u16 pad, u32 seq, f64 t.
  */
+import { scoreAntiCheatRisk, type AntiCheatRisk } from "./security-hardening.ts";
+export type { AntiCheatRisk } from "./security-hardening.ts";
 export const PROTOCOL_VERSION = 1;
 export const MSG_MOVE = 1, MSG_SNAPSHOT = 2, MSG_PING = 3, MSG_PONG = 4;
 export const MOVE_BYTES = 24, SNAP_HEADER = 8, SNAP_PLAYER = 32, PING_BYTES = 16;
@@ -98,10 +100,13 @@ export interface RoomMember {
   state: number; lastSeq: number; lastMoveAt: number; joinedAt: number;
   violations: number; windowStart: number; windowCount: number;
   lastChatAt: number;
+  /** Anti-cheat (Phase 9): server-observed reject counts by reason. */
+  violationCounts: Record<string, number>; movesAccepted: number;
 }
 export type MoveResult =
   | { ok: true }
-  | { ok: false; reason: string; correction?: { seq: number; x: number; y: number; z: number } };
+  | { ok: false; reason: string; risk?: AntiCheatRisk;
+      correction?: { seq: number; x: number; y: number; z: number } };
 
 /** Interest tiers: distance -> snapshot every N ticks (20 Hz base). */
 export function interestEvery(distance: number): number {
@@ -131,7 +136,7 @@ export class RoomCore {
     const m: RoomMember = { userId, username, character, slot, x, y, z,
       rot: 0, vx: 0, vz: 0, state: 0, lastSeq: -1, lastMoveAt: now,
       joinedAt: now, violations: 0, windowStart: now, windowCount: 0,
-      lastChatAt: 0 };
+      lastChatAt: 0, violationCounts: {}, movesAccepted: 0 };
     this.members.set(userId, m);
     return m;
   }
@@ -147,7 +152,9 @@ export class RoomCore {
     const reject = (reason: string, correction = false): MoveResult => {
       this.stats.movesRejected++;
       if (correction && m) this.stats.corrections++;
-      return { ok: false, reason, ...(correction && m
+      if (m) m.violationCounts[reason] = (m.violationCounts[reason] ?? 0) + 1;
+      return { ok: false, reason, ...(m ? { risk: this.riskFor(userId, now)! } : {}),
+        ...(correction && m
         ? { correction: { seq: msg.seq, x: m.x, y: m.y, z: m.z } } : {}) };
     };
     if (!m) return reject("not_in_room");
@@ -176,8 +183,16 @@ export class RoomCore {
     m.vx = dx / dt; m.vz = dz / dt;
     m.x = msg.x; m.y = msg.y; m.z = msg.z; m.rot = msg.rot;
     m.state = msg.state; m.lastSeq = msg.seq; m.lastMoveAt = now;
-    this.stats.movesAccepted++;
+    this.stats.movesAccepted++; m.movesAccepted++;
     return { ok: true };
+  }
+  /** Phase 9 anti-cheat risk for one member (null if not in room). */
+  riskFor(userId: string, now = Date.now()): AntiCheatRisk | null {
+    const m = this.members.get(userId);
+    if (!m) return null;
+    return scoreAntiCheatRisk({ violations: m.violationCounts,
+      acceptedMoves: m.movesAccepted,
+      sessionSeconds: Math.max(0, (now - m.joinedAt) / 1000) });
   }
   validateChat(userId: string, text: unknown, now = Date.now()):
     { ok: true; text: string } | { ok: false; reason: string } {
@@ -186,7 +201,10 @@ export class RoomCore {
     if (typeof text !== "string") return { ok: false, reason: "bad_text" };
     const clean = text.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 300);
     if (!clean) return { ok: false, reason: "empty" };
-    if (now - m.lastChatAt < 500) return { ok: false, reason: "rate_limited" };
+    if (now - m.lastChatAt < 500) {
+      m.violationCounts.chat_rate_limited = (m.violationCounts.chat_rate_limited ?? 0) + 1;
+      return { ok: false, reason: "rate_limited" };
+    }
     m.lastChatAt = now;
     return { ok: true, text: clean };
   }

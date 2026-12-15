@@ -21,6 +21,22 @@ export { RoomCore } from "./room.ts";
 import { compileC, compileCpp, compileVisual, validateAsset, GV_HEADER } from "./clogic.ts";
 import { csrfBlocked, isAllowedOrigin, queryTokenAllowed, pruneRateBuckets } from "./security.ts";
 export { csrfBlocked, isAllowedOrigin, queryTokenAllowed } from "./security.ts";
+import {
+  validatePackagePath, validatePackageFileList, signPackageHash,
+  sanitizeAuditDetail, normalizeSecurityEvent, scoreSecurityRisk,
+  buildRetentionPlan, reconcileTotals, SECURITY_CATEGORIES, SECURITY_SEVERITIES,
+  type SecurityEventInput,
+} from "./security-hardening.ts";
+export {
+  validatePackagePath, validatePackageFileList, validatePackageFileBytes,
+  sniffFileType, verifyContentHash, verifyPackageSignature, constantTimeEqual,
+  scoreAntiCheatRisk, validateIdempotencyKey, idempotencyFingerprint,
+  classifyIdempotency, reconcileLedger, reconcileTotals, canonicalStringify,
+  sanitizeAuditDetail, buildRetentionPlan, retentionCutoff,
+  RETENTION_POLICIES, RETENTION_PROTECTED_TABLES,
+  normalizeSecurityEvent, scoreSecurityRisk,
+  SECURITY_CATEGORIES, SECURITY_SEVERITIES,
+} from "./security-hardening.ts";
 export { compileC, compileCpp, compileVisual, scanC, validateAsset, runC, GV_HEADER } from "./clogic.ts";
 
 export interface Env {
@@ -68,10 +84,7 @@ export function rateLimited(key:string, limit:number, windowMs:number, now=Date.
 }
 export async function packageSignature(env:Env, contentHash:string):Promise<string|null>{
   if(!env.PACKAGE_SIGNING_SECRET) return null;
-  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(env.PACKAGE_SIGNING_SECRET),
-    {name:"HMAC",hash:"SHA-256"},false,["sign"]);
-  const sig=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(contentHash));
-  return [...new Uint8Array(sig)].map(x=>x.toString(16).padStart(2,"0")).join("");
+  return signPackageHash(env.PACKAGE_SIGNING_SECRET, contentHash);
 }
 
 async function body(req: Request): Promise<Record<string, unknown>> {
@@ -138,7 +151,26 @@ async function auditLog(
   await env.DB.prepare(
     `INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, detail)
      VALUES (?, ?, ?, ?, ?, ?)`,
-  ).bind(newId(), actorId, action, targetType, targetId, detail).run();
+  ).bind(newId(), actorId, action, targetType, targetId,
+    sanitizeAuditDetail(detail)).run();
+}
+
+/** Phase 14: best-effort security-event record (migration 0015). Never
+ *  fails the request it describes; pre-migration DBs simply skip it. */
+export async function recordSecurityEvent(
+  env: Env, input: SecurityEventInput,
+): Promise<boolean> {
+  const e = normalizeSecurityEvent(input);
+  if (!e) return false;
+  try {
+    await env.DB.prepare(
+      `INSERT INTO security_events
+         (id, category, severity, action, actor_id, target_type, target_id, detail)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(newId(), e.category, e.severity, e.action, e.actorId,
+      e.targetType, e.targetId, e.detail).run();
+    return true;
+  } catch { return false; }
 }
 
 async function startSession(env: Env, userId: string): Promise<string> {
@@ -753,6 +785,22 @@ export function validateDeployManifest(manifest: unknown, gameTitle: string): st
     && (typeof m.maxPlayers !== "number" || m.maxPlayers < 1 || m.maxPlayers > PLATFORM.maxPlayersPerRoom)) {
     return `manifest.maxPlayers must be 1-${PLATFORM.maxPlayersPerRoom}`;
   }
+  // Phase 8: declared package files must be safe relative paths of allowed
+  // types (no traversal, absolute paths, code/executables, duplicates).
+  for (const field of ["assets", "scripts"] as const) {
+    if (m[field] !== undefined) {
+      if (!Array.isArray(m[field])) return `manifest.${field} must be an array`;
+      const r = validatePackageFileList(m[field]);
+      if (!r.ok) return `manifest.${field}: ${r.problems.join("; ")}`;
+    }
+  }
+  if (m.entryScene !== undefined) {
+    const r = validatePackagePath(m.entryScene);
+    if (!r.ok) return `manifest.entryScene: ${r.reason}`;
+    if (r.kind !== "scene" && r.kind !== "data") {
+      return "manifest.entryScene must be a .scene or .json file";
+    }
+  }
   // Protected Boy/Girl system can never be replaced by a developer deploy.
   const cs = m.characterSystem as Record<string, unknown> | undefined;
   if (cs !== undefined) {
@@ -893,7 +941,9 @@ async function publishedPackage(env: Env, gameId: string): Promise<PublishedPack
 
 // ---- R2 package storage (optional, D1 fallback) ---------------------------
 export function packageR2Key(gameId: string, version: string): string {
-  return `games/${gameId}/${version}/package.json`;
+  // encodeURIComponent leaves normal ids/versions (uuid, 1.2.3) unchanged
+  // while neutralising "/" / ".." in any hostile segment.
+  return `games/${encodeURIComponent(gameId)}/${encodeURIComponent(version)}/package.json`;
 }
 
 /** Best-effort R2 write; missing binding or R2 errors never fail a request. */
@@ -1338,6 +1388,13 @@ export class RoomServer {
       if (!res.ok && res.correction) {
         ws.send(JSON.stringify({ type: "correction", ...res.correction }));
       }
+      // Phase 9: only sustained, critical-risk cheating disconnects the
+      // socket (score >= 85); lag corrections alone never reach this.
+      if (!res.ok && res.risk && res.risk.action === "kick") {
+        try { ws.send(JSON.stringify({ type: "anti_cheat",
+          action: "kick", score: res.risk.score })); } catch {}
+        try { ws.close(4008, "anti-cheat"); } catch {}
+      }
       return;
     }
     if (message.length > 4096) return;
@@ -1725,9 +1782,14 @@ export default {
           .bind(newId(), game.id, user.id, compiled.ok ? 1 : 0,
             JSON.stringify(compiled.flags), await sha256Hex(src)).run();
         } catch { /* pre-0014 */ }
-        if (!compiled.ok && compiled.flags.some(f => f.severity === "block"))
+        if (!compiled.ok && compiled.flags.some(f => f.severity === "block")) {
           await auditLog(env, user.id, "clogic.blocked", "game", game.id,
             compiled.flags.map(f=>f.kind).join(",")).catch(()=>{});
+          await recordSecurityEvent(env, { category: "code_scan",
+            severity: "high", action: "clogic.blocked", actorId: user.id,
+            targetType: "game", targetId: game.id,
+            detail: compiled.flags.map(f=>f.kind).join(",") });
+        }
         return reply(json({ ok: compiled.ok, language, errors: compiled.errors,
           flags: compiled.flags, stats: compiled.stats, header: GV_HEADER }));
       }
@@ -1971,8 +2033,12 @@ export default {
           }
           return reply(json({ ok: true, versions }));
         }
-        // latest | manifest
-        return reply(json({ ok: true, manifest: pkg.manifest }));
+        // latest | manifest (signature is null when no signing secret is
+        // configured — unsigned is reported honestly, never faked)
+        const signature = pkg.manifest.contentHash
+          ? await packageSignature(env, pkg.manifest.contentHash) : null;
+        return reply(json({ ok: true,
+          manifest: { ...pkg.manifest, signature } }));
       }
 
       const downloadSessionMatch = /^\/api\/games\/([^/]+)\/download-session$/.exec(path);
@@ -3306,6 +3372,119 @@ export default {
              FROM audit_logs ORDER BY created_at DESC LIMIT 100`,
           ).all();
           return reply(json({ ok: true, logs: results }));
+        }
+
+        // ---- Phase 14: security events / risk / retention ---------------
+        if (path === "/api/admin/security/events" && req.method === "GET") {
+          const severity = url.searchParams.get("severity");
+          const category = url.searchParams.get("category");
+          if (severity !== null
+              && !(SECURITY_SEVERITIES as readonly string[]).includes(severity)) {
+            return reply(fail(400, "severity filter is invalid"));
+          }
+          if (category !== null
+              && !(SECURITY_CATEGORIES as readonly string[]).includes(category)) {
+            return reply(fail(400, "category filter is invalid"));
+          }
+          const limitRaw = Number(url.searchParams.get("limit") ?? 100);
+          const limit = Number.isInteger(limitRaw)
+            ? Math.max(1, Math.min(100, limitRaw)) : 100;
+          try {
+            const { results } = await env.DB.prepare(
+              `SELECT id, category, severity, action, actor_id, target_type,
+                      target_id, detail, created_at
+               FROM security_events
+               WHERE (? IS NULL OR severity = ?)
+                 AND (? IS NULL OR category = ?)
+               ORDER BY created_at DESC LIMIT ?`,
+            ).bind(severity, severity, category, category, limit).all();
+            return reply(json({ ok: true, events: results }));
+          } catch { // pre-0015: report empty, never 500 the admin panel
+            return reply(json({ ok: true, events: [], unavailable: ["security_events"] }));
+          }
+        }
+
+        if (path === "/api/admin/security/risk" && req.method === "GET") {
+          const unavailable: string[] = [];
+          let events: { severity: string; created_at: string }[] = [];
+          try {
+            const { results } = await env.DB.prepare(
+              `SELECT severity, created_at FROM security_events
+               WHERE created_at > datetime('now', '-30 days')
+               ORDER BY created_at DESC LIMIT 500`,
+            ).all<{ severity: string; created_at: string }>();
+            events = results;
+          } catch { unavailable.push("security_events"); }
+          let blockedCodeScans = 0;
+          try {
+            const row = await env.DB.prepare(
+              `SELECT COUNT(*) AS n FROM code_scans
+               WHERE ok = 0 AND created_at > datetime('now', '-7 days')`,
+            ).first<{ n: number }>();
+            blockedCodeScans = row?.n ?? 0;
+          } catch { unavailable.push("code_scans"); }
+          let openFraudFlags = 0;
+          try {
+            const row = await env.DB.prepare(
+              `SELECT COUNT(*) AS n FROM economy_fraud_flags WHERE status = 'open'`,
+            ).first<{ n: number }>();
+            openFraudFlags = row?.n ?? 0;
+          } catch { unavailable.push("economy_fraud_flags"); }
+          // Phase 10: GV liability (wallet balances) vs immutable ledger.
+          let reconciliation: ReturnType<typeof reconcileTotals> | null = null;
+          try {
+            const row = await env.DB.prepare(
+              `SELECT (SELECT COALESCE(SUM(balance), 0) FROM gv_wallets) AS wallets,
+                      (SELECT COALESCE(SUM(amount), 0) FROM gv_coin_ledger) AS ledger`,
+            ).first<{ wallets: number; ledger: number }>();
+            reconciliation = reconcileTotals(row?.ledger ?? 0, row?.wallets ?? 0);
+          } catch { unavailable.push("gv_reconciliation"); }
+          const risk = scoreSecurityRisk({ events, blockedCodeScans,
+            openFraudFlags, ledgerMismatch: reconciliation ? !reconciliation.ok : false });
+          return reply(json({ ok: true, risk, blockedCodeScans,
+            openFraudFlags, reconciliation, unavailable }));
+        }
+
+        if (path === "/api/admin/security/retention" && req.method === "GET") {
+          const plan = buildRetentionPlan();
+          return reply(json({ ok: true, dryRun: true,
+            statements: plan.statements.map(({ table, retainDays, cutoff, reason }) =>
+              ({ table, retainDays, cutoff, reason })),
+            protectedTables: plan.protectedTables }));
+        }
+
+        if (path === "/api/admin/security/retention" && req.method === "POST") {
+          const b = await body(req);
+          // Deleting rows needs an explicit, exact confirmation; anything
+          // else is a dry run. Economy ledgers are never in the plan.
+          if (b.confirm !== "DELETE_EXPIRED") {
+            const plan = buildRetentionPlan();
+            return reply(json({ ok: true, dryRun: true,
+              hint: "POST { confirm: 'DELETE_EXPIRED' } to execute",
+              statements: plan.statements.map(({ table, retainDays, cutoff }) =>
+                ({ table, retainDays, cutoff })),
+              protectedTables: plan.protectedTables }));
+          }
+          const plan = buildRetentionPlan();
+          const results: { table: string; cutoff: string; ok: boolean }[] = [];
+          for (const st of plan.statements) {
+            try {
+              await env.DB.prepare(st.sql).bind(...st.params).run();
+              results.push({ table: st.table, cutoff: st.cutoff, ok: true });
+            } catch { // table not migrated yet: skip, report honestly
+              results.push({ table: st.table, cutoff: st.cutoff, ok: false });
+            }
+          }
+          await auditLog(env, admin.id, "admin.security.retention",
+            "database", "retention",
+            results.map((r) => `${r.table}:${r.ok ? "ok" : "skipped"}`).join(","))
+            .catch(() => {});
+          await recordSecurityEvent(env, { category: "admin",
+            severity: "medium", action: "admin.security.retention",
+            actorId: admin.id, targetType: "database", targetId: "retention",
+            detail: results.filter((r) => r.ok).map((r) => r.table).join(",") });
+          return reply(json({ ok: true, dryRun: false, results,
+            protectedTables: plan.protectedTables }));
         }
       }
 
