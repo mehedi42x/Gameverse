@@ -7,7 +7,9 @@
 // Controls are engine-controlled: joystick/jump/camera/chat/settings cannot
 // be changed by developers — Studio offers no control/HUD editing, and
 // scenes/templates contain no controls/hud/input fields.
- // Contract: rotY in degrees; object x/y/z is the CENTRE; sky.fog is a
+ // Farming: scene.farming (optional, v4) is preserved on load/save/deploy;
+// the Farm template + plot/shop/market/barn palette types create it.
+// Contract: rotY in degrees; object x/y/z is the CENTRE; sky.fog is a
  // visibility distance (0 = no fog); logic.target is a destination object id
  // string (teleport); trigger action uses the logic.onTouch vocabulary;
  // animation speed is deg/sec for spin, units/sec otherwise.
@@ -20,7 +22,8 @@ import "./studio.css";
 interface Platform { x: number; y: number; z: number; w: number; d: number; h: number; color?: string }
 interface Point { x: number; y: number; z: number }
 type ObjType = "box" | "sphere" | "cylinder" | "cone" | "tree" | "house" | "rock"
-  | "coin" | "star" | "npc" | "enemy" | "door" | "sign";
+  | "coin" | "star" | "npc" | "enemy" | "door" | "sign"
+  | "plot" | "shop" | "market" | "barn";
 type Texture = "none" | "grass" | "brick" | "wood" | "stone" | "metal" | "water" | "lava" | "checker";
 type AnimKind = "none" | "spin" | "bob" | "move" | "bounce";
 type Axis = "x" | "y" | "z";
@@ -34,24 +37,37 @@ interface SceneObject {
   logic: { onTouch: OnTouch; amount: number; message: string; target: string }; // target = destination object id (teleport)
 }
 interface Trigger { x: number; y: number; z: number; r: number; action: OnTouch; message: string }
+/** Farming config contract (scene v4, optional). plots/shop/market y is the
+ *  ground surface the player stands on; x/z are the interaction centres.
+ *  Plot ids match the corresponding "plot" object ids in the template. */
+interface FarmingCrop {
+  id: string; name: string; seedPrice: number; sellPrice: number;
+  growthSec: number; yield: number; color: string; unlockLevel: number;
+}
+interface FarmingConfig {
+  enabled: boolean; currencyName: string; startingCoins: number;
+  plots: Array<{ id: string; x: number; y: number; z: number }>;
+  shop: Point; market: Point; crops: FarmingCrop[];
+}
 interface Scene {
   format: "3d"; version: 4; spawn: Point; platforms: Platform[];
   checkpoints: Point[]; finish: Platform | null; voidY: number;
   sky: { color: string; fog: number };
   objects: SceneObject[]; triggers: Trigger[];
   rules: { winCondition: WinCondition; lives: number; timerSec: number; scoreTarget: number };
+  farming?: FarmingConfig;
 }
 type Sel = { kind: "platform" | "checkpoint" | "spawn" | "finish" | "object" | "trigger"; index: number } | null;
 
 const OBJECT_TYPES: ObjType[] = ["box", "sphere", "cylinder", "cone", "tree", "house", "rock",
-  "coin", "star", "npc", "enemy", "door", "sign"];
+  "coin", "star", "npc", "enemy", "door", "sign", "plot", "shop", "market", "barn"];
 const TEXTURES: Texture[] = ["none", "grass", "brick", "wood", "stone", "metal", "water", "lava", "checker"];
 const ANIM_KINDS: AnimKind[] = ["none", "spin", "bob", "move", "bounce"];
 const ON_TOUCH: OnTouch[] = ["none", "collect", "damage", "heal", "win", "lose", "teleport", "message"];
 const TRIGGER_ACTIONS: OnTouch[] = ON_TOUCH;
 const ICONS: Record<ObjType, string> = { box: "📦", sphere: "🔮", cylinder: "🛢️", cone: "🔺",
   tree: "🌲", house: "🏠", rock: "🪨", coin: "🪙", star: "⭐", npc: "🧑", enemy: "👾",
-  door: "🚪", sign: "🪧" };
+  door: "🚪", sign: "🪧", plot: "🌱", shop: "🏪", market: "🧺", barn: "🐄" };
 
 let uidCounter = 0;
 const uid = () => `obj-${Date.now().toString(36)}-${(++uidCounter).toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -81,6 +97,14 @@ const OBJECT_DEFAULTS: Record<ObjType, ObjDefault> = {
               animation: anim("none"), logic: logic("teleport", 0, "", "") },
   sign:     { sx: 1.6, sy: 1.8, sz: 0.3, color: "#a16207", texture: "wood", solid: false,
               animation: anim("none"), logic: logic("message", 0, "Welcome!") },
+  plot:     { sx: 4, sy: 0.4, sz: 4, color: "#7c4a21", texture: "wood", solid: false,
+              animation: anim("none"), logic: logic("none") },
+  shop:     { sx: 6, sy: 5, sz: 5, color: "#f59e0b", texture: "wood", solid: true,
+              animation: anim("none"), logic: logic("none") },
+  market:   { sx: 6, sy: 4, sz: 5, color: "#16a34a", texture: "wood", solid: true,
+              animation: anim("none"), logic: logic("none") },
+  barn:     { sx: 8, sy: 6, sz: 7, color: "#b91c1c", texture: "wood", solid: true,
+              animation: anim("none"), logic: logic("none") },
 };
 type ObjOver = Partial<Omit<SceneObject, "animation" | "logic">> & {
   animation?: Partial<SceneObject["animation"]>; logic?: Partial<SceneObject["logic"]> };
@@ -107,7 +131,60 @@ function baseScene(over: Partial<Scene> = {}): Scene {
     sky: { color: "#87ceeb", fog: 90, ...sky },
     rules: { winCondition: "finish", lives: 3, timerSec: 0, scoreTarget: 100, ...rules } };
 }
+
+/* -------------------------------------------------------------- farming */
+const FARM_CROPS: FarmingCrop[] = [
+  { id: "carrot",     name: "Carrot",     seedPrice: 10,  sellPrice: 18,  growthSec: 180, yield: 3, color: "#f97316", unlockLevel: 1 },
+  { id: "potato",     name: "Potato",     seedPrice: 15,  sellPrice: 28,  growthSec: 240, yield: 3, color: "#b45309", unlockLevel: 2 },
+  { id: "tomato",     name: "Tomato",     seedPrice: 25,  sellPrice: 48,  growthSec: 300, yield: 4, color: "#dc2626", unlockLevel: 3 },
+  { id: "wheat",      name: "Wheat",      seedPrice: 20,  sellPrice: 42,  growthSec: 360, yield: 5, color: "#eab308", unlockLevel: 4 },
+  { id: "corn",       name: "Corn",       seedPrice: 35,  sellPrice: 70,  growthSec: 420, yield: 3, color: "#facc15", unlockLevel: 5 },
+  { id: "cabbage",    name: "Cabbage",    seedPrice: 45,  sellPrice: 95,  growthSec: 480, yield: 2, color: "#22c55e", unlockLevel: 6 },
+  { id: "strawberry", name: "Strawberry", seedPrice: 60,  sellPrice: 140, growthSec: 600, yield: 4, color: "#ec4899", unlockLevel: 7 },
+  { id: "pumpkin",    name: "Pumpkin",    seedPrice: 90,  sellPrice: 220, growthSec: 720, yield: 2, color: "#ea580c", unlockLevel: 8 },
+  { id: "sunflower",  name: "Sunflower",  seedPrice: 110, sellPrice: 280, growthSec: 840, yield: 3, color: "#f59e0b", unlockLevel: 9 },
+  { id: "watermelon", name: "Watermelon", seedPrice: 150, sellPrice: 400, growthSec: 960, yield: 2, color: "#16a34a", unlockLevel: 10 },
+];
+/** Farm template: ground, house, trees, 12 plots, shop, market, barn plus
+ *  the scene.farming contract the runtime farming/shop/market reads.
+ *  Open-ended: no finish gate (validate() exempts farming scenes). */
+function farmScene(): Scene {
+  const groundTop = 10; // platform y 8.8 + h 1.2
+  const plotPos: Array<{ id: string; x: number; y: number; z: number }> = [];
+  for (const z of [-6, 0, 6]) for (const x of [-9, -3, 3, 9])
+    plotPos.push({ id: `plot-${plotPos.length + 1}`, x, y: groundTop, z });
+  // Interaction points in front of the buildings (toward the field), so the
+  // player can stand on them; the buildings themselves sit at z = 12.
+  const shop = { x: -14, y: groundTop, z: 8 };
+  const market = { x: 14, y: groundTop, z: 8 };
+  return baseScene({
+    spawn: { x: 0, y: 11, z: -17 },
+    platforms: [{ x: 0, y: 8.8, z: 0, w: 44, d: 44, h: 1.2, color: "#3f9e4d" }],
+    checkpoints: [],
+    finish: null,
+    voidY: -20,
+    sky: { color: "#7dd3fc", fog: 140 },
+    rules: { winCondition: "finish", lives: 99, timerSec: 0, scoreTarget: 100 },
+    farming: { enabled: true, currencyName: "Farm Coins", startingCoins: 500,
+      plots: plotPos, shop, market,
+      crops: FARM_CROPS.map((c) => ({ ...c })) },
+    objects: [
+      onGround("house", -14, groundTop, -12, { id: "farm-house" }),
+      onGround("barn", 14, groundTop, -12, { id: "farm-barn" }),
+      onGround("shop", shop.x, groundTop, 12, { id: "farm-shop" }),
+      onGround("market", market.x, groundTop, 12, { id: "farm-market" }),
+      ...plotPos.map((pl) => onGround("plot", pl.x, groundTop, pl.z, { id: pl.id })),
+      onGround("tree", -19, groundTop, -18), onGround("tree", 19, groundTop, -18),
+      onGround("tree", -19, groundTop, 0), onGround("tree", 19, groundTop, 0),
+      onGround("tree", -19, groundTop, 18), onGround("tree", 19, groundTop, 18),
+      onGround("tree", -6, groundTop, -18), onGround("tree", 6, groundTop, -18),
+      onGround("sign", 2, groundTop, -15,
+        { logic: { message: "Welcome to your farm! Buy seeds at the shop, sell crops at the market." } }),
+    ],
+  });
+}
 const TEMPLATES: Record<string, () => Scene> = {
+  Farm: farmScene,
   Parkour: () => baseScene({
     platforms: [
       { x: 0, y: 8.8, z: 0, w: 9, d: 9, h: 1.2, color: "#7c3aed" },
@@ -191,7 +268,8 @@ const TEMPLATES: Record<string, () => Scene> = {
 const template = (): Scene => TEMPLATES.Parkour();
 const clone = (s: Scene): Scene => JSON.parse(JSON.stringify(s)) as Scene;
 /** Wire form sent on deploy/export: v4 fields only, finish omitted when absent. */
-const serialize = (s: Scene) => ({ ...s, version: 4 as const, finish: s.finish ?? undefined });
+const serialize = (s: Scene) => ({ ...s, version: 4 as const, finish: s.finish ?? undefined,
+  farming: s.farming ?? undefined });
 const num = (v: unknown, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 const oneOf = <T extends string>(v: unknown, list: readonly T[], d: T): T =>
   (typeof v === "string" && (list as readonly string[]).includes(v) ? v as T : d);
@@ -200,7 +278,47 @@ const hex = (v: unknown, d: string) => (typeof v === "string" && /^#[0-9a-f]{6}$
 /* ------------------------------------------------------- normalize/migrate */
 /** Accepts v3 (no version/objects/triggers/rules/sky) and v4; always returns
  *  a v4 scene with defaults filled. Unknown fields (incl. any controls/hud/
- *  input) are dropped — only contract fields survive. */
+ *  input) are dropped — only contract fields survive, incl. scene.farming. */
+/** Sanitize scene.farming so it survives load -> edit -> save/deploy. */
+function normalizeFarming(raw: unknown): FarmingConfig | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const o = raw as Record<string, unknown>;
+  const pt = (v: unknown): Point => {
+    const q = (v ?? {}) as Record<string, unknown>;
+    return { x: num(q.x), y: num(q.y), z: num(q.z) };
+  };
+  const seenPlots = new Set<string>();
+  const plots = (Array.isArray(o.plots) ? o.plots : []).map((v, i) => {
+    const q = (v ?? {}) as Record<string, unknown>;
+    let id = typeof q.id === "string" && q.id ? q.id : `plot-${i + 1}`;
+    if (seenPlots.has(id)) id = `${id}-${i + 1}`;
+    seenPlots.add(id);
+    return { id, ...pt(q) };
+  });
+  const seenCrops = new Set<string>();
+  const crops: FarmingCrop[] = [];
+  (Array.isArray(o.crops) ? o.crops : []).forEach((v, i) => {
+    const q = (v ?? {}) as Record<string, unknown>;
+    const name = typeof q.name === "string" && q.name ? q.name
+      : typeof q.id === "string" && q.id ? q.id : `crop-${i + 1}`;
+    let id = typeof q.id === "string" && q.id ? q.id
+      : name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    if (seenCrops.has(id)) id = `${id}-${i + 1}`;
+    seenCrops.add(id);
+    crops.push({ id, name,
+      seedPrice: Math.max(0, Math.round(num(q.seedPrice))),
+      sellPrice: Math.max(0, Math.round(num(q.sellPrice))),
+      growthSec: Math.min(86400, Math.max(1, num(q.growthSec, 60))),
+      yield: Math.min(100, Math.max(1, Math.round(num(q.yield, 1)))),
+      color: hex(q.color, "#22c55e"),
+      unlockLevel: Math.min(99, Math.max(1, Math.round(num(q.unlockLevel, 1)))) });
+  });
+  return { enabled: typeof o.enabled === "boolean" ? o.enabled : true,
+    currencyName: typeof o.currencyName === "string" && o.currencyName.trim()
+      ? o.currencyName.slice(0, 32) : "Farm Coins",
+    startingCoins: Math.min(100000, Math.max(0, Math.round(num(o.startingCoins, 500)))),
+    plots, shop: pt(o.shop), market: pt(o.market), crops };
+}
 function normalize(raw: unknown): Scene | null {
   if (!raw || typeof raw !== "object") return null;
   const o = raw as Record<string, unknown>;
@@ -262,7 +380,8 @@ function normalize(raw: unknown): Scene | null {
         finish ? "finish" : hasCollectible ? "collect_all" : "finish"),
       lives: Math.max(1, Math.round(num(rulesRaw.lives, 3))),
       timerSec: Math.max(0, num(rulesRaw.timerSec, 0)),
-      scoreTarget: Math.max(0, num(rulesRaw.scoreTarget, 100)) } };
+      scoreTarget: Math.max(0, num(rulesRaw.scoreTarget, 100)) },
+    farming: normalizeFarming(o.farming) };
 }
 const rawVersion = (raw: unknown): number | null =>
   raw && typeof raw === "object" && typeof (raw as Record<string, unknown>).version === "number"
@@ -295,12 +414,45 @@ function validate(s: Scene): string[] {
     }
   });
   s.triggers.forEach((t, i) => { if (!(t.r > 0)) e.push(`Trigger ${i + 1}: radius must be > 0.`); });
-  if (s.rules.winCondition === "finish" && (!s.finish || !(s.finish.w > 0)))
+  const farming = s.farming?.enabled ? s.farming : null;
+  if (farming) {
+    if (!farming.currencyName.trim() || farming.currencyName.length > 32)
+      e.push("Farming: currency name must be 1-32 characters.");
+    if (!Number.isInteger(farming.startingCoins) || farming.startingCoins < 0 || farming.startingCoins > 100000)
+      e.push("Farming: starting coins must be an integer 0-100000.");
+    if (farming.plots.length < 1) e.push("Farming: at least 1 plot is required.");
+    if (farming.plots.length > 200) e.push("Farming: maximum 200 plots.");
+    const plotIds = new Set<string>();
+    farming.plots.forEach((pl, i) => {
+      if (!pl.id || plotIds.has(pl.id)) e.push(`Farming plot ${i + 1}: id missing or duplicate.`);
+      plotIds.add(pl.id);
+      if ([pl.x, pl.y, pl.z].some((v) => !Number.isFinite(v) || Math.abs(v) > 1e6))
+        e.push(`Farming plot ${pl.id}: position out of bounds.`);
+    });
+    for (const [label, pt] of [["shop", farming.shop], ["market", farming.market]] as const)
+      if (!pt || [pt.x, pt.y, pt.z].some((v) => !Number.isFinite(v) || Math.abs(v) > 1e6))
+        e.push(`Farming: ${label} position is required.`);
+    if (farming.crops.length < 1) e.push("Farming: at least 1 crop is required.");
+    if (farming.crops.length > 50) e.push("Farming: maximum 50 crops.");
+    const cropIds = new Set<string>();
+    farming.crops.forEach((c) => {
+      if (!c.id || cropIds.has(c.id)) e.push(`Farming crop "${c.name}": id missing or duplicate.`);
+      cropIds.add(c.id);
+      if (!Number.isInteger(c.seedPrice) || c.seedPrice < 0) e.push(`Farming crop ${c.name}: seed price must be an integer >= 0.`);
+      if (!Number.isInteger(c.sellPrice) || c.sellPrice < 0) e.push(`Farming crop ${c.name}: sell price must be an integer >= 0.`);
+      if (!(c.growthSec >= 1 && c.growthSec <= 86400)) e.push(`Farming crop ${c.name}: growth time must be 1-86400 sec.`);
+      if (!Number.isInteger(c.yield) || c.yield < 1 || c.yield > 100) e.push(`Farming crop ${c.name}: yield must be an integer 1-100.`);
+      if (!Number.isInteger(c.unlockLevel) || c.unlockLevel < 1 || c.unlockLevel > 99) e.push(`Farming crop ${c.name}: unlock level must be an integer 1-99.`);
+      if (!/^#[0-9a-f]{6}$/i.test(c.color)) e.push(`Farming crop ${c.name}: color must be #rrggbb.`);
+    });
+  }
+  // Farming scenes are open-ended: no finish gate / collectible win required.
+  if (!farming && s.rules.winCondition === "finish" && (!s.finish || !(s.finish.w > 0)))
     e.push("Finish gate is required when win condition is Finish.");
   const collectibles = s.objects.filter((o) => o.logic.onTouch === "collect").length;
-  if (s.rules.winCondition === "collect_all" && collectibles < 1)
+  if (!farming && s.rules.winCondition === "collect_all" && collectibles < 1)
     e.push("Collect All needs at least 1 collectible object (coin/star or logic = collect).");
-  if (s.rules.winCondition === "reach_score") {
+  if (!farming && s.rules.winCondition === "reach_score") {
     if (!(s.rules.scoreTarget > 0)) e.push("Reach Score needs a score target > 0.");
     if (collectibles < 1) e.push("Reach Score needs at least 1 collectible object to earn score.");
   }
@@ -678,6 +830,20 @@ function Studio() {
                 ctx.beginPath(); ctx.arc(c.sx + rx * 0.55, c.sy, 3.5, 0, 7); ctx.fill();
               }
               break; }
+            case "plot": {
+              hit = cuboid(x, y, z, o.sx, o.sy, o.sz, rotY, o.color, o.texture, selected);
+              label(x, y + o.sy / 2 + 0.7, z, "🌱", "#bbf7d0");
+              break; }
+            case "shop": case "market": case "barn": {
+              hit = cuboid(x, y - o.sy * 0.12, z, o.sx, o.sy * 0.76, o.sz, rotY, o.color, o.texture, selected);
+              const ridgeL = P(x - o.sx / 2, y + o.sy / 2, z), ridgeR = P(x + o.sx / 2, y + o.sy / 2, z);
+              const eaveL = P(x - o.sx / 2, y + o.sy * 0.26, z + o.sz / 2);
+              const eaveR = P(x + o.sx / 2, y + o.sy * 0.26, z + o.sz / 2);
+              poly([ridgeL, ridgeR, eaveR, eaveL],
+                o.type === "barn" ? "#450a0a" : o.type === "shop" ? "#92400e" : "#14532d",
+                selected ? "#22D3EE" : undefined);
+              label(x, y + o.sy / 2 + 1, z, `${ICONS[o.type]} ${o.type.toUpperCase()}`, "#fff");
+              break; }
             default: // box
               hit = cuboid(x, y, z, o.sx, o.sy, o.sz, rotY, o.color, o.texture, selected);
           }
@@ -983,6 +1149,9 @@ function Studio() {
           <option value="">📐 Templates…</option>
           {Object.keys(TEMPLATES).map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
+        <button onClick={() => applyTemplate("Farm")}
+          title="Create a farming scene: 12 plots, shop, market, barn, 10 crops, Farm Coins">
+          🌾 Farming template</button>
         <button onClick={addPlatform}>+ Platform</button>
         <button onClick={addCheckpoint}>+ Checkpoint</button>
         <button onClick={addTrigger}>⚡ + Trigger</button>
@@ -1163,6 +1332,27 @@ function Studio() {
               TRIGGER_ACTIONS, (v) => editTrigger({ action: v }))}
             <label>Message<input value={selectedTrigger.message}
               onChange={(e) => editTrigger({ message: e.target.value })} /></label>
+          </>}
+          {scene.farming && <>
+            <h3>🌾 Farming</h3>
+            <label className="check"><input type="checkbox" checked={scene.farming.enabled}
+              onChange={(e) => { const next = clone(scene);
+                if (next.farming) next.farming.enabled = e.target.checked;
+                editScene(next, "farming-enabled"); }} /> Farming enabled</label>
+            <label>Currency name<input value={scene.farming.currencyName}
+              onChange={(e) => { const next = clone(scene);
+                if (next.farming) next.farming.currencyName = e.target.value;
+                editScene(next, "farming-currency"); }} /></label>
+            <div className="grid">{numField("Starting coins", scene.farming.startingCoins,
+              (v) => { const next = clone(scene);
+                if (next.farming) next.farming.startingCoins = Math.min(100000, Math.max(0, Math.round(v) || 0));
+                editScene(next, "farming-starting"); }, 50)}</div>
+            <p className="muted">{scene.farming.plots.length} plots · shop at{" "}
+              {scene.farming.shop.x},{scene.farming.shop.z} · market at{" "}
+              {scene.farming.market.x},{scene.farming.market.z} ·{" "}
+              {scene.farming.crops.length} crops (
+              {scene.farming.crops.map((c) => c.name).join(", ")}).
+              Farming config is preserved on save/deploy; farming scenes need no finish gate.</p>
           </>}
           <h3>Game rules</h3>
           {selField("Win condition", scene.rules.winCondition,
