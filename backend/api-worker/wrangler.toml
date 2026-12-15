@@ -14,10 +14,12 @@ database_name = "gameverse"
 database_id = "c194ed9b-b649-4bf8-949f-c9b5006eb939"
 migrations_dir = "../../database/migrations"
 
-# Phase 4+: uncomment when the bucket exists.
-# [[r2_buckets]]
-# binding = "GAME_PACKAGES"
-# bucket_name = "gameverse-packages"
+# Hybrid runtime package storage. Parent/owner creates this bucket in
+# Cloudflare (R2 > Create bucket > gameverse-packages) before deploying;
+# the Worker also runs without it (D1 scene_json fallback).
+[[r2_buckets]]
+binding = "PACKAGES"
+bucket_name = "gameverse-packages"
 
 [env.staging]
 name = "gameverse-api-staging"
