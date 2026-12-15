@@ -155,9 +155,10 @@ for (const land of lands) {
       }
     }
   }
-  // Owner board at the front of the land, facing the road. The app
-  // draws the owner name as a canvas texture on this board's face.
-  add({ id: land.boardId, type: "sign", x: land.side * 4.9, y: 1.1, z: land.cz + 4.2,
+  // Owner board OUTSIDE the land, beside the gate on the road side
+  // (fence line is |x|=4.6, road edge |x|=3), facing the road. The
+  // app draws the owner name as a canvas texture on this board.
+  add({ id: land.boardId, type: "sign", x: land.side * 3.55, y: 1.1, z: land.cz + 4.2,
     sx: 3.8, sy: 2.2, sz: 0.35, rotY: land.side < 0 ? 90 : -90,
     color: "#166534", texture: "wood", solid: true });
   // Small house per player at the outer corner of their land (solid,
@@ -388,7 +389,7 @@ const out = join(dirname(fileURLToPath(import.meta.url)), "..",
   "games", "farmverse", "scene.json");
 writeFileSync(out, JSON.stringify(scene, null, 1) + "\n");
 console.log(JSON.stringify({
-  game: "FarmVerse", version: "2.3.0", multiplayer: true,
+  game: "FarmVerse", version: "2.3.1", multiplayer: true,
   lands: 6, plotsPerLand: 48, plots: plots.length, crops: CROPS.length,
   objects: objects.length, platforms: platforms.length, flowers,
   spawn: SPAWN, shop: SHOP_POINT, market: MARKET_POINT,
