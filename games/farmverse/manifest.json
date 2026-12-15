@@ -10,14 +10,14 @@
     "movement": "platform-controlled",
     "protected": true
   },
-  "description": "FarmVerse multiplayer: 6-player lobby, central road, 3 lands each side, your name on your land board, 12 unlocked plots per land, 28 crops, small STORE + SELL STORE, proximity voice with your lobby.",
+  "description": "FarmVerse multiplayer: 6-player lobby, central road, 3 lands each side with vine fences and a small house, your name on your land board, 36 plots per land (first 12 open, groups of 12 unlock), 28 crops, tall STORE + SELL STORE, proximity voice with your lobby.",
   "entryScene": "scene.json",
   "farming": {
     "crops": 28,
     "currencyName": "Farm Coins",
-    "plots": 72,
+    "plots": 216,
     "lands": 6,
-    "plotsPerLand": 12,
+    "plotsPerLand": 36,
     "unlockedPlots": 12,
     "startingCoins": 500,
     "ownerName": "Mehedi",
@@ -36,5 +36,5 @@
   "sceneFormat": "3d",
   "sceneVersion": 4,
   "title": "FarmVerse",
-  "version": "2.0.0"
+  "version": "2.1.0"
 }
