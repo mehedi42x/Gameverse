@@ -15,6 +15,9 @@ import {
 } from "../../../packages/shared-types/src/index.ts";
 import { hashPassword, verifyPassword, newSessionToken, hashToken, newId } from "./auth.ts";
 import { handleEconomyRequest } from "../../economy-service/src/index.ts";
+import { RoomCore, decodeMove, encodePing, MSG_PING, MSG_PONG,
+  MOVE_LIMITS } from "./room.ts";
+export { RoomCore } from "./room.ts";
 
 export interface Env {
   DB: D1Database;
@@ -26,6 +29,10 @@ export interface Env {
    *  binding/bucket is absent every package path falls back to the D1
    *  scene_json payload, so the Worker never breaks without R2. */
   PACKAGES?: R2Bucket;
+  /** Multiplayer Networking 2.0: one Durable Object per room/lobby.
+   *  Optional so the Worker still runs (HTTP heartbeat fallback)
+   *  before the DO migration is deployed. */
+  ROOMS?: DurableObjectNamespace;
 }
 
 const SESSION_DAYS = 30;
@@ -72,7 +79,9 @@ function extractToken(req: Request): string | null {
   const auth = req.headers.get("authorization");
   const cookieToken = /(?:^|;\s*)gv_session=([^;]+)/
     .exec(req.headers.get("cookie") ?? "")?.[1];
-  return auth?.startsWith("Bearer ") ? auth.slice(7) : (cookieToken ?? null);
+  if (auth?.startsWith("Bearer ")) return auth.slice(7);
+  if (cookieToken) return cookieToken;
+  try { return new URL(req.url).searchParams.get("token"); } catch { return null; }
 }
 
 async function currentUser(req: Request, env: Env): Promise<UserRow | null> {
@@ -1104,6 +1113,147 @@ async function voiceCleanup(env: Env): Promise<void> {
   ]);
 }
 
+// ---------------------------------------------------------------------------
+// Multiplayer Networking 2.0 — RoomServer Durable Object.
+// One DO per room (game:lobby). WebSocket Hibernation API
+// (acceptWebSocket + serializeAttachment) so idle rooms hibernate;
+// authoritative state lives in RoomCore memory, never D1 per packet.
+// Identity/capacity arrive via internal headers set by the Worker
+// after session + lobby-membership verification — never client ids.
+// ---------------------------------------------------------------------------
+interface RoomAttachment {
+  userId: string; username: string; character: string; slot: number;
+  gameId: string; lobbyId: string; capacity: number;
+  x: number; y: number; z: number;
+}
+export class RoomServer {
+  private core: RoomCore | null = null;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private state: DurableObjectState;
+  private env: Env;
+  constructor(state: DurableObjectState, env: Env) {
+    this.state = state; this.env = env;
+    // Rebuild after hibernation wake from socket attachments.
+    for (const ws of this.state.getWebSockets()) {
+      const a = ws.deserializeAttachment() as RoomAttachment | null;
+      if (!a) continue;
+      if (!this.core) this.core = new RoomCore(a.capacity);
+      const m = this.core.join(a.userId, a.username, a.character, a.x, a.y, a.z);
+      if (m) m.slot = a.slot;
+    }
+    if (this.state.getWebSockets().length) this.startLoop();
+  }
+  private ensureCore(capacity: number): RoomCore {
+    if (!this.core) this.core = new RoomCore(capacity);
+    return this.core;
+  }
+  private startLoop() {
+    if (this.timer) return;
+    const ms = Math.round(1000 / MOVE_LIMITS.snapshotHz); // 20 Hz
+    this.timer = setInterval(() => {
+      if (!this.core || !this.state.getWebSockets().length) {
+        if (this.timer) clearInterval(this.timer);
+        this.timer = null; return;
+      }
+      this.core.advanceTick();
+      for (const ws of this.state.getWebSockets()) {
+        const a = ws.deserializeAttachment() as RoomAttachment | null;
+        if (!a) continue;
+        const buf = this.core.snapshotFor(a.userId);
+        if (buf) { try { ws.send(buf); } catch { /* closing */ } }
+      }
+    }, ms);
+  }
+  private broadcastJson(data: unknown, exceptUserId?: string) {
+    const text = JSON.stringify(data);
+    for (const ws of this.state.getWebSockets()) {
+      const a = ws.deserializeAttachment() as RoomAttachment | null;
+      if (a && a.userId === exceptUserId) continue;
+      try { ws.send(text); } catch { /* closing */ }
+    }
+  }
+  async fetch(req: Request): Promise<Response> {
+    if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+      return new Response("Expected WebSocket", { status: 426 });
+    }
+    const h = (n: string) => req.headers.get(n) ?? "";
+    const userId = h("x-gv-user-id"), username = h("x-gv-username");
+    const character = h("x-gv-character") === "girl" ? "girl" : "boy";
+    const capacity = clampLobbyCapacity(Number(h("x-gv-capacity")) || 1);
+    const slotHint = Number(h("x-gv-slot"));
+    if (!userId) return new Response("Unauthorized", { status: 401 });
+    const core = this.ensureCore(capacity);
+    // Duplicate connection: replace the old socket for this user.
+    for (const ws of this.state.getWebSockets()) {
+      const a = ws.deserializeAttachment() as RoomAttachment | null;
+      if (a?.userId === userId) { try { ws.close(1000, "replaced"); } catch {} }
+    }
+    const member = core.join(userId, username, character,
+      Number(h("x-gv-x")) || 0, Number(h("x-gv-y")) || 0, Number(h("x-gv-z")) || 0);
+    if (!member) return new Response("Room full", { status: 409 });
+    if (Number.isInteger(slotHint) && slotHint >= 0 && slotHint < capacity &&
+        ![...core.members.values()].some((m) => m !== member && m.slot === slotHint)) {
+      member.slot = slotHint;
+    }
+    const pair = new WebSocketPair();
+    const [client, server] = [pair[0], pair[1]];
+    const attachment: RoomAttachment = { userId, username, character,
+      slot: member.slot, gameId: h("x-gv-game-id"), lobbyId: h("x-gv-lobby-id"),
+      capacity, x: member.x, y: member.y, z: member.z };
+    this.state.acceptWebSocket(server);
+    server.serializeAttachment(attachment);
+    server.send(JSON.stringify({ type: "welcome", protocol: 1,
+      slot: member.slot, capacity, members: core.memberList() }));
+    this.broadcastJson({ type: "join", member: core.memberList()
+      .find((m) => m.userId === userId) }, userId);
+    this.startLoop();
+    return new Response(null, { status: 101, webSocket: client });
+  }
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+    const a = ws.deserializeAttachment() as RoomAttachment | null;
+    if (!a || !this.core) return;
+    if (typeof message !== "string") {
+      const buf = message instanceof ArrayBuffer ? message
+        : (message as ArrayBufferView).buffer as ArrayBuffer;
+      const dv = new DataView(buf);
+      const type = buf.byteLength ? dv.getUint8(0) : 0;
+      if (type === MSG_PING && buf.byteLength >= 16) {
+        ws.send(encodePing(MSG_PONG, dv.getUint32(4, true), dv.getFloat64(8, true)));
+        return;
+      }
+      const move = decodeMove(buf);
+      if (!move) return; // malformed: drop, never crash the room
+      const res = this.core.applyMove(a.userId, move);
+      if (!res.ok && res.correction) {
+        ws.send(JSON.stringify({ type: "correction", ...res.correction }));
+      }
+      return;
+    }
+    if (message.length > 4096) return;
+    let data: Record<string, unknown>;
+    try { data = JSON.parse(message); } catch { return; }
+    if (data.type === "chat") {
+      const v = this.core.validateChat(a.userId, data.text);
+      if (v.ok) this.broadcastJson({ type: "chat", userId: a.userId,
+        username: a.username, text: v.text, at: Date.now() });
+    } else if (data.type === "leave") {
+      try { ws.close(1000, "leave"); } catch {}
+    }
+  }
+  async webSocketClose(ws: WebSocket) { this.onGone(ws); }
+  async webSocketError(ws: WebSocket) { this.onGone(ws); }
+  private onGone(ws: WebSocket) {
+    const a = ws.deserializeAttachment() as RoomAttachment | null;
+    if (!a || !this.core) return;
+    // Only leave if no replacement socket for this user remains.
+    const still = this.state.getWebSockets().some((s) => s !== ws &&
+      (s.deserializeAttachment() as RoomAttachment | null)?.userId === a.userId);
+    if (!still && this.core.leave(a.userId)) {
+      this.broadcastJson({ type: "leave", userId: a.userId, slot: a.slot });
+    }
+  }
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
@@ -1861,6 +2011,51 @@ export default {
       }
 
 
+
+      // ---- Multiplayer 2.0 room WebSocket (Durable Object) -------
+      const roomWsMatch = /^\/api\/games\/([^/]+)\/room\/ws$/.exec(path);
+      if (roomWsMatch && req.method === "GET") {
+        if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+          return reply(fail(426, "WebSocket upgrade required"));
+        }
+        if (!env.ROOMS) return reply(fail(503, "Room server not deployed yet"));
+        const gameId = roomWsMatch[1];
+        const lobbyId = url.searchParams.get("lobbyId") ?? "";
+        const user = await currentUser(req, env); // session verified once
+        if (!user) return reply(fail(401, "Not signed in"));
+        const roomGame = await env.DB.prepare(
+          `SELECT g.id, g.status, g.max_players, v.scene_json, v.manifest_json
+             FROM games g LEFT JOIN game_versions v ON v.id = g.current_version_id
+            WHERE g.id = ?`,
+        ).bind(gameId).first<{ id: string; status: string; max_players: number;
+          scene_json: string | null; manifest_json: string | null }>();
+        if (!roomGame || roomGame.status !== "published") {
+          return reply(fail(404, "Game not found or not published"));
+        }
+        const capacity = declaredLobbyCapacity(
+          roomGame.scene_json, roomGame.manifest_json)
+          ?? clampLobbyCapacity(roomGame.max_players);
+        const member = await env.DB.prepare(
+          `SELECT slot, character, x, y, z FROM lobby_members
+            WHERE game_id = ? AND user_id = ? AND lobby_id = ?`,
+        ).bind(gameId, user.id, lobbyId).first<{ slot: number;
+          character: string; x: number; y: number; z: number }>();
+        if (!member) return reply(fail(403, "Join the lobby first"));
+        const stub = env.ROOMS.get(env.ROOMS.idFromName(`${gameId}:${lobbyId}`));
+        const headers = new Headers(req.headers);
+        headers.set("x-gv-user-id", user.id);
+        headers.set("x-gv-username", user.username);
+        headers.set("x-gv-character", member.character);
+        headers.set("x-gv-capacity", String(capacity));
+        headers.set("x-gv-slot", String(member.slot));
+        headers.set("x-gv-game-id", gameId);
+        headers.set("x-gv-lobby-id", lobbyId);
+        headers.set("x-gv-x", String(member.x));
+        headers.set("x-gv-y", String(member.y));
+        headers.set("x-gv-z", String(member.z));
+        return stub.fetch(new Request(req.url, { headers }));
+      }
+
       // ---- Multiplayer lobbies: developer-set size (1-50) ------
       const lobbyMatch = /^\/api\/games\/([^/]+)\/lobby\/(join|heartbeat|leave|members)$/.exec(path);
       if (lobbyMatch) {
@@ -1946,7 +2141,10 @@ export default {
             members.push(row);
           }
           members = await lobbyRebalance(env, gameId, members, capacity);
-          return reply(json({ ok: true, ...lobbyState(members, user.id, capacity) }));
+          const st = lobbyState(members, user.id, capacity);
+          return reply(json({ ok: true, ...st,
+            wsUrl: st ? `/api/games/${gameId}/room/ws?lobbyId=${st.lobbyId}` : null,
+            protocol: 1 }));
         }
         if (action === "heartbeat" && req.method === "POST") {
           const b = await body(req);
