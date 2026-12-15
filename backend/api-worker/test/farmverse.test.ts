@@ -249,7 +249,7 @@ test("generated games/farmverse/scene.json is a valid farming scene", () => {
   assert.equal(scene.farming.enabled, true);
   assert.equal(scene.farming.currencyName, "Farm Coins");
   assert.equal(scene.farming.startingCoins, 500);
-  assert.equal(scene.farming.plots.length, 288);
+  assert.equal(scene.farming.plots.length, 360);
   assert.equal(scene.farming.crops.length, 28);
   assert.deepEqual(scene.farming.crops.map((c: any) => c.id),
     ["carrot", "potato", "tomato", "wheat", "corn", "cabbage",
@@ -283,15 +283,15 @@ test("generated games/farmverse/scene.json is a valid farming scene", () => {
   assert.deepEqual(scene.bounds,
     { minX: -40.6, maxX: 40.6, minZ: -60.6, maxZ: 60.6 });
   assert.equal(scene.farming.ownerName, "Mehedi");
-  // v2.3 multiplayer: 6 lands x 48 plots both sides of a middle path, first 12 open, then
+  // v2.3 multiplayer: 6 lands x 60 plots both sides of a middle path, first 12 open, then
   // groups of 12 unlock together for a group price.
   assert.equal(scene.farming.multiplayer.enabled, true);
   assert.equal(scene.farming.multiplayer.maxPlayers, 6);
-  assert.equal(scene.farming.multiplayer.plotsPerLand, 48);
+  assert.equal(scene.farming.multiplayer.plotsPerLand, 60);
   assert.equal(scene.farming.plots.filter((p: any) => !p.locked).length, 72);
   for (let slot = 0; slot < 6; slot++) {
-    assert.equal(scene.farming.plots.filter((p: any) => p.land === slot).length, 48);
-    for (const g of [0, 1, 2, 3]) {
+    assert.equal(scene.farming.plots.filter((p: any) => p.land === slot).length, 60);
+    for (const g of [0, 1, 2, 3, 4]) {
       const gp = scene.farming.plots.filter(
         (p: any) => p.land === slot && p.group === g);
       assert.equal(gp.length, 12);
