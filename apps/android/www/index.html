@@ -121,19 +121,32 @@ input:focus{border-color:var(--vio)}
 .modal.open{display:flex}
 .modal .sheet{background:linear-gradient(170deg,#241259,#140b38);border:1.5px solid var(--line);border-bottom:0;border-radius:28px 28px 0 0;padding:26px 24px calc(26px + env(safe-area-inset-bottom));width:100%;max-width:560px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:110px;z-index:40;background:#241259;border:1.5px solid var(--vio);color:#fff;padding:13px 22px;border-radius:999px;font-weight:750;font-size:14px;display:none;box-shadow:0 12px 34px rgba(0,0,0,.5);max-width:92vw;text-align:center}
+
+/* Generated brand assets */
+.logoImg{display:block;margin:0 auto;width:150px;height:150px;object-fit:cover;border-radius:38px;box-shadow:0 0 64px rgba(168,85,247,.8),0 18px 44px rgba(0,0,0,.55);border:1.5px solid rgba(196,181,253,.55)}
+.logoImg.sm{width:92px;height:92px;border-radius:26px}
+.brandLogo{width:38px;height:38px;border-radius:12px;object-fit:cover;box-shadow:0 0 18px rgba(168,85,247,.65);border:1px solid rgba(196,181,253,.5);flex:none}
+.welcomeHero{display:block;width:100%;height:47vh;min-height:330px;object-fit:cover;object-position:center 18%;border-radius:30px;border:1.5px solid rgba(168,85,247,.55);box-shadow:0 22px 54px rgba(0,0,0,.55),0 0 38px rgba(124,58,237,.35);margin:2px 0 22px}
+.coinImg{width:30px;height:30px;border-radius:50%;object-fit:cover;box-shadow:0 0 14px rgba(251,191,36,.65);border:1.5px solid rgba(253,224,71,.75);flex:none}
+.coinImg.lg{width:84px;height:84px;border-width:2.5px;box-shadow:0 0 30px rgba(251,191,36,.75)}
+.coinImg.md{width:46px;height:46px}
+.thumbImg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.thumbShade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,6,32,.08) 30%,rgba(11,6,32,.88) 100%)}
+.gcard .t img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.rowThumb{width:64px;height:64px;border-radius:16px;object-fit:cover;flex:none;border:1.5px solid var(--line);box-shadow:0 8px 20px rgba(0,0,0,.4)}
+.econThumb{width:52px;height:52px;border-radius:14px;object-fit:cover;flex:none;border:1.5px solid var(--line)}
+.walletTop{display:flex;align-items:center;gap:16px}
+.walletTop .grow{flex:1;min-width:0}
 </style></head><body>
 
 <section id="splashScreen" class="screen noNav">
- <div style="height:16vh"></div><div class="glogo">G</div>
+ <div style="height:13vh"></div><img class="logoImg" src="assets/logo.webp" alt="GameVerse logo" />
  <div class="logoText">GAMEVERSE</div><p class="tag">YOUR WORLD. YOUR GAMES.</p>
  <div class="loadbar"><i></i></div><p class="center muted">Loading…</p>
 </section>
 
 <section id="welcomeScreen" class="screen noNav">
- <div class="duo">
-  <div class="figure boy"><div class="head"><div class="hair"></div><div class="eyes">●●</div></div><div class="body">🧥</div></div>
-  <div class="figure girl"><div class="head"><div class="hair"></div><div class="eyes">●●</div></div><div class="body">👚</div></div>
- </div>
+ <img class="welcomeHero" src="assets/welcome.webp" alt="GameVerse Boy and Girl characters" />
  <h1 class="center">Welcome to<br/>GameVerse</h1>
  <p class="center muted" style="margin-top:12px">Discover thousands of games<br/>and play together!</p>
  <p class="center" style="margin:22px 0 4px;color:var(--vio);letter-spacing:8px">●○○</p>
@@ -143,7 +156,7 @@ input:focus{border-color:var(--vio)}
 </section>
 
 <section id="loginScreen" class="screen noNav">
- <div style="height:6vh"></div><div class="glogo" style="width:84px;height:84px;font-size:52px;border-radius:26px">G</div>
+ <div style="height:6vh"></div><img class="logoImg sm" src="assets/logo.webp" alt="GameVerse logo" />
  <div class="logoText" style="font-size:30px">GAMEVERSE</div><p class="tag">YOUR WORLD. YOUR GAMES.</p>
  <label>Email</label><input id="loginEmail" type="email" autocomplete="email" placeholder="you@example.com" />
  <label>Password</label><input id="loginPass" type="password" autocomplete="current-password" placeholder="Your password" />
@@ -154,7 +167,7 @@ input:focus{border-color:var(--vio)}
 </section>
 
 <section id="registerScreen" class="screen noNav">
- <div style="height:4vh"></div><div class="glogo" style="width:84px;height:84px;font-size:52px;border-radius:26px">G</div>
+ <div style="height:4vh"></div><img class="logoImg sm" src="assets/logo.webp" alt="GameVerse logo" />
  <div class="logoText" style="font-size:30px">GAMEVERSE</div><p class="tag">ONE ACCOUNT · PLAYER + DEVELOPER</p>
  <label>Email</label><input id="regEmail" type="email" autocomplete="email" placeholder="you@example.com" />
  <label>Username</label><input id="regUser" autocomplete="username" placeholder="3-20 letters, numbers, _" />
@@ -165,11 +178,11 @@ input:focus{border-color:var(--vio)}
 </section>
 
 <section id="homeScreen" class="screen">
- <div class="topbar"><div class="brand"><span class="g">G</span>GAMEVERSE</div>
+ <div class="topbar"><div class="brand"><img class="brandLogo" src="assets/logo.webp" alt="" />GAMEVERSE</div>
   <button class="iconBtn" data-go="discoverScreen">🔍</button>
   <button class="iconBtn" data-go="notifScreen">🔔</button>
   <div class="avatar" id="homeAvatar" data-go="profileScreen">P</div></div>
- <div class="center" style="margin:4px 0 18px"><span class="gvPill" data-go="economyScreen"><span class="coin">G</span><span id="gvBalanceHome">0 GV</span><span class="plus">+</span></span></div>
+ <div class="center" style="margin:4px 0 18px"><span class="gvPill" data-go="economyScreen"><img class="coinImg" src="assets/gv-coin.webp" alt="GV Coin" /><span id="gvBalanceHome">0 GV</span><span class="plus">+</span></span></div>
  <div id="featuredGame"></div>
  <h2>Trending Games 🔥</h2>
  <div id="trendingGames" class="hscroll"><p class="muted">Loading games…</p></div>
@@ -184,7 +197,7 @@ input:focus{border-color:var(--vio)}
 </section>
 
 <section id="discoverScreen" class="screen">
- <div class="topbar"><div class="brand"><span class="g">G</span>GAMEVERSE</div>
+ <div class="topbar"><div class="brand"><img class="brandLogo" src="assets/logo.webp" alt="" />GAMEVERSE</div>
   <button class="iconBtn" data-go="notifScreen">🔔</button><div class="avatar" data-go="profileScreen">P</div></div>
  <div class="search"><input id="searchInput" placeholder="Search games…" /></div>
  <div class="chips" id="discoverChips"></div>
@@ -229,7 +242,7 @@ input:focus{border-color:var(--vio)}
  </div>
  <div class="card" style="padding:6px 18px">
   <div class="row" data-go="inventoryScreen"><span class="ic">🎒</span><span class="tt"><b>Inventory</b></span><span class="chev">›</span></div>
-  <div class="row" data-go="economyScreen"><span class="ic">🪙</span><span class="tt"><b>GV Economy</b></span><span class="chev">›</span></div>
+  <div class="row" data-go="economyScreen"><img class="coinImg md" src="assets/gv-coin.webp" alt="" /><span class="tt"><b>GV Economy</b></span><span class="chev">›</span></div>
   <div class="row" data-go="economyScreen"><span class="ic">🧾</span><span class="tt"><b>Transaction History</b></span><span class="chev">›</span></div>
   <div class="row" data-go="settingsScreen"><span class="ic">⚙️</span><span class="tt"><b>Settings</b></span><span class="chev">›</span></div>
  </div>
@@ -239,9 +252,10 @@ input:focus{border-color:var(--vio)}
 <section id="economyScreen" class="screen">
  <div class="topbar"><button class="iconBtn" data-go="profileScreen">←</button><h1 style="flex:1;font-size:24px">GV Economy</h1><button class="iconBtn" id="buyGvTop">＋</button></div>
  <div class="walletCard">
-  <div class="small" style="color:#e9d5ff;font-weight:800;letter-spacing:1.5px">👛 GLOBAL WALLET</div>
+  <div class="walletTop"><img class="coinImg lg" src="assets/gv-coin.webp" alt="GV Coin" /><div class="grow">
+  <div class="small" style="color:#e9d5ff;font-weight:800;letter-spacing:1.5px">GLOBAL WALLET</div>
   <div class="amt" id="gvBalanceBig">0 GV</div>
-  <div class="small" style="color:#e9d5ff" id="gvWalletState">Available Balance</div>
+  <div class="small" style="color:#e9d5ff" id="gvWalletState">Available Balance</div></div></div>
   <button class="btn" id="buyGvBtn">Buy GV</button>
  </div>
  <div id="gameEconomyList"></div>
@@ -267,7 +281,7 @@ input:focus{border-color:var(--vio)}
 </section>
 
 <section id="studioScreen" class="screen">
- <div class="center" style="margin-top:26px"><div class="glogo" style="width:92px;height:92px;font-size:56px;border-radius:28px">G</div>
+ <div class="center" style="margin-top:26px"><img class="logoImg" style="width:104px;height:104px;border-radius:30px" src="assets/logo.webp" alt="GameVerse logo" />
  <h1 style="margin-top:20px">Developer Studio</h1><p class="muted" style="margin-top:6px">Create. Build. Publish.</p></div>
  <button class="btn" id="openStudioBtn">Open Developer Studio</button>
  <p class="center small" style="margin-top:10px">Opens the GameVerse website developer portal.<br/>Main App — Player Experience · Explore · Play · Connect</p>
@@ -373,8 +387,17 @@ var GRADS = ["linear-gradient(150deg,#38bdf8,#7c3aed)","linear-gradient(150deg,#
 var ICONS = ["🏰","🏃","🚀","🌋","🏝️","⚔️","🐾","🏎️"];
 function gradFor(g){ var h=0; for (var i=0;i<String(g.id).length;i++) h=(h*31+String(g.id).charCodeAt(i))>>>0; return GRADS[h%GRADS.length]; }
 function iconFor(g){ var h=0; for (var i=0;i<String(g.title).length;i++) h=(h*17+String(g.title).charCodeAt(i))>>>0; return ICONS[h%ICONS.length]; }
+function thumbFor(g){
+  if (g.thumbnail_url) return g.thumbnail_url;
+  if (/parkour/i.test(g.title || "")) return "assets/sky-parkour.webp";
+  return "";
+}
+function thumbHtml(g, cls){
+  var t = thumbFor(g);
+  return t ? '<img class="' + (cls || "thumbImg") + '" src="' + esc(t) + '" alt="' + esc(g.title) + '" loading="lazy" onerror="this.remove()" />' : "";
+}
 function gameCard(g){
-  return '<div class="gcard" data-details="' + esc(g.id) + '"><div class="t" style="--g:' + gradFor(g) + '"><span>' + iconFor(g) + '</span></div>' +
+  return '<div class="gcard" data-details="' + esc(g.id) + '"><div class="t" style="--g:' + gradFor(g) + '">' + (thumbFor(g) ? thumbHtml(g) : '<span>' + iconFor(g) + '</span>') + '</div>' +
    '<div class="b"><div class="name">' + esc(g.title) + '</div>' +
    '<div class="small">▶ ' + esc(g.play_count || 0) + ' plays · ' + esc(g.category || "game") + '</div></div></div>';
 }
@@ -396,13 +419,13 @@ function loadGames(){
 function renderHomeGames(){
   var games = state.games;
   if (!games.length) {
-    $("featuredGame").innerHTML = '<div class="hero"><div class="thumb"><div class="scene">🏰🌳🏯</div><div class="inner">' +
+    $("featuredGame").innerHTML = '<div class="hero"><div class="thumb"><img class="thumbImg" src="assets/sky-parkour.webp" alt="" /><div class="thumbShade"></div><div class="inner">' +
       '<h3>No games published yet</h3><p class="small" style="color:#e0e7ff">Developers deploy games from the website.</p></div></div></div>';
     $("trendingGames").innerHTML = '<p class="muted">No games published yet — developers deploy games from the website.</p>';
     return;
   }
   var f = games[0];
-  $("featuredGame").innerHTML = '<div class="hero"><div class="thumb"><div class="scene">' + iconFor(f) + '🌳🏰</div><div class="inner">' +
+  $("featuredGame").innerHTML = '<div class="hero"><div class="thumb">' + (thumbFor(f) ? thumbHtml(f) + '<div class="thumbShade"></div>' : '<div class="scene">' + iconFor(f) + '🌳🏰</div>') + '<div class="inner">' +
     '<h3>' + esc(f.title) + '</h3><p class="small" style="color:#e0e7ff">by ' + esc(f.developer_username || "developer") +
     ' · ▶ ' + esc(f.play_count || 0) + ' plays</p>' +
     '<button class="playPill playGameBtn" data-id="' + esc(f.id) + '">Play Now</button></div></div></div>';
@@ -434,7 +457,7 @@ function openDetails(id){
   var fav = favorites().indexOf(id) >= 0;
   var best = localStorage.getItem("gv_best_" + id);
   $("detailsBody").innerHTML =
-   '<div class="hero"><div class="thumb" style="height:230px"><div class="scene">' + iconFor(g) + '🌳🏰</div>' +
+   '<div class="hero"><div class="thumb" style="height:230px">' + (thumbFor(g) ? thumbHtml(g) + '<div class="thumbShade"></div>' : '<div class="scene">' + iconFor(g) + '🌳🏰</div>') +
    '<div class="inner"><button class="playPill playGameBtn" data-id="' + esc(g.id) + '">▶ Play Now</button></div></div></div>' +
    '<h1 style="margin-top:18px">' + esc(g.title) + ' <span style="color:#38bdf8;font-size:20px">✔</span></h1>' +
    '<p class="muted">By ' + esc(g.developer_username || "developer") + '</p>' +
@@ -448,7 +471,7 @@ function openDetails(id){
    '<div style="display:flex;gap:12px"><button class="btn outline" id="favBtn" style="flex:1">' + (fav ? "♥ Favorited" : "♡ Favorite") + '</button>' +
    '<button class="btn outline" id="shareBtn" style="flex:1">↗ Share</button></div>' +
    '<h2>Screenshots</h2><div class="hscroll">' +
-   [0,1,2].map(function(i){ return '<div class="gcard"><div class="t" style="--g:' + GRADS[i%GRADS.length] + '"><span>' + iconFor(g) + '</span></div></div>'; }).join("") + '</div>';
+   [0,1,2].map(function(i){ return '<div class="gcard"><div class="t" style="--g:' + GRADS[i%GRADS.length] + '">' + (thumbFor(g) ? '<img src="' + esc(thumbFor(g)) + '" alt="" loading="lazy" style="object-position:' + ["center","left center","right center"][i] + '" onerror="this.remove()" />' : '<span>' + iconFor(g) + '</span>') + '</div></div>'; }).join("") + '</div>';
   $("favBtn").onclick = function(){ var on = toggleFavorite(id); toast(on ? "Added to favorites" : "Removed from favorites"); openDetails(id); };
   $("shareBtn").onclick = function(){ toast("Share: " + WEBSITE + "/games"); };
   bindCards($("detailsBody")); show("detailsScreen");
@@ -463,7 +486,7 @@ function renderMyGames(){
   var games = state.games.filter(function(g){ return ids.indexOf(g.id) >= 0; });
   $("myGamesList").innerHTML = games.length ? games.map(function(g){
     return '<div class="card" style="display:flex;gap:14px;align-items:center;padding:14px">' +
-     '<div style="width:64px;height:64px;border-radius:16px;background:' + gradFor(g) + ';display:flex;align-items:center;justify-content:center;font-size:32px;flex:none">' + iconFor(g) + '</div>' +
+     (thumbFor(g) ? '<img class="rowThumb" src="' + esc(thumbFor(g)) + '" alt="" loading="lazy" onerror="this.remove()" />' : '<div style="width:64px;height:64px;border-radius:16px;background:' + gradFor(g) + ';display:flex;align-items:center;justify-content:center;font-size:32px;flex:none">' + iconFor(g) + '</div>') +
      '<div style="flex:1;min-width:0"><b>' + esc(g.title) + '</b><div class="small">Ready · v' + esc(g.current_version || "—") + '</div></div>' +
      '<button class="btn smallBtn playGameBtn" data-id="' + esc(g.id) + '">Play</button></div>';
   }).join("") : '<div class="card"><div class="empty"><div class="big">🎮</div>' +
@@ -542,7 +565,7 @@ function loadEconomy(){
       }
       var coin = settings.coin_name || "G Coin";
       el.innerHTML = '<div style="display:flex;gap:12px;align-items:center">' +
-       '<div style="width:52px;height:52px;border-radius:14px;background:' + gradFor(g) + ';display:flex;align-items:center;justify-content:center;font-size:26px">' + iconFor(g) + '</div>' +
+       (thumbFor(g) ? '<img class="econThumb" src="' + esc(thumbFor(g)) + '" alt="" loading="lazy" onerror="this.remove()" />' : '<img class="coinImg md" src="assets/gv-coin.webp" alt="" />') +
        '<div><b>' + esc(g.title) + '</b><div class="small">1 GV = ' + esc(settings.exchange_rate) + ' ' + esc(coin) + ' (Developer Set Rate)</div></div></div>' +
        '<p class="muted" style="margin-top:12px">' + esc(coin) + ' Balance<br/><b style="color:#fff;font-size:22px">' + esc(wallet ? wallet.balance : 0) + ' ' + esc(coin) + '</b></p>' +
        (pkgs.length ? pkgs.map(function(p){
@@ -561,7 +584,7 @@ function confirmBuyG(b){
   var gv = Number(b.getAttribute("data-gv")), g = b.getAttribute("data-g"),
       coin = b.getAttribute("data-coin"), rate = b.getAttribute("data-rate");
   var after = state.gvBalance == null ? "—" : (state.gvBalance - gv);
-  openModal('<h2 style="margin-top:0">Confirm purchase</h2>' +
+  openModal('<div class="center"><img class="coinImg lg" src="assets/gv-coin.webp" alt="GV Coin" /></div><h2 style="margin-top:14px;text-align:center">Confirm purchase</h2>' +
    '<div class="txRow"><span>You pay</span><b>' + gv + ' GV</b></div>' +
    '<div class="txRow"><span>You receive</span><b>' + esc(g) + ' ' + esc(coin) + '</b></div>' +
    '<div class="txRow"><span>Exchange rate</span><b>1 GV = ' + esc(rate) + ' ' + esc(coin) + '</b></div>' +
