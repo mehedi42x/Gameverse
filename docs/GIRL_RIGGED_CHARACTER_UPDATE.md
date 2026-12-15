@@ -66,3 +66,6 @@ carry six 4-5 MB GLBs:
   scale/facing confirmation by owner.
 
 Fix 2026-12-16: WebGL1 GLSL ES 1.00 does not support mat3(mat4); girl shader failed compile on device and silently fell back to procedural Girl. Normal transform rewritten with matrix columns; rig preloads at app start.
+
+## M12 old-Girl root-cause fix (2026-12-16)
+Silent fallback paths removed: character value lower-cased, asset loads via XHR from `girl-rigged.bin` (known extension, Capacitor-safe) with `.gvchar` fallback, and if `OES_texture_float`/vertex-texture-fetch is unavailable on the phone GPU, CPU skinning (dynamic position/normal buffers, same clips) renders the rigged Girl instead of the procedural model. Shader failure sets `glFailed` so procedural fallback actually draws (previously queue consumed + nothing drawn). Diagnostic state in `window.__girlRigState` (`ready`/`gpu-skin`/`cpu-skin`/`failed:*`).
