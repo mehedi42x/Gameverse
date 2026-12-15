@@ -131,7 +131,7 @@ const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 // ---------------------------------------------------------------------------
 // Scene format v4 (backward compatible with v3). A v4 scene is
 // { format: "3d", version: 4, spawn, platforms, checkpoints, finish?,
-//   voidY, sky?, objects?, triggers?, rules?, farming? }
+//   voidY, bounds?, sky?, objects?, triggers?, rules?, farming? }
 // — see docs/game-development.md.
 // v3 (format "3d", version 3 or absent) and legacy 2D scenes keep working
 // unchanged. The v4 fields (objects/triggers/sky/rules/farming) are validated
@@ -449,6 +449,11 @@ function validateSceneFarming(farming: unknown): string | null {
     || f.currencyName.length < 1 || f.currencyName.length > 32) {
     return "scene.farming.currencyName must be a string of 1-32 characters";
   }
+  if (f.ownerName !== undefined
+    && (typeof f.ownerName !== "string" || f.ownerName.length < 1
+      || f.ownerName.length > 64)) {
+    return "scene.farming.ownerName must be a string of 1-64 characters";
+  }
   if (typeof f.startingCoins !== "number" || !Number.isInteger(f.startingCoins)
     || f.startingCoins < 0 || f.startingCoins > 100000) {
     return "scene.farming.startingCoins must be an integer between 0 and 100000";
@@ -531,6 +536,29 @@ function validateSceneFarming(farming: unknown): string | null {
   return null;
 }
 
+/**
+ * scene.bounds {minX, maxX, minZ, maxZ}: invisible walls clamping the
+ * player inside the map (3D scenes). Optional; when present all four
+ * must be finite, ordered, and span a sane area.
+ */
+function validateSceneBounds(bounds: unknown): string | null {
+  if (bounds === undefined) return null;
+  if (!isRecord(bounds)) return "scene.bounds must be an object {minX, maxX, minZ, maxZ}";
+  for (const k of ["minX", "maxX", "minZ", "maxZ"] as const) {
+    if (!isNum(bounds[k]) || !bounded(bounds[k], 1e6)) {
+      return `scene.bounds.${k} must be a finite number within \u00b11000000`;
+    }
+  }
+  const b = bounds as Record<string, number>;
+  if (!(b.maxX > b.minX) || !(b.maxZ > b.minZ)) {
+    return "scene.bounds must satisfy maxX > minX and maxZ > minZ";
+  }
+  if (b.maxX - b.minX > 100000 || b.maxZ - b.minZ > 100000) {
+    return "scene.bounds span must be at most 100000 per axis";
+  }
+  return null;
+}
+
 export function validateScene(scene: unknown): string | null {
   if (typeof scene !== "object" || scene === null || Array.isArray(scene)) {
     return "scene must be an object";
@@ -607,7 +635,8 @@ export function validateScene(scene: unknown): string | null {
     return "scene.voidY must be a finite number";
   }
   // v4 additions (validated whenever present — see note above).
-  return validateSceneSky(o.sky)
+  return validateSceneBounds(o.bounds)
+    ?? validateSceneSky(o.sky)
     ?? validateSceneObjects(o.objects)
     ?? validateSceneTriggers(o.triggers)
     ?? validateSceneRules(o.rules)
