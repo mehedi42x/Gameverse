@@ -40,7 +40,7 @@ jobs:
             npx cap add android
           fi
 
-      - name: Patch AndroidManifest (permissions + landscape)
+      - name: Patch AndroidManifest (permissions + portrait; gameplay rotates to landscape in-app)
         working-directory: apps/android
         run: |
           python3 - <<'PY'
@@ -57,7 +57,24 @@ jobs:
           if "screenOrientation" not in s:
               s = s.replace(
                   'android:exported="true"',
-                  'android:exported="true"\n            android:screenOrientation="landscape"',
+                  'android:exported="true"\n            android:screenOrientation="portrait"',
+                  1,
+              )
+          # Rotation (portrait menus <-> landscape gameplay) must not restart
+          # the activity / reload the WebView.
+          import re
+          m = re.search(r'android:configChanges="([^"]*)"', s)
+          needed = ["orientation", "screenSize", "keyboardHidden"]
+          if m:
+              have = [v for v in m.group(1).split("|") if v]
+              for v in needed:
+                  if v not in have:
+                      have.append(v)
+              s = s[:m.start(1)] + "|".join(have) + s[m.end(1):]
+          else:
+              s = s.replace(
+                  'android:exported="true"',
+                  'android:exported="true"\n            android:configChanges="orientation|screenSize|keyboardHidden"',
                   1,
               )
           p.write_text(s)
