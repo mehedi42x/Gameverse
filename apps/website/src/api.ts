@@ -13,7 +13,7 @@ export interface ApiVersion {
 
 export interface ApiGame {
   id: string; title: string; description: string; category: string;
-  developer_username?: string; max_players: number; play_count: number;
+  developer_username?: string; thumbnail_url?: string | null; max_players: number; play_count: number;
   status: string; current_version?: string | null;
 }
 

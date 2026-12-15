@@ -27,7 +27,7 @@ export default function App() {
   return (
     <div className="shell">
       <header className="topbar">
-        <a className="logo" href="/" onClick={link("/")}>GAME<span>VERSE</span></a>
+        <a className="logo" href="/" onClick={link("/")}><img className="logoImg" src="/assets/logo.webp" alt="GameVerse logo" />GAME<span>VERSE</span></a>
         <nav aria-label="Main">
           {NAV.map(([p, label]) => (
             <a key={p} href={p} onClick={link(p)} className={path === p ? "active" : ""}>{label}</a>
@@ -92,10 +92,17 @@ export default function App() {
   );
 }
 
+export function gameThumb(g: ApiGame): string {
+  if (g.thumbnail_url) return g.thumbnail_url;
+  if (/parkour/i.test(g.title)) return "/assets/sky-parkour.webp";
+  return "";
+}
+
 function Home({ go }: { go: (p: string) => void }) {
   return (
     <>
       <section className="hero">
+        <img className="heroLogo" src="/assets/logo.webp" alt="GameVerse logo" />
         <h1>YOUR WORLD.<br />YOUR GAMES.</h1>
         <p>Create games in the Developer Portal, publish them to the world, and play
            with friends in the GameVerse Android app.</p>
@@ -104,6 +111,7 @@ function Home({ go }: { go: (p: string) => void }) {
           <button className="btn ghost" onClick={() => go("/games")}>Explore Games</button>
           <button className="btn ghost" onClick={() => go("/developer")}>Create Your Own Game</button>
         </div>
+        <img className="heroImg" src="/assets/sky-parkour.webp" alt="Sky Parkour — a GameVerse 3D parkour game" />
       </section>
       <section className="grid">
         {[
@@ -143,7 +151,9 @@ function Games({ user, go }: { user: ApiUser | null; go: (p: string) => void }) 
       {games?.length === 0 && <p>No published games yet. Be the first creator.</p>}
       <div className="grid">
         {games?.map((g) => (
-          <article className="card" key={g.id}>
+          <article className="card gameCard" key={g.id}>
+            {gameThumb(g) && <img className="gameThumb" src={gameThumb(g)} alt={g.title}
+              loading="lazy" onError={(e) => { e.currentTarget.remove(); }} />}
             <h2>{g.title}</h2>
             <p>{g.description}</p>
             <p className="muted">by {g.developer_username} · {g.category} · up to {g.max_players} players
@@ -448,10 +458,11 @@ function Wallet({ user, go }: { user: ApiUser | null; go: (p: string) => void })
   };
   return (
     <section className="page">
-      <h1>GV Wallet</h1>
+      <div className="walletHead"><img className="coinImg" src="/assets/gv-coin.webp" alt="GV Coin" /><h1>GV Wallet</h1></div>
       {error && <p className="error">{error}</p>}
       <div className="grid">
-        <article className="card"><h2>{wallet ? num(wallet.balance) : "…"}</h2>
+        <article className="card walletCard"><img className="coinImg lg" src="/assets/gv-coin.webp" alt="" />
+          <h2>{wallet ? num(wallet.balance) : "…"}</h2>
           <p>GV Coin balance{wallet && num(wallet.frozen) === 1 ? " (frozen)" : ""}</p></article>
       </div>
       <p className="muted">GV Coin is the global GameVerse currency. Spend it inside games
@@ -463,7 +474,7 @@ function Wallet({ user, go }: { user: ApiUser | null; go: (p: string) => void })
         {pkgs.map((pkg) => (
           <article className="card" key={String(pkg.id)}>
             <h3>{String(pkg.name)}</h3>
-            <p>{num(pkg.gv_amount) + num(pkg.bonus_amount)} GV Coin</p>
+            <p className="coinLine"><img className="coinImg sm" src="/assets/gv-coin.webp" alt="" />{num(pkg.gv_amount) + num(pkg.bonus_amount)} GV Coin</p>
             <p className="muted">{fmtMinor(num(pkg.price_minor))} {String(pkg.currency)}</p>
             <button className="btn" onClick={() => buy(pkg)}>Buy</button>
           </article>
