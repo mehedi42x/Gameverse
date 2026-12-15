@@ -168,6 +168,19 @@ input:focus{border-color:var(--vio)}
 .touch button.poseBtn{width:46px;height:46px;font-size:0;padding:3px;background:rgba(23,16,56,.55)}
 .touch button.poseBtn img{width:100%;height:100%;border-radius:50%;object-fit:cover;pointer-events:none}
 .touch button.poseBtn.on{border-color:#fde047;background:rgba(124,58,237,.85);box-shadow:0 0 0 2px rgba(253,224,71,.7),0 8px 22px rgba(124,58,237,.55)}
+
+/* Button customization (Settings > Controls edit mode) */
+#btnEditOverlay{position:fixed;inset:0;z-index:28;display:none;background:rgba(5,2,20,.45);touch-action:none}
+#btnEditOverlay.open{display:block}
+#btnEditHint{position:fixed;top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:32;background:rgba(23,16,56,.85);border:1.5px solid rgba(196,181,253,.6);color:#fff;border-radius:999px;padding:8px 18px;font-size:13.5px;font-weight:850;white-space:nowrap;pointer-events:none}
+#btnEditBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:32;display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center;max-width:96vw;background:linear-gradient(170deg,rgba(36,18,89,.97),rgba(20,11,56,.97));border:1.5px solid rgba(168,85,247,.65);border-radius:20px;padding:12px 16px;color:#fff;box-shadow:0 24px 60px rgba(0,0,0,.6);font-size:13.5px;font-weight:800}
+#btnEditBar input[type=range]{width:140px;accent-color:#a855f7}
+#btnEditBar button{border:0;border-radius:13px;padding:10px 18px;font-weight:900;font-family:inherit;cursor:pointer;color:#fff;background:linear-gradient(90deg,var(--pur),var(--vio))}
+#btnEditBar button.ghost{background:rgba(255,255,255,.1);border:1.5px solid rgba(196,181,253,.5)}
+#btnEditBar label{display:flex;align-items:center;gap:6px;cursor:pointer}
+body.btnEditing .gvCustomBtn{z-index:31!important;outline:2px dashed rgba(253,224,71,.85);outline-offset:3px;touch-action:none}
+body.btnEditing .gvCustomBtn.btnSel{outline:3px solid #fde047;box-shadow:0 0 0 4px rgba(253,224,71,.35),0 8px 26px rgba(0,0,0,.4)}
+body.btnEditing #farmHotbar{display:flex!important}
 /* Farming runtime HUD / interact / panels (engine-owned, farming scenes only) */
 #farmHud{position:fixed;top:calc(56px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));z-index:7;display:none;flex-direction:column;gap:6px;align-items:flex-end;max-width:46vw}
 .farmChip{background:rgba(20,45,18,.62);backdrop-filter:blur(10px);border:1.5px solid rgba(134,239,172,.55);border-radius:999px;padding:5px 11px;color:#fff;font-size:12.5px;font-weight:850;white-space:nowrap;box-shadow:0 8px 26px rgba(0,0,0,.4)}
@@ -534,6 +547,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
   <div class="setRow"><span>Camera follow</span><button class="setSwitch" id="autoCamToggle" aria-label="Toggle camera follow"></button></div>
   <div class="setRow"><span>Sound</span><button class="setSwitch" id="soundToggle" aria-label="Toggle sound"></button></div>
   <div class="setRow"><span>Voice mic</span><button class="setSwitch" id="voiceToggle" aria-label="Toggle voice mic"></button></div>
+  <div class="setRow"><span>Controls</span><button class="setBtn ghost" id="editButtonsBtn" style="width:auto;margin:0;padding:10px 16px">Edit buttons</button></div>
   <button class="setBtn ghost" id="restartBtn">↻ Restart</button>
  </div></div>
  <div class="gamePopup" id="farmPopup"><div class="panel">
@@ -542,6 +556,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
  </div></div>
  <div id="joyBase"><div id="joyKnob"></div></div>
  <button id="farmInteractBtn" aria-label="Interact"></button>
+ <div id="btnEditOverlay"><div id="btnEditHint">Drag buttons · tap to select</div><div id="btnEditBar"><span id="btnEditName">Jump</span><input type="range" id="btnSizeRange" min="70" max="140" step="5" value="100" aria-label="Button size" /><b id="btnSizeVal">100%</b><label><input type="checkbox" id="btnSizeAll" /> All</label><button class="ghost" id="btnResetBtn">Reset</button><button id="btnDoneBtn">Done</button></div></div>
  <div class="touch"><div class="poseRow"><button class="poseBtn" id="btnSit" aria-label="Sit"><img src="assets/icons/sit.png" alt="" /></button><button class="poseBtn" id="btnLie" aria-label="Lie down"><img src="assets/icons/lie.png" alt="" /></button></div><button id="btnJump">⬆</button></div>
  <div id="winOverlay"><div class="box">
   <div class="big" id="winTitle"><img class="gvIcon " src="assets/icons/trophy.png" alt="" /> Finished!</div><p class="muted" id="winText"></p>
@@ -2004,6 +2019,143 @@ on("voiceToggle", function(){
 document.addEventListener("keydown", function(e){
   if (e.key === "Escape" && popupOpen) closePopups();
 });
+/* ---- Button customization: Settings > Controls ----
+   Drag jump/sit/lie/chat/mic/settings/hotbar anywhere, size 70-140%
+   per selected button or all, reset to default. Saved in localStorage
+   as centre fractions so it survives rotation/resize. Defaults are
+   the CSS placements (small, not big) and stay untouched until edited. */
+var GV_BTN_DEFS = [
+  { id:"btnJump", name:"Jump", base:74 },
+  { id:"btnSit", name:"Sit", base:46 },
+  { id:"btnLie", name:"Lie", base:46 },
+  { id:"chatBtn", name:"Chat", base:40 },
+  { id:"micBtn", name:"Mic", base:40 },
+  { id:"gameSettingsBtn", name:"Settings", base:40 },
+  { id:"farmHotbar", name:"Hotbar", base:0 }
+];
+var gvBtnLayout = {};
+try { gvBtnLayout = JSON.parse(localStorage.getItem("gv_btn_layout") || "{}") || {}; } catch(e) { gvBtnLayout = {}; }
+var gvBtnEditing = false, gvBtnSel = "btnJump", gvBtnDrag = null, gvBtnHotbarPlaceholder = false;
+function gvBtnDef(id){ for (var i=0;i<GV_BTN_DEFS.length;i++) if (GV_BTN_DEFS[i].id===id) return GV_BTN_DEFS[i]; return null; }
+function gvBtnClampS(s){ s = Number(s); if (!isFinite(s)) s = 1; return Math.max(.7, Math.min(1.4, s)); }
+function gvBtnSave(){ try { localStorage.setItem("gv_btn_layout", JSON.stringify(gvBtnLayout)); } catch(e) {} }
+function gvBtnEntry(id){
+  var el = $(id); if (!el) return null;
+  if (!gvBtnLayout[id]) {
+    var r = el.getBoundingClientRect();
+    gvBtnLayout[id] = { x:(r.left + r.width/2) / Math.max(1, window.innerWidth),
+                        y:(r.top + r.height/2) / Math.max(1, window.innerHeight), s:1 };
+  }
+  return gvBtnLayout[id];
+}
+function gvApplyBtnLayout(){
+  GV_BTN_DEFS.forEach(function(d){
+    var el = $(d.id); if (!el) return;
+    el.classList.add("gvCustomBtn");
+    var e = gvBtnLayout[d.id];
+    if (!e) { /* default CSS placement */
+      el.style.position = ""; el.style.left = ""; el.style.top = "";
+      el.style.right = ""; el.style.bottom = ""; el.style.width = "";
+      el.style.height = ""; el.style.transform = ""; el.style.fontSize = "";
+      return;
+    }
+    var s = gvBtnClampS(e.s);
+    var cx = Math.max(0, Math.min(1, Number(e.x) || .5)) * window.innerWidth;
+    var cy = Math.max(0, Math.min(1, Number(e.y) || .5)) * window.innerHeight;
+    el.style.position = "fixed"; el.style.right = "auto"; el.style.bottom = "auto";
+    if (d.id === "farmHotbar") {
+      el.style.width = ""; el.style.height = "";
+      var w = el.offsetWidth || 180, h = el.offsetHeight || 64;
+      el.style.left = (cx - w/2) + "px"; el.style.top = (cy - h/2) + "px";
+      el.style.transform = "scale(" + s + ")";
+    } else {
+      var size = Math.round(d.base * s);
+      el.style.width = size + "px"; el.style.height = size + "px";
+      el.style.left = Math.max(0, Math.min(window.innerWidth - size, cx - size/2)) + "px";
+      el.style.top = Math.max(0, Math.min(window.innerHeight - size, cy - size/2)) + "px";
+      el.style.transform = "";
+      if (d.id === "btnJump") el.style.fontSize = Math.round(30 * s) + "px";
+    }
+  });
+}
+function gvBtnSelect(id){
+  gvBtnSel = id;
+  GV_BTN_DEFS.forEach(function(d){ var el = $(d.id);
+    if (el) el.classList.toggle("btnSel", d.id === id); });
+  var d = gvBtnDef(id), e = gvBtnLayout[id];
+  var pct = Math.round(gvBtnClampS(e ? e.s : 1) * 100);
+  $("btnEditName").textContent = d ? d.name : id;
+  $("btnSizeRange").value = pct; $("btnSizeVal").textContent = pct + "%";
+}
+function gvBtnEditStart(){
+  closePopups(); popupOpen = true; /* pause gameplay while editing */
+  if (typeof resetJoystick === "function") resetJoystick();
+  joy.x = 0; joy.y = 0; keys.jump = false;
+  var bar = $("farmHotbar");
+  gvBtnHotbarPlaceholder = !!(bar && !bar.children.length);
+  if (gvBtnHotbarPlaceholder)
+    bar.innerHTML = '<span class="hotBox empty"><span class="hi">🎒</span></span><span class="hotBox empty"></span><span class="hotBox empty"></span>';
+  gvBtnEditing = true;
+  document.body.classList.add("btnEditing");
+  $("btnEditOverlay").classList.add("open");
+  gvApplyBtnLayout(); gvBtnSelect(gvBtnSel);
+}
+function gvBtnEditEnd(){
+  gvBtnEditing = false; gvBtnDrag = null;
+  document.body.classList.remove("btnEditing");
+  $("btnEditOverlay").classList.remove("open");
+  GV_BTN_DEFS.forEach(function(d){ var el = $(d.id); if (el) el.classList.remove("btnSel"); });
+  if (gvBtnHotbarPlaceholder) { var bar = $("farmHotbar"); if (bar) bar.innerHTML = ""; gvBtnHotbarPlaceholder = false; }
+  gvBtnSave(); gvApplyBtnLayout();
+  openPopup("settingsPopup");
+}
+on("editButtonsBtn", gvBtnEditStart);
+on("btnDoneBtn", gvBtnEditEnd);
+on("btnResetBtn", function(){
+  gvBtnLayout = {}; gvBtnSave(); gvApplyBtnLayout(); gvBtnSelect(gvBtnSel);
+  toast("Buttons reset");
+});
+$("btnSizeRange").addEventListener("input", function(){
+  var s = gvBtnClampS(Number(this.value) / 100);
+  $("btnSizeVal").textContent = Math.round(s * 100) + "%";
+  var ids = $("btnSizeAll").checked ? GV_BTN_DEFS.map(function(d){ return d.id; }) : [gvBtnSel];
+  ids.forEach(function(id){ var e = gvBtnEntry(id); if (e) e.s = s; });
+  gvApplyBtnLayout(); gvBtnSave();
+});
+/* Drag in edit mode; capture phase so button actions never fire. */
+document.addEventListener("pointerdown", function(e){
+  if (!gvBtnEditing) return;
+  var t = e.target && e.target.closest ? e.target.closest(".gvCustomBtn") : null;
+  if (!t) return;
+  e.preventDefault(); e.stopPropagation();
+  gvBtnSelect(t.id);
+  var entry = gvBtnEntry(t.id); if (!entry) return;
+  gvBtnDrag = { id:t.id, pointerId:e.pointerId,
+    dx: entry.x * window.innerWidth - e.clientX,
+    dy: entry.y * window.innerHeight - e.clientY };
+}, true);
+document.addEventListener("pointermove", function(e){
+  if (!gvBtnEditing || !gvBtnDrag || e.pointerId !== gvBtnDrag.pointerId) return;
+  e.preventDefault(); e.stopPropagation();
+  var entry = gvBtnLayout[gvBtnDrag.id]; if (!entry) return;
+  entry.x = Math.max(.02, Math.min(.98, (e.clientX + gvBtnDrag.dx) / Math.max(1, window.innerWidth)));
+  entry.y = Math.max(.03, Math.min(.97, (e.clientY + gvBtnDrag.dy) / Math.max(1, window.innerHeight)));
+  gvApplyBtnLayout();
+}, true);
+["pointerup","pointercancel"].forEach(function(ev){
+  document.addEventListener(ev, function(e){
+    if (!gvBtnEditing || !gvBtnDrag || e.pointerId !== gvBtnDrag.pointerId) return;
+    e.preventDefault(); e.stopPropagation();
+    gvBtnDrag = null; gvBtnSave();
+  }, true);
+});
+document.addEventListener("click", function(e){
+  if (!gvBtnEditing) return;
+  var t = e.target && e.target.closest ? e.target.closest(".gvCustomBtn") : null;
+  if (t) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+window.addEventListener("resize", gvApplyBtnLayout);
+gvApplyBtnLayout();
 renderSettings();
 /* Generic 3D third-person runtime. NO game/level is built into the app:
    scene data (format "3d": platforms/checkpoints/finish) is fetched from
