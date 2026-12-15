@@ -529,18 +529,44 @@ function Studio() {
   };
   const [code, setCode] = useState(() =>
     localStorage.getItem("gv_studio_code") || C_TEMPLATES.Starter);
+  const [langMode, setLangMode] = useState<"c"|"cpp"|"visual">(
+    () => (localStorage.getItem("gv_studio_lang") as "c"|"cpp"|"visual") || "cpp");
+  const CPP_TEMPLATES: Record<string,string> = {
+    Starter: '#include "gv/sdk.hpp"\nusing namespace gv::sdk;\n\nextern "C" void gv_on_start() {\n  message("Welcome!");\n}\nextern "C" void gv_on_collect(int id) { add_score(10); }\n',
+    Quest: '#include "gv/sdk.hpp"\nusing namespace gv::sdk;\nint collected = 0;\nextern "C" void gv_on_collect(int id) {\n  collected += 1; add_score(25);\n  if (collected >= 5) { win(); }\n}\n',
+  };
+  const VISUAL_DEFAULT = JSON.stringify({ nodes: [
+    { id: "e1", type: "on_collect" }, { id: "a1", type: "add_score", value: 10 },
+    { id: "b1", type: "branch_score_ge", value: 50 }, { id: "w1", type: "win" },
+    { id: "m1", type: "message", text: "Keep going" }],
+    edges: [{ from: "e1", to: "a1" }, { from: "a1", to: "b1" },
+      { from: "b1", to: "w1", port: "true" }, { from: "b1", to: "m1", port: "false" }] }, null, 2);
+  const [visualGraph, setVisualGraph] = useState(() =>
+    localStorage.getItem("gv_studio_visual") || VISUAL_DEFAULT);
+  const addVisualNode = (type: string) => {
+    try { const g = JSON.parse(visualGraph);
+      const id = "n" + (g.nodes.length + 1) + "_" + type;
+      g.nodes.push({ id, type, value: type === "add_score" ? 10 : 0,
+        text: type === "message" ? "Hello" : undefined });
+      const prev = g.nodes[g.nodes.length - 2];
+      if (prev) g.edges.push({ from: prev.id, to: id });
+      const text = JSON.stringify(g, null, 2);
+      setVisualGraph(text); localStorage.setItem("gv_studio_visual", text);
+    } catch { setCompileOut("Visual graph JSON is invalid — fix it before adding nodes."); }
+  };
   const [compileOut, setCompileOut] = useState("");
   const [assetOut, setAssetOut] = useState("");
   const highlightC = (src: string) => src
     .replace(/&/g,"&amp;").replace(/</g,"&lt;")
     .replace(/(\/\/[^\n]*|\/\*[\s\S]*?\*\/)/g,'<span style="color:#6b7280">$1</span>')
     .replace(/("(?:[^"\\]|\\.)*")/g,'<span style="color:#fbbf24">$1</span>')
-    .replace(/\b(int|float|double|void|char|const|if|else|while|for|return|break|continue)\b/g,'<span style="color:#c084fc">$1</span>')
-    .replace(/\b(gv_[a-z_]+)\b/g,'<span style="color:#22d3ee">$1</span>')
+    .replace(/\b(int|float|double|void|char|const|constexpr|bool|auto|namespace|using|extern|if|else|while|for|return|break|continue|true|false)\b/g,'<span style="color:#c084fc">$1</span>')
+    .replace(/\b(gv_[a-z_]+|gv::sdk::[a-z_]+|message|add_score|win|lose)\b/g,'<span style="color:#22d3ee">$1</span>')
     .replace(/\b(\d+(?:\.\d+)?)\b/g,'<span style="color:#f472b6">$1</span>');
   const compileCode = async () => {
     if (!game) { setCompileOut("Select a game first."); return; }
-    try { const r = await api.compileC(game.id, code);
+    try { const graph = langMode === "visual" ? JSON.parse(visualGraph) : undefined;
+      const r = await api.compileC(game.id, code, langMode, graph);
       setCompileOut(r.ok ? `✓ Compiled OK — ${r.stats.functions} function(s), ${r.stats.instructions} instructions. Security scan passed.`
         : [...r.errors.map(e=>`Line ${e.line}: ${e.message}`),
            ...r.flags.map(f=>`Line ${f.line}: [${f.severity}] ${f.detail}`)].join("\n"));
@@ -1125,7 +1151,9 @@ function Studio() {
       if (out.farming) out.farming = { ...out.farming,
         multiplayer: { enabled: true, ...out.farming.multiplayer,
           maxPlayers: size } };
-      const r = await api.deployVersion(game.id, version, manifest, out, { source: code });
+      const r = await api.deployVersion(game.id, version, manifest, out, langMode === "visual"
+        ? { language: "visual", graph: JSON.parse(visualGraph) }
+        : { language: langMode, source: code });
       if (publish) await api.publishVersion(game.id, r.version.id);
       setNotice(publish ? `Version ${version} deployed + published (scene v4)! Players get it in the app.`
         : `Version ${version} deployed (scene v4, in review). Publish from Developer dashboard.`);
@@ -1444,15 +1472,23 @@ function Studio() {
         </aside>
       </main>
       <section className="codepanel">
-        <h3>💻 Game logic — C (written in Studio only)</h3>
+        <h3>💻 Game logic — C++20 / C / Visual (written in Studio only)</h3>
         <p className="muted">All game logic must be C code written here. External 3D models,
           textures and sounds may be imported; code/executables may not. Server compiles to
           sandboxed bytecode and scans for malware/abnormal code — blocked code cannot publish.
-          Safe C subset: no pointers, files, network or syscalls. API: gv.h
-          (gv_message, gv_add_score, gv_win, gv_teleport, gv_on_start/update/touch/collect…).</p>
+          Safe subset: no pointers, files, network or syscalls. C++20 SDK:
+          gv/sdk.hpp (gv::sdk::message/add_score/win…); Visual graphs compile to
+          the same sandboxed IR. Full C++→WASM pipeline is in migration.</p>
         <div className="row">
-          {Object.keys(C_TEMPLATES).map((n) => (
-            <button key={n} onClick={() => setCode(C_TEMPLATES[n])}>{n} template</button>))}
+          {(["cpp","c","visual"] as const).map((m) => (
+            <button key={m} className={langMode === m ? "primary" : ""}
+              onClick={() => { setLangMode(m); localStorage.setItem("gv_studio_lang", m); }}>
+              {m === "cpp" ? "C++20" : m === "c" ? "C" : "Visual"}</button>))}
+          {langMode !== "visual" && Object.keys(langMode === "cpp" ? CPP_TEMPLATES : C_TEMPLATES).map((n) => (
+            <button key={n} onClick={() => setCode(
+              (langMode === "cpp" ? CPP_TEMPLATES : C_TEMPLATES)[n])}>{n} template</button>))}
+          {langMode === "visual" && ["on_start","on_collect","add_score","message","branch_score_ge","win","lose","heal","damage","teleport"].map((t) => (
+            <button key={t} onClick={() => addVisualNode(t)}>+ {t}</button>))}
           <button className="primary" onClick={compileCode}>▶ Compile / Validate</button>
           <label className="filebtn">Import assets (model/texture/sound)
             <input type="file" multiple hidden
@@ -1466,10 +1502,15 @@ function Studio() {
                 } catch (err) { setAssetOut((err as Error).message); } }} /></label>
         </div>
         <div className="codewrap">
-          <pre aria-hidden dangerouslySetInnerHTML={{ __html: highlightC(code) + "\n" }} />
-          <textarea value={code} spellCheck={false} aria-label="C game logic"
-            onChange={(e) => { setCode(e.target.value);
-              localStorage.setItem("gv_studio_code", e.target.value); }} />
+          <pre aria-hidden dangerouslySetInnerHTML={{ __html:
+            highlightC(langMode === "visual" ? visualGraph : code) + "\n" }} />
+          <textarea value={langMode === "visual" ? visualGraph : code} spellCheck={false}
+            aria-label="Game logic editor"
+            onChange={(e) => { if (langMode === "visual") {
+                setVisualGraph(e.target.value);
+                localStorage.setItem("gv_studio_visual", e.target.value);
+              } else { setCode(e.target.value);
+                localStorage.setItem("gv_studio_code", e.target.value); } }} />
         </div>
         {compileOut && <pre className="compileout">{compileOut}</pre>}
         {assetOut && <pre className="compileout">{assetOut}</pre>}

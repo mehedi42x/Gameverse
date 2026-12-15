@@ -99,16 +99,16 @@ export const api = {
   myVersions: (gameId: string) =>
     call<{ versions: ApiVersion[] }>(`/api/developer/games/${gameId}/versions`),
   deployVersion: (gameId: string, version: string, manifest: unknown, scene: unknown,
-      clogic?: { source: string }) =>
+      clogic?: { source?: string; language?: string; graph?: unknown }) =>
     call<{ version: ApiVersion }>(`/api/developer/games/${gameId}/versions`, {
       method: "POST", body: JSON.stringify({ version, manifest, scene, clogic }),
     }),
-  compileC: (gameId: string, source: string) =>
-    call<{ ok: boolean; errors: {line:number;message:string}[];
+  compileC: (gameId: string, source: string, language = "c", graph?: unknown) =>
+    call<{ ok: boolean; language?: string; errors: {line:number;message:string}[];
       flags: {line:number;kind:string;severity:string;detail:string}[];
       stats: {lines:number;functions:number;instructions:number} }>(
       `/api/developer/games/${gameId}/clogic/compile`,
-      { method: "POST", body: JSON.stringify({ source }) }),
+      { method: "POST", body: JSON.stringify({ source, language, graph }) }),
   validateAssets: (gameId: string, assets: {name:string;size:number}[]) =>
     call<{ ok: boolean; results: {name:string;ok:boolean;kind?:string;error?:string}[] }>(
       `/api/developer/games/${gameId}/clogic/assets/validate`,
