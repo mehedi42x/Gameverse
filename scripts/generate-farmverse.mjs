@@ -5,13 +5,16 @@
  * developer account. Deterministic (seeded PRNG for flowers only;
  * everything else is fixed layout). NO level data is built into the app.
  *
- * Layout v2 MULTIPLAYER (units ~metres, ground top y=0):
+ * Layout v2.1 MULTIPLAYER (units ~metres, ground top y=0):
  *   - One long central road; 6 lands, 3 on each side of the road.
- *     Lobby max 6 players, one land (slot 0-5) per player, every
- *     land fully unlocked with 12 small dense plots.
- *   - Small STORE + SELL STORE at the north end only, solid counter
- *     (character cannot enter), keeper bots behind counters.
- *   - Few houses: none. Light tree/flower decoration only.
+ *     Lobby max 6 players, one land (slot 0-5) per player, 36 small
+ *     plots per land: first 12 open, then groups of 12 unlock by
+ *     buying the group. Each land: vine-covered wooden fence with a
+ *     gate to the road + a small solid house.
+ *   - Tall STORE + SELL STORE at the north end only; every wall,
+ *     counter and awning is inside the solid footprint (character
+ *     cannot enter), keeper bots behind counters.
+ *   - Big + small trees around the map edges, flowers.
  *   - Owner board at the front (road side) of each land; the app
  *     renders the owner's name as 3D text ON the board (canvas
  *     texture), never as a screen overlay. Empty land: "Empty".
@@ -108,54 +111,90 @@ const msg = (message) => ({ onTouch: "message", amount: 0, message, target: "" }
 
 // Small stores at the north end. Solid AABB incl. counter: the
 // character CANNOT enter; buying happens at the front counter point.
-add({ id: "shop", type: "shop", x: -10, y: 1.8, z: -54, sx: 6, sy: 3.6, sz: 4.5,
+add({ id: "shop", type: "shop", x: -10, y: 2.6, z: -54.2, sx: 6, sy: 5.2, sz: 6.4,
   color: "#fde68a", texture: "wood", solid: true, logic: msg("STORE") });
 add({ id: "shopkeeper", type: "npc", x: -10, y: 0.9, z: -53.2, sx: 0.9, sy: 1.8, sz: 0.9,
   color: "#0284c7", texture: "none", solid: true, logic: msg("STORE") });
-add({ id: "market", type: "market", x: 10, y: 1.8, z: -54, sx: 6, sy: 3.6, sz: 4.5,
+add({ id: "market", type: "market", x: 10, y: 2.6, z: -54.2, sx: 6, sy: 5.2, sz: 6.4,
   color: "#f59e0b", texture: "wood", solid: true, logic: msg("SELL STORE") });
 add({ id: "marketkeeper", type: "npc", x: 10, y: 0.9, z: -53.2, sx: 0.9, sy: 1.8, sz: 0.9,
   color: "#d97706", texture: "none", solid: true, logic: msg("SELL STORE") });
-const SHOP_POINT = { x: -10, y: 0, z: -50.6 };
-const MARKET_POINT = { x: 10, y: 0, z: -50.6 };
+const SHOP_POINT = { x: -10, y: 0, z: -49.7 };
+const MARKET_POINT = { x: 10, y: 0, z: -49.7 };
 const SPAWN = { x: 0, y: 0, z: 50 };
-for (const [i, [x, z]] of [[-14.2, -51.5], [-5.8, -51.5], [5.8, -51.5], [14.2, -51.5]].entries()) {
+for (const [i, [x, z]] of [[-14.2, -50.6], [-5.8, -50.6], [5.8, -50.6], [14.2, -50.6]].entries()) {
   add({ id: `crate-${i + 1}`, type: "box", x, y: 0.45, z, sx: 0.9, sy: 0.9, sz: 0.9,
     color: "#b45309", texture: "wood", solid: true });
 }
 
-// 6 lands x 12 small plots, ALL unlocked. Plot localId (plot-1..12)
-// is the save key, so a player's farm moves with them between
-// lobbies/slots; the world id carries the land slot.
+// 6 lands x 36 small plots (same 1.6 size). First 12 open; plots
+// 13-24 and 25-36 unlock as groups of 12 for one group price.
+// Plot localId (plot-1..36) is the save key, so a player's farm
+// (incl. unlocked groups) moves with them between lobbies/slots.
+const GROUP_PRICES = [0, 1500, 5000];
 const plots = [];
 for (const land of lands) {
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 4; col++) {
-      const n = row * 4 + col + 1;
-      const x = land.side * 18 + (col - 1.5) * 2.2;
-      const z = land.cz + (row - 1) * 2.2;
+  for (let row = 0; row < 6; row++) {
+    for (let col = 0; col < 6; col++) {
+      const n = row * 6 + col + 1;
+      const group = Math.floor((n - 1) / 12);
+      const x = land.side * 18 + (col - 2.5) * 2.2;
+      const z = land.cz + (row - 2.5) * 2.2;
       const id = `land${land.slot}-plot-${n}`;
       plots.push({ id, localId: `plot-${n}`, land: land.slot,
-        x, y: 0, z, locked: false, price: 0 });
+        x, y: 0, z, locked: group > 0, price: GROUP_PRICES[group],
+        group, groupPrice: GROUP_PRICES[group] });
       add({ id, type: "plot", x, y: 0.15, z, sx: 1.6, sy: 0.3, sz: 1.6,
-        color: "#7a4a21", texture: "none", solid: false });
+        color: group ? "#8a6a42" : "#7a4a21", texture: "none", solid: false });
     }
   }
   // Owner board at the front of the land, facing the road. The app
   // draws the owner name as a canvas texture on this board's face.
-  add({ id: land.boardId, type: "sign", x: land.side * 4.9, y: 1.1, z: land.cz,
+  add({ id: land.boardId, type: "sign", x: land.side * 4.9, y: 1.1, z: land.cz + 4.2,
     sx: 3.8, sy: 2.2, sz: 0.35, rotY: land.side < 0 ? 90 : -90,
     color: "#166534", texture: "wood", solid: true });
-  // Corner posts marking the land.
-  for (const [ci, [px, pz]] of [[land.side * 35, land.cz - 12],
-      [land.side * 35, land.cz + 12], [land.side * 5, land.cz - 12],
-      [land.side * 5, land.cz + 12]].entries()) {
-    add({ id: `land${land.slot}-post-${ci + 1}`, type: "box", x: px, y: 0.55, z: pz,
-      sx: 0.4, sy: 1.1, sz: 0.4, color: "#78350f", texture: "wood", solid: true });
+  // Small house per player at the outer corner of their land (solid,
+  // door faces the road). Visual only: cannot be entered.
+  add({ id: `land${land.slot}-house`, type: "house", x: land.side * 30.5,
+    y: 1.7, z: land.cz + 7.6, sx: 5, sy: 3.4, sz: 4.4,
+    rotY: land.side < 0 ? 90 : -90,
+    color: ["#fef3c7", "#ffe4e6", "#dbeafe"][land.slot % 3],
+    texture: "wood", solid: true });
+  // Wooden fence enclosing the land, vine strands on it, gate opening
+  // (4 wide) on the road side at the land centre.
+  const fx0 = land.side * 4.6, fx1 = land.side * 35.4;
+  const fz0 = land.cz - 12.4, fz1 = land.cz + 12.4;
+  const fence = (id, x, z, sx, sz) => add({ id, type: "box", x, y: 0.55, z,
+    sx, sy: 1.1, sz, color: "#8b5a2b", texture: "wood", solid: true });
+  fence(`land${land.slot}-fence-n`, (fx0 + fx1) / 2, fz0, Math.abs(fx1 - fx0), 0.28);
+  fence(`land${land.slot}-fence-s`, (fx0 + fx1) / 2, fz1, Math.abs(fx1 - fx0), 0.28);
+  fence(`land${land.slot}-fence-outer`, fx1, land.cz, 0.28, fz1 - fz0);
+  fence(`land${land.slot}-fence-gate-a`, fx0, (fz0 + land.cz - 2) / 2, 0.28,
+    (land.cz - 2) - fz0);
+  fence(`land${land.slot}-fence-gate-b`, fx0, (land.cz + 2 + fz1) / 2, 0.28,
+    fz1 - (land.cz + 2));
+  // Gate posts.
+  for (const gz of [land.cz - 2, land.cz + 2])
+    add({ id: `land${land.slot}-gatepost-${gz < land.cz ? "a" : "b"}`,
+      type: "box", x: fx0, y: 0.8, z: gz, sx: 0.45, sy: 1.6, sz: 0.45,
+      color: "#78350f", texture: "wood", solid: true });
+  // Vines: green leaf clusters hugging the fence (elevated on purpose).
+  let vine = 0;
+  const vineAt = (x, z) => add({ id: `land${land.slot}-vine-${++vine}`,
+    type: "sphere", x, y: vine % 2 ? 0.75 : 1.05, z,
+    sx: 0.62, sy: 0.62, sz: 0.62,
+    color: vine % 3 ? "#22c55e" : "#65a30d", texture: "grass", solid: true });
+  for (let t = 0.08; t < 1; t += 0.11) {
+    vineAt(fx0 + (fx1 - fx0) * t, fz0 - 0.5);
+    vineAt(fx0 + (fx1 - fx0) * t, fz1 + 0.5);
   }
-  // One light decoration tree at the outer back corner of each land.
-  add({ id: `land${land.slot}-tree`, type: "tree", x: land.side * 32, y: 2.5,
-    z: land.cz - 9, sx: 2.6, sy: 5, sz: 2.6,
+  for (let t = 0.1; t < 1; t += 0.14)
+    vineAt(fx1 + land.side * 0.5, fz0 + (fz1 - fz0) * t);
+  for (const gz of [land.cz - 6, land.cz - 3.4, land.cz + 3.4, land.cz + 6])
+    vineAt(fx0 - land.side * 0.5, gz);
+  // One light decoration tree inside the outer back corner.
+  add({ id: `land${land.slot}-tree`, type: "tree", x: land.side * 32.5, y: 2.2,
+    z: land.cz - 9.5, sx: 2.3, sy: 4.4, sz: 2.3,
     color: land.slot % 2 ? "#65a30d" : "#15803d", texture: "grass", solid: true });
 }
 
@@ -170,10 +209,18 @@ add({ id: "hedge-e", type: "box", x: 41.5, y: 0.6, z: 0, sx: 1, sy: 1.2, sz: 122
   color: "#2f7d32", texture: "grass", solid: true });
 
 // Light decoration: a few trees along the outer edges + flowers.
-const TREES = [[-38, -52], [38, -52], [-38, 52], [38, 52], [-38, -16],
-  [38, -16], [-38, 16], [38, 16], [-24, 54], [24, 54]];
-TREES.forEach(([x, z], i) => {
-  add({ id: `tree-${i + 1}`, type: "tree", x, y: 2.5, z, sx: 2.6, sy: 5, sz: 2.6,
+const TREES = [
+  // [x, z, height] big + small trees ringing the map edges.
+  [-38.5, -56, 7.2], [38.5, -56, 6.4], [-38.5, -44, 4.2], [38.5, -44, 7.6],
+  [-38.5, -20, 6.8], [38.5, -20, 4.6], [-38.5, -6, 4.0], [38.5, -6, 7.0],
+  [-38.5, 8, 7.4], [38.5, 8, 4.4], [-38.5, 22, 4.8], [38.5, 22, 6.6],
+  [-38.5, 44, 6.2], [38.5, 44, 4.2], [-38.5, 56, 7.0], [38.5, 56, 6.8],
+  [-30, 57, 5.2], [-18, 57.5, 4.0], [18, 57.5, 5.6], [30, 57, 4.4],
+  [-24, -57.5, 4.6], [24, -57.5, 5.4], [-6, 57, 3.8], [6, 57, 4.6],
+];
+TREES.forEach(([x, z, h], i) => {
+  add({ id: `tree-${i + 1}`, type: "tree", x, y: h / 2, z,
+    sx: h * 0.52, sy: h, sz: h * 0.52,
     color: i % 3 === 2 ? "#65a30d" : "#15803d", texture: "grass", solid: true });
 });
 const FLOWER_COLORS = ["#ec4899", "#f43f5e", "#a855f7", "#facc15", "#ffffff", "#fb923c"];
@@ -220,7 +267,7 @@ const scene = {
     ownerName: "Mehedi",
     currencyName: "Farm Coins",
     startingCoins: 500,
-    multiplayer: { enabled: true, maxPlayers: 6, lands: 6, plotsPerLand: 12 },
+    multiplayer: { enabled: true, maxPlayers: 6, lands: 6, plotsPerLand: 36 },
     lands: lands.map((l) => ({ slot: l.slot, x: l.cx, z: l.cz, boardId: l.boardId })),
     plots,
     shop: SHOP_POINT,
@@ -238,12 +285,13 @@ for (const [label, p] of [["spawn", SPAWN], ["shop", SHOP_POINT],
   const hit = solidAt(p.x, p.z);
   if (hit.length) throw new Error(`${label} at ${p.x},${p.z} is inside solid ${hit[0].id}`);
 }
-if (plots.length !== 72) throw new Error(`expected 72 plots, got ${plots.length}`);
-if (plots.some((p) => p.locked)) throw new Error("all lands fully unlocked in v2");
+if (plots.length !== 216) throw new Error(`expected 216 plots, got ${plots.length}`);
+if (plots.filter((p) => !p.locked).length !== 72)
+  throw new Error("first 12 plots per land open (72), rest group-locked");
 for (let slot = 0; slot < 6; slot++) {
   const lp = plots.filter((p) => p.land === slot);
-  if (lp.length !== 12) throw new Error(`land ${slot} must have 12 plots`);
-  if (new Set(lp.map((p) => p.localId)).size !== 12)
+  if (lp.length !== 36) throw new Error(`land ${slot} must have 36 plots`);
+  if (new Set(lp.map((p) => p.localId)).size !== 36)
     throw new Error(`land ${slot} localIds not unique`);
   if (!objects.some((o) => o.id === `board-land-${slot}` && o.type === "sign"))
     throw new Error(`missing owner board land ${slot}`);
@@ -256,13 +304,29 @@ for (const p of plots) {
 if (new Set(objects.map((o) => o.id)).size !== objects.length)
   throw new Error("duplicate object ids");
 if (CROPS.length !== 28) throw new Error("expected 28 crops");
-if (objects.some((o) => o.type === "house" || o.type === "barn"))
-  throw new Error("v2: no houses/barns");
+if (objects.filter((o) => o.type === "house").length !== 6)
+  throw new Error("one small house per land");
+if (objects.some((o) => o.type === "barn")) throw new Error("no barns");
+for (let slot = 0; slot < 6; slot++) {
+  for (const part of ["fence-n", "fence-s", "fence-outer", "fence-gate-a",
+      "fence-gate-b", "house"])
+    if (!objects.some((o) => o.id === `land${slot}-${part}` && o.solid))
+      throw new Error(`land ${slot} missing solid ${part}`);
+  if (objects.filter((o) => o.id.startsWith(`land${slot}-vine-`)).length < 20)
+    throw new Error(`land ${slot} fence needs vines`);
+  for (const g of [0, 1, 2]) {
+    const gp = plots.filter((p) => p.land === slot && p.group === g);
+    if (gp.length !== 12) throw new Error(`land ${slot} group ${g} must be 12`);
+    if (gp.some((p) => p.locked !== (g > 0) || p.groupPrice !== GROUP_PRICES[g]))
+      throw new Error(`land ${slot} group ${g} lock/price wrong`);
+  }
+}
 for (const id of ["shop", "market"]) {
   const o = objects.find((x) => x.id === id);
-  if (!o || !o.solid || o.sx > 6.5) throw new Error(`${id} must be small + solid`);
+  if (!o || !o.solid || o.sy < 5) throw new Error(`${id} must be tall + solid`);
 }
 for (const o of objects) {
+  if (o.id.includes("-vine-")) continue; // vines grow ON the fence
   if (Math.abs(o.y - o.sy / 2) > 0.31)
     throw new Error(`${o.id} floats: base y=${o.y - o.sy / 2}`);
   if (o.animation && o.animation.kind !== "none")
@@ -274,6 +338,10 @@ const foot = (o) => {
   return r === 90 ? [o.sz, o.sx] : [o.sx, o.sz];
 };
 const ALLOWED_OVERLAP = new Set(["shop|shopkeeper", "market|marketkeeper"]);
+const allowedPair = (a, b) => ALLOWED_OVERLAP.has([a, b].sort().join("|"))
+  || (a.includes("-fence") && b.includes("-fence"))
+  || (a.includes("-fence") && b.includes("-gatepost"))
+  || (b.includes("-fence") && a.includes("-gatepost"));
 const overlaps = [];
 for (let i = 0; i < objects.length; i++) for (let j = i + 1; j < objects.length; j++) {
   const a = objects[i], b = objects[j], [aw, ad] = foot(a), [bw, bd] = foot(b);
@@ -282,7 +350,7 @@ for (let i = 0; i < objects.length; i++) for (let j = i + 1; j < objects.length;
   const oz = Math.min(a.z + ad / 2, b.z + bd / 2) - Math.max(a.z - ad / 2, b.z - bd / 2);
   if (ox > 0.02 && oy > 0.02 && oz > 0.02) {
     const key = [a.id, b.id].sort().join("|");
-    if (!ALLOWED_OVERLAP.has(key)) overlaps.push(key);
+    if (!allowedPair(a.id, b.id)) overlaps.push(key);
   }
 }
 if (overlaps.length) throw new Error("unintended overlaps: " + overlaps.join(", "));
@@ -297,8 +365,8 @@ const out = join(dirname(fileURLToPath(import.meta.url)), "..",
   "games", "farmverse", "scene.json");
 writeFileSync(out, JSON.stringify(scene, null, 1) + "\n");
 console.log(JSON.stringify({
-  game: "FarmVerse", version: "2.0.0", multiplayer: true,
-  lands: 6, plotsPerLand: 12, plots: plots.length, crops: CROPS.length,
+  game: "FarmVerse", version: "2.1.0", multiplayer: true,
+  lands: 6, plotsPerLand: 36, plots: plots.length, crops: CROPS.length,
   objects: objects.length, platforms: platforms.length, flowers,
   spawn: SPAWN, shop: SHOP_POINT, market: MARKET_POINT,
   bounds: scene.bounds, unintendedOverlaps: overlaps.length,
