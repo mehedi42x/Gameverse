@@ -154,6 +154,13 @@ input:focus{border-color:var(--vio)}
 .farmChip{background:rgba(20,45,18,.62);backdrop-filter:blur(10px);border:1.5px solid rgba(134,239,172,.55);border-radius:999px;padding:7px 14px;color:#fff;font-size:13.5px;font-weight:850;white-space:nowrap;box-shadow:0 8px 26px rgba(0,0,0,.4)}
 button.farmChip{cursor:pointer;font-family:inherit}
 button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
+/* Farming inventory hotbar: square boxes along the bottom centre */
+#farmHotbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:7;display:none;gap:6px;padding:6px;background:rgba(13,26,14,.55);backdrop-filter:blur(10px);border:1.5px solid rgba(134,239,172,.45);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);max-width:96vw;overflow-x:auto}
+.hotBox{position:relative;flex:none;width:52px;height:52px;border-radius:12px;border:1.5px solid rgba(255,255,255,.35);background:rgba(255,255,255,.10);color:#fff;font-family:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:2px}
+.hotBox:active{transform:scale(.92);background:rgba(22,101,52,.75)}
+.hotBox .hi{font-size:21px;line-height:1.05}
+.hotBox .hc{font-size:10.5px;font-weight:850;line-height:1.1;white-space:nowrap}
+.hotBox.empty{opacity:.45}
 #farmInteractBtn{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(118px + env(safe-area-inset-bottom));z-index:7;display:none;min-width:132px;max-width:56vw;padding:15px 20px;border-radius:999px;border:2px solid rgba(254,240,138,.85);background:linear-gradient(90deg,#16a34a,#65a30d);color:#fff;font-size:16px;font-weight:900;font-family:inherit;cursor:pointer;box-shadow:0 12px 34px rgba(22,101,52,.65);touch-action:none;user-select:none;-webkit-user-select:none}
 #farmInteractBtn:active{transform:scale(.94)}
 #farmPopup .panel{left:0;right:0;margin:0 auto;width:min(440px,92vw)}
@@ -176,7 +183,7 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 .modal{position:fixed;inset:0;background:rgba(5,2,20,.82);display:none;align-items:flex-end;justify-content:center;z-index:30}
 .modal.open{display:flex}
 .modal .sheet{background:linear-gradient(170deg,#241259,#140b38);border:1.5px solid var(--line);border-bottom:0;border-radius:28px 28px 0 0;padding:26px 24px calc(26px + env(safe-area-inset-bottom));width:100%;max-width:560px}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:110px;z-index:40;background:#241259;border:1.5px solid var(--vio);color:#fff;padding:13px 22px;border-radius:999px;font-weight:750;font-size:14px;display:none;box-shadow:0 12px 34px rgba(0,0,0,.5);max-width:92vw;text-align:center}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));z-index:40;background:rgba(20,14,48,.88);backdrop-filter:blur(8px);border:1px solid rgba(196,181,253,.55);color:#fff;padding:8px 16px;border-radius:999px;font-weight:700;font-size:12.5px;line-height:1.35;display:none;box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:min(78vw,520px);text-align:center;pointer-events:none}
 
 /* Generated brand assets */
 .logoImg{display:block;margin:0 auto;width:150px;height:150px;object-fit:cover;border-radius:38px;box-shadow:0 0 64px rgba(168,85,247,.8),0 18px 44px rgba(0,0,0,.55);border:1.5px solid rgba(196,181,253,.55)}
@@ -396,9 +403,8 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
  <div id="farmHud">
   <span class="farmChip" id="farmCoinsChip">🪙 0</span>
   <span class="farmChip" id="farmLevelChip">⭐ Lv 1 · 0 XP</span>
-  <button class="farmChip" id="farmInvBtn" aria-label="Open farm inventory">🎒 Bag</button>
-  <button class="farmChip" id="farmShopBtn" aria-label="Open seed shop">🛒 Shop</button>
  </div>
+ <div id="farmHotbar" aria-label="Farm inventory hotbar"></div>
  <canvas id="cv"></canvas>
  <div id="profilerOverlay" aria-hidden="true"></div>
  <div class="gamePopup" id="chatPopup"><div class="panel">
@@ -1756,6 +1762,7 @@ function farmNormConfig(raw, objects){
       unlockLevel:Math.max(1, farmCount(c.unlockLevel == null ? 1 : c.unlockLevel)) });
   });
   return { enabled:true,
+    ownerName:(raw.ownerName != null ? String(raw.ownerName).slice(0, 64) : ""),
     currencyName:String(raw.currencyName || "Coins").slice(0, 24) || "Coins",
     startingCoins:(raw.startingCoins == null ? 500 : farmCount(raw.startingCoins)),
     plots:plots, crops:crops,
@@ -1931,6 +1938,25 @@ function prepareSceneRuntime(){ // (re)build v4 runtime state; safe on restart
       message:t.message, amount:t.amount, target:t.target, _inside:false };
   });
   scene._rules = gvRules(scene);
+  // Invisible walls: scene.bounds {minX,maxX,minZ,maxZ} clamps the
+  // player inside the map; fallback = platform extent (incl. spawn),
+  // inset so the player capsule stays on the ground.
+  scene._bounds = null;
+  var _b = scene.bounds;
+  if (_b && typeof _b === "object"
+      && isFinite(_b.minX) && isFinite(_b.maxX)
+      && isFinite(_b.minZ) && isFinite(_b.maxZ)
+      && _b.maxX > _b.minX && _b.maxZ > _b.minZ) {
+    scene._bounds = { minX:+_b.minX, maxX:+_b.maxX, minZ:+_b.minZ, maxZ:+_b.maxZ };
+  } else if (scene.platforms.length) {
+    var mnx=1e18,mxx=-1e18,mnz=1e18,mxz=-1e18;
+    scene.platforms.forEach(function(p){
+      mnx=Math.min(mnx,p.x-p.w/2); mxx=Math.max(mxx,p.x+p.w/2);
+      mnz=Math.min(mnz,p.z-p.d/2); mxz=Math.max(mxz,p.z+p.d/2); });
+    mnx=Math.min(mnx,scene.spawn.x); mxx=Math.max(mxx,scene.spawn.x);
+    mnz=Math.min(mnz,scene.spawn.z); mxz=Math.max(mxz,scene.spawn.z);
+    scene._bounds = { minX:mnx+0.4, maxX:mxx-0.4, minZ:mnz+0.4, maxZ:mxz-0.4 };
+  }
   scene._sky = gvParseSky(scene.sky);
   // Collision broadphase (spatial hash) — same results as full scan.
   scene._platHash = scene.platforms.length >= 128
@@ -1967,6 +1993,9 @@ function updateObjStates(){ // animated pos/rot + per-frame delta (for carrying)
   var objs = sceneObjects();
   for (var i = 0; i < objs.length; i++) {
     var o = objs[i], pos = gvAnimPos(o, game ? game.animClock : 0);
+    // Shop/market keeper bots stand still and face the player.
+    if (o.type === "npc" && /keeper/i.test(o.id) && game)
+      pos.rotY = Math.atan2(game.x - pos.x, game.z - pos.z);
     if (o._pos) o._delta = { x:pos.x - o._pos.x, y:pos.y - o._pos.y, z:pos.z - o._pos.z };
     o._pos = pos; o._rot = pos.rotY;
   }
@@ -1980,10 +2009,10 @@ function updateHud(){
     ht.style.color = left <= 10 ? "#fda4af" : "";
   } else { ht.textContent = game.time.toFixed(1) + "s"; ht.style.color = ""; }
   var cps = checkpoints();
+  // No game title inside gameplay (owner request): checkpoints/falls only.
   $("hudCp").textContent = (cps.length
-      ? "Checkpoint " + Math.max(game.cp + 1, 0) + "/" + cps.length
-      : esc(currentGame ? currentGame.title : "Game")) +
-    (game.falls ? " · Falls " + game.falls : "");
+      ? "Checkpoint " + Math.max(game.cp + 1, 0) + "/" + cps.length : "") +
+    (game.falls ? (cps.length ? " · " : "") + "Falls " + game.falls : "");
   var sw = $("hudScoreWrap"), lw = $("hudLivesWrap");
   if (sw) { sw.style.display = game.showScore ? "" : "none";
     $("hudScore").textContent = "⭐ " + game.score +
@@ -2063,13 +2092,44 @@ function farmInit(saveFarm, fresh){
     if (ready) farmCfg.plots.forEach(function(p){ farmReadySeen[p.id] = true; });
   }, 650);
 }
+function farmOwner(){
+  return (farmCfg && farmCfg.ownerName)
+    || (currentGame && currentGame.developer_username) || "Farm";
+}
+var FARM_CROP_ICON = { carrot:"🥕", potato:"🥔", tomato:"🍅", wheat:"🌾",
+  corn:"🌽", cabbage:"🥬", strawberry:"🍓", pumpkin:"🎃",
+  sunflower:"🌻", watermelon:"🍉" };
 function farmUpdateHud(){
-  var hud = $("farmHud"); if (!hud) return;
-  if (!farmCfg || !farmState) { hud.style.display = "none"; return; }
+  var hud = $("farmHud"), bar = $("farmHotbar"); if (!hud) return;
+  if (!farmCfg || !farmState) {
+    hud.style.display = "none"; if (bar) bar.style.display = "none"; return;
+  }
   hud.style.display = "flex";
   $("farmCoinsChip").textContent = "🪙 " + farmState.coins + " " + farmCfg.currencyName;
   $("farmLevelChip").textContent = "⭐ Lv " + farmLevel(farmState.xp) +
     " · " + (farmState.xp % 100) + "/100 XP";
+  if (bar) { // inventory hotbar: coins box + one box per crop (seeds/crops)
+    var html = '<button class="hotBox" data-hot="inv" aria-label="Farm coins, open inventory">'
+      + '<span class="hi">🪙</span><span class="hc">' + farmState.coins + "</span></button>";
+    farmCfg.crops.forEach(function(c){
+      var seeds = farmState.seeds[c.id] || 0, crops = farmState.cropsInv[c.id] || 0;
+      if (!seeds && !crops) return;
+      html += '<button class="hotBox" data-hot="inv" aria-label="'
+        + esc(c.name) + ', open inventory"><span class="hi">'
+        + (FARM_CROP_ICON[c.id] || "🌱") + '</span><span class="hc">'
+        + (seeds ? "🌱" + seeds : "") + (seeds && crops ? " " : "")
+        + (crops ? "🧺" + crops : "") + "</span></button>";
+    });
+    html += '<button class="hotBox" data-hot="inv" aria-label="Open farm bag">'
+      + '<span class="hi">🎒</span><span class="hc">Bag</span></button>';
+    if (bar.innerHTML !== html) {
+      bar.innerHTML = html;
+      Array.prototype.forEach.call(bar.querySelectorAll("[data-hot]"), function(el){
+        el.onclick = function(){ openFarmPanel("inventory"); };
+      });
+    }
+    bar.style.display = "flex";
+  }
 }
 function farmNearTarget(){
   if (!farmCfg || !game) return null;
@@ -2087,8 +2147,8 @@ function farmNearTarget(){
   return best;
 }
 function farmPromptLabel(near, now){
-  if (near.kind === "shop") return "🛒 Open Shop";
-  if (near.kind === "market") return "💰 Sell Crops";
+  if (near.kind === "shop") return "🏪 " + farmOwner() + "'s STORE — Open";
+  if (near.kind === "market") return "💰 " + farmOwner() + "'s Market — Sell";
   var ps = farmPlotState(farmState, near.id);
   if (ps.state === "empty") return "⛏️ Prepare Soil";
   if (ps.state === "prepared") return "🌱 Plant Seed";
@@ -2127,7 +2187,7 @@ function farmTutorial(event){
     farmState.tutorialStep = 1;
     return farmOwnedSeeds(farmState, farmCfg).length
       ? "🌱 Soil ready! Tap Plant Seed."
-      : "🌱 Soil ready! Buy seeds at the Shop 🛒, then come back and plant.";
+      : "🌱 Soil ready! Walk to the STORE 🏪 to buy seeds, then come back and plant.";
   }
   if (event === "buy" && step <= 1 && !farmHintShown.buy) {
     farmHintShown.buy = true;
@@ -2169,7 +2229,7 @@ function farmInteract(){
       toast(tmsg || "⛏️ Soil prepared!"); farmAfterAction(); }
   } else if (ps.state === "prepared") {
     if (!farmOwnedSeeds(farmState, farmCfg).length)
-      toast("🌱 No seeds yet — buy some at the Shop 🛒");
+      toast("🌱 No seeds yet — walk to the STORE 🏪");
     else openFarmPanel("seed", near.id);
   } else if (farmReady(ps, farmCrop(farmCfg, ps.cropId), now)) {
     r = farmHarvest(farmState, farmCfg, near.id, now);
@@ -2197,7 +2257,7 @@ function renderFarmPanel(){
   var title = $("farmPanelTitle"), body = $("farmPanelBody"), cur = farmCfg.currencyName;
   var lvl = farmLevel(farmState.xp), html = "";
   if (farmPanelMode === "shop") {
-    title.textContent = "🛒 Seed Shop";
+    title.textContent = "🏪 " + farmOwner() + "'s STORE";
     html = '<p class="farmSub">🪙 ' + farmState.coins + " " + esc(cur) +
       " · ⭐ Lv " + lvl + " — buy seeds, plant them, sell the harvest.</p>";
     html += farmCfg.crops.length ? farmCfg.crops.map(function(c){
@@ -2211,7 +2271,7 @@ function renderFarmPanel(){
         " · Owned seeds: " + (farmState.seeds[c.id] || 0));
     }).join("") : '<div class="farmEmpty">No crops in this game yet.</div>';
   } else if (farmPanelMode === "market") {
-    title.textContent = "💰 Market";
+    title.textContent = "💰 " + farmOwner() + "'s Market";
     var owned = farmCfg.crops.filter(function(c){ return farmState.cropsInv[c.id] > 0; });
     html = '<p class="farmSub">🪙 ' + farmState.coins + " " + esc(cur) +
       " — sell harvested crops here.</p>";
@@ -2233,7 +2293,7 @@ function renderFarmPanel(){
         "×" + s.count + " seeds · Grows " + farmFmtTime(s.crop.growthSec) +
         " · Sells " + s.crop.sellPrice + " " + esc(cur));
     }).join("") : '<div class="farmEmpty">No seeds yet.</div>' +
-      '<button class="setBtn" data-farm-goto="shop">🛒 Open Shop</button>';
+      '<p class="farmSub">🏪 Walk to ' + esc(farmOwner()) + "'s STORE to buy seeds.</p>";
   } else { // inventory
     title.textContent = "🎒 Farm Bag";
     html = '<p class="farmSub">🪙 ' + farmState.coins + " " + esc(cur) +
@@ -2247,11 +2307,11 @@ function renderFarmPanel(){
       .map(function(c){ return farmCropRow(c, "<b>×" + farmState.cropsInv[c.id] + "</b>",
         "Harvested · Sells " + c.sellPrice + " " + esc(cur) + " each"); }).join("");
     html += "<h3 style='margin:12px 0 2px'>🌱 Seeds</h3>" +
-      (seedRows || '<div class="farmEmpty">No seeds — visit the Shop.</div>') +
+      (seedRows || '<div class="farmEmpty">No seeds — walk to the STORE 🏪.</div>') +
       "<h3 style='margin:12px 0 2px'>🌾 Crops</h3>" +
       (cropRows || '<div class="farmEmpty">No crops yet — harvest a ready plot.</div>') +
-      '<button class="setBtn" data-farm-goto="shop">🛒 Open Shop</button>' +
-      '<button class="setBtn ghost" data-farm-goto="market">💰 Sell at Market</button>';
+      '<p class="farmSub">🏪 Buy seeds at ' + esc(farmOwner()) +
+      "'s STORE and sell crops at the Market — walk there and tap the button that appears.</p>";
   }
   body.innerHTML = html;
   Array.prototype.forEach.call(body.querySelectorAll("[data-farm-buy]"), function(el){
@@ -2285,7 +2345,7 @@ function renderFarmPanel(){
       var r = farmPlant(farmState, farmCfg, farmSeedPlotId,
         el.getAttribute("data-farm-plant"), Date.now());
       if (!r.ok) { toast(r.code === "no_seed"
-        ? "🌱 No seeds left — buy more at the Shop" : "This plot is not prepared.");
+        ? "🌱 No seeds left — walk to the STORE 🏪" : "This plot is not prepared.");
         renderFarmPanel(); return; }
       delete farmReadySeen[farmSeedPlotId];
       var tmsg = farmTutorial("plant");
@@ -2293,9 +2353,6 @@ function renderFarmPanel(){
       toast((tmsg || ("🌱 Planted " + r.crop.name + "!")) + farmLevelSuffix(r.leveled));
       farmAfterAction();
     };
-  });
-  Array.prototype.forEach.call(body.querySelectorAll("[data-farm-goto]"), function(el){
-    el.onclick = function(){ openFarmPanel(el.getAttribute("data-farm-goto")); };
   });
 }
 function openFarmPanel(mode, plotId){
@@ -2307,8 +2364,6 @@ function openFarmPanel(mode, plotId){
   farmUpdatePrompt();
 }
 $("farmClose").onclick = function(){ closePopups(); farmUpdatePrompt(); };
-$("farmInvBtn").onclick = function(){ openFarmPanel("inventory"); };
-$("farmShopBtn").onclick = function(){ openFarmPanel("shop"); };
 $("farmInteractBtn").onclick = farmInteract;
 function lose(reason){
   if (!game || game.won || game.lost) return;
@@ -2462,6 +2517,8 @@ function stopGame(){
   if (game && game.cp >= 0 && !game.won && !game.lost) recordProgress();
   else if (farmCfg && farmState) farmSave(true); // flush farm + cloud sync
   var fb = $("farmInteractBtn"); if (fb) fb.style.display = "none";
+  var fh = $("farmHud"); if (fh) fh.style.display = "none";
+  var hb = $("farmHotbar"); if (hb) hb.style.display = "none";
   cancelAnimationFrame(raf); closePopups(); setOrientation("portrait");
   var po = $("profilerOverlay"); if (po) po.style.display = "none";
 }
@@ -2487,7 +2544,11 @@ function nearby(range){
     : scene.platforms.map(function(_, i){ return i; });
   for (var n = 0; n < idxs.length; n++) {
     var p = scene.platforms[idxs[n]];
-    var dx = p.x - game.x, dz = p.z - game.z;
+    // Distance to the platform's AABB (0 when standing on it), NOT to
+    // its centre — centre distance dropped huge ground platforms from
+    // collision near map corners and the player fell through.
+    var dx = Math.max(Math.abs(p.x - game.x) - p.w / 2, 0);
+    var dz = Math.max(Math.abs(p.z - game.z) - p.d / 2, 0);
     if (dx * dx + dz * dz < range * range) out.push(p);
   }
   return out;
@@ -2547,7 +2608,8 @@ function step(dt){
     plats.push({ x:so._pos.x, z:so._pos.z, y:bb.minY,
       w:bb.maxX - bb.minX, d:bb.maxZ - bb.minZ, h:so.sy, _obj:so });
   }
-  var sub = 2, sdt = dt / sub, i, p, top;
+  var sub = Math.max(2, Math.min(8,
+    Math.ceil(Math.abs(game.vy) * dt / 0.22))), sdt = dt / sub, i, p, top;
   for (var s = 0; s < sub; s++) {
     // Horizontal move + side collision (step-up allowance 0.35).
     game.x += game.vx * sdt; game.z += game.vz * sdt;
@@ -2570,7 +2632,7 @@ function step(dt){
       var best = -Infinity;
       for (i = 0; i < plats.length; i++) {
         p = plats[i]; top = p.y + p.h;
-        if (overlapXZ(p, game.x, game.z) && prevY >= top - 0.02 && game.y <= top && top > best) best = top;
+        if (overlapXZ(p, game.x, game.z) && prevY >= top - 0.36 && game.y <= top + 0.001 && top > best) best = top;
       }
       if (best > -Infinity) { game.y = best; game.vy = 0; }
     } else {
@@ -2583,13 +2645,22 @@ function step(dt){
       }
     }
   }
+  // Invisible walls around the whole map.
+  if (scene._bounds) {
+    game.x = Math.max(scene._bounds.minX, Math.min(scene._bounds.maxX, game.x));
+    game.z = Math.max(scene._bounds.minZ, Math.min(scene._bounds.maxZ, game.z));
+  }
   // Grounded: standing exactly on a platform top.
   game.grounded = false; game.groundObj = null;
+  var bestTop = -Infinity, bestObj = null;
   for (i = 0; i < plats.length; i++) {
     p = plats[i]; top = p.y + p.h;
-    if (overlapXZ(p, game.x, game.z) && Math.abs(game.y - top) < 0.03 && game.vy <= 0) {
-      game.grounded = true; game.groundY = top; game.groundObj = p._obj || null; break;
-    }
+    if (overlapXZ(p, game.x, game.z) && Math.abs(game.y - top) < 0.07
+        && game.vy <= 0 && top > bestTop) { bestTop = top; bestObj = p._obj || null; }
+  }
+  if (bestTop > -Infinity) {
+    game.y = bestTop; // snap to highest flush top (road over ground)
+    game.grounded = true; game.groundY = bestTop; game.groundObj = bestObj;
   }
   game.coyote = game.grounded ? 0.1 : Math.max(0, game.coyote - dt);
 
@@ -2599,7 +2670,7 @@ function step(dt){
         && Math.abs(game.y - cps[i].y) < 3) game.cp = i;
   }
   if (game.cp > prevCp) recordProgress();
-  if (game.y < scene._voidY || game.y < game.groundY - 22) { game.falls++; respawn(); }
+  if (game.y < scene._voidY - 4 || game.y < game.groundY - 35) { game.falls++; respawn(); }
   var f = scene.finish, rules = scene._rules;
   if (f && (!rules || rules.winCondition === "finish")
       && Math.abs(game.x - f.x) < f.w / 2 && Math.abs(game.z - f.z) < f.d / 2
@@ -2728,17 +2799,20 @@ function initGL(){
     + "uniform vec3 uCamPos; uniform vec3 uSkyTop;"
     + "float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453); }"
     + "void main(){ vec3 col = vCol.rgb; vec3 baseCol = col; float alpha = vCol.a; float id = vTex;"
-    + " if (id > 0.5 && id < 1.5) {"
-    + "   float c = mod(floor(vPos.x*2.0)+floor(vPos.z*2.0)+floor(vPos.y*2.0), 2.0);"
-    + "   col = mix(col, vec3(0.15,0.52,0.17), 0.4) * (0.8 + 0.32*c); }"
+    + " if (id > 0.5 && id < 1.5) {" // grass: soft meadow patches, no stripes
+    + "   float patch = 0.5 + 0.5 * sin(vPos.x*0.32 + sin(vPos.z*0.27)*2.1)"
+    + "                         * sin(vPos.z*0.29 + sin(vPos.x*0.23)*1.7);"
+    + "   float blade = hash(floor(vPos*7.0));"
+    + "   col = mix(col*0.88, col*1.14 + vec3(0.03,0.06,0.0), patch)"
+    + "         * (0.95 + 0.09*blade); }"
     + " else if (id > 1.5 && id < 2.5) {"
     + "   float row = floor(vPos.y*2.0);"
     + "   float u = (vPos.x + vPos.z) * 1.2 + mod(row, 2.0) * 0.5;"
     + "   float mortar = max(step(fract(u), 0.07), step(fract(vPos.y*2.0), 0.12));"
     + "   col = mix(col * 1.06, vec3(0.86,0.81,0.76), mortar * 0.85); }"
-    + " else if (id > 2.5 && id < 3.5) {"
-    + "   float g = 0.5 + 0.5 * sin((vPos.x+vPos.z)*13.0 + sin(vPos.y*3.0)*1.6);"
-    + "   col *= 0.72 + 0.45 * g; }"
+    + " else if (id > 2.5 && id < 3.5) {" // wood: gentle grain
+    + "   float g = 0.5 + 0.5 * sin((vPos.x+vPos.z)*7.0 + sin(vPos.y*2.0)*1.2);"
+    + "   col *= 0.87 + 0.22 * g; }"
     + " else if (id > 3.5 && id < 4.5) {"
     + "   vec3 cell = floor(vPos * 1.4);"
     + "   col = mix(col, vec3(0.55), 0.35) * (0.72 + 0.5 * hash(cell)); }"
@@ -2753,9 +2827,12 @@ function initGL(){
     + "           + 0.6 * sin((vPos.x+vPos.y)*5.0 - uTime*2.0);"
     + "   col = mix(vec3(0.4,0.04,0.0), vec3(1.0,0.52,0.04), clamp(0.5+0.42*n,0.0,1.0));"
     + "   col += vec3(0.55,0.35,0.0) * step(0.92, 0.5+0.42*n); }"
-    + " else if (id > 7.5 && id < 8.5) {"
-    + "   float c = mod(floor(vPos.x)+floor(vPos.y)+floor(vPos.z), 2.0);"
-    + "   col *= mix(0.18, 1.18, c); }"
+    + " else if (id > 7.5 && id < 8.5) {" // checker = warm speckled dirt road
+    + "   float sp = hash(floor(vPos*3.0));"
+    + "   float blotch = 0.5 + 0.5 * sin(vPos.x*0.45 + sin(vPos.z*0.4)*1.8)"
+    + "                          * sin(vPos.z*0.5 + sin(vPos.x*0.35)*1.4);"
+    + "   col = mix(col*0.92, col*1.10 + vec3(0.05,0.03,0.0), blotch)"
+    + "         * (0.90 + 0.18*sp); }"
     // Mip-like fade: procedural pattern contrast eases off with depth
     // (and with screen-space derivative when available) so distant
     // textures stop shimmering/flickering instead of aliasing.
@@ -3316,6 +3393,7 @@ function drawObject(o){
 }
 function isStaticObj(o){
   if (o._collected) return false;
+  if (o.type === "npc" || o.type === "enemy") return false; // may face/patrol
   var a = o.animation;
   if (a && String(a.kind || "none").toLowerCase() !== "none") return false;
   if (o.logic && o.logic.onTouch === "collect") return false; // can vanish
