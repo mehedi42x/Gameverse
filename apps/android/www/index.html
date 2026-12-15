@@ -4104,7 +4104,7 @@ function doAction(action, opts, src, obj){
   if (game.won || game.lost) return;
   if (action === "collect") {
     if (obj) obj._collected = true;
-    gvApplyAmount(game, "collect", opts.amount, game.maxLives);
+    gvApplyAmount(game, "collect", opts.amount, game.maxLives); gvCEvent("gv_on_collect", [game.collected]);
   toast("+"+ (Number(opts.amount) > 0 ? Number(opts.amount) : 1) + "· Score "+ game.score);
     if (gvWinMet(scene._rules, game.score, game.collected, scene._collectTotal))
       win(opts.message || (scene._rules.winCondition === "collect_all"
@@ -4157,6 +4157,99 @@ function stepObjectLogic(){
     t._inside = inside;
     if (game.won || game.lost) return;
   }
+}
+
+/* ===== GameVerse C logic VM (sandboxed bytecode, capability API) =====
+   Developer C code compiled server-side; app only executes bytecode with
+   step/depth limits. No eval, no pointers/file/network access possible. */
+var gvC = { program:null, globals:[], started:false };
+function gvCInit(){
+  gvC.program = (scene && scene.clogic && scene.clogic.program
+    && scene.clogic.program.format === "gv-c-bytecode") ? scene.clogic.program : null;
+  gvC.globals = gvC.program ? new Array(gvC.program.globals||0).fill(0) : [];
+  gvC.started = false;
+  if (gvC.program && gvC.program.globalInit && gvC.program.globalInit.length)
+    gvCRunCode(gvC.program.globalInit.concat([["const",0],["ret"]]), [], 0);
+  gvCEvent("gv_on_start", []);
+}
+function gvCNum(v){ return typeof v === "number" && isFinite(v) ? v : 0; }
+function gvCApi(name, args){
+  if (!game) return 0;
+  switch(name){
+    case "gv_message": toast(String(args[0]||"").slice(0,200)); return 0;
+    case "gv_score": return game.score||0;
+    case "gv_add_score": game.score=(game.score||0)+gvCNum(args[0]); updateHud(); return 0;
+    case "gv_lives": return game.lives||0;
+    case "gv_heal": doAction("heal",{amount:gvCNum(args[0])},null,null); return 0;
+    case "gv_damage": game.invuln=0; doAction("damage",{amount:gvCNum(args[0])},null,null); return 0;
+    case "gv_win": win(); return 0;
+    case "gv_lose": lose(); return 0;
+    case "gv_teleport": game.x=gvCNum(args[0]); game.y=gvCNum(args[1]); game.z=gvCNum(args[2]);
+      game.vx=game.vy=game.vz=0; cam.init=false; return 0;
+    case "gv_player_x": return game.x; case "gv_player_y": return game.y;
+    case "gv_player_z": return game.z; case "gv_time": return game.time||0;
+    case "gv_random": return Math.floor(Math.random()*Math.max(1,gvCNum(args[0])));
+    case "gv_collected": return game.collected||0;
+    case "gv_play_sound": return 0; // asset sounds: honest no-op until audio assets ship
+    case "gv_abs": return Math.abs(gvCNum(args[0]));
+    case "gv_min": return Math.min(gvCNum(args[0]),gvCNum(args[1]));
+    case "gv_max": return Math.max(gvCNum(args[0]),gvCNum(args[1]));
+    case "gv_sqrt": return Math.sqrt(Math.max(0,gvCNum(args[0])));
+    case "gv_sin": return Math.sin(gvCNum(args[0]));
+    case "gv_cos": return Math.cos(gvCNum(args[0]));
+  }
+  return 0;
+}
+function gvCRunCode(code, locals, depth){
+  var stack=[], pc=0, steps=0;
+  while(pc<code.length){
+    if(++steps>200000) throw new Error("C logic step limit");
+    var ins=code[pc++], op=ins[0], a=ins[1], b=ins[2];
+    if(op==="const") stack.push(a);
+    else if(op==="str") stack.push((gvC.program.strings||[])[a]||"");
+    else if(op==="load") stack.push(locals[a]||0);
+    else if(op==="store") locals[a]=stack.pop();
+    else if(op==="gload") stack.push(gvC.globals[a]||0);
+    else if(op==="gstore") gvC.globals[a]=gvCNum(stack.pop());
+    else if(op==="dup") stack.push(stack[stack.length-1]);
+    else if(op==="pop") stack.pop();
+    else if(op==="jmp") pc=a;
+    else if(op==="jmpf"){ if(!gvCNum(stack.pop())) pc=a; }
+    else if(op==="ret") return gvCNum(stack.pop());
+    else if(op==="neg") stack.push(-gvCNum(stack.pop()));
+    else if(op==="not") stack.push(gvCNum(stack.pop())?0:1);
+    else if(op==="bnot") stack.push(~gvCNum(stack.pop()));
+    else if(op==="call"){
+      if(depth>=32) throw new Error("C logic depth limit");
+      var fn=gvC.program.functions[a]; if(!fn){ stack.push(0); continue; }
+      var ca=stack.splice(stack.length-b,b);
+      var loc=new Array(Math.max(fn.locals,ca.length)).fill(0);
+      ca.forEach(function(v,i){loc[i]=v;});
+      stack.push(gvCRunCode(fn.code,loc,depth+1));
+    }
+    else if(op==="api") stack.push(gvCApi(a,stack.splice(stack.length-b,b))||0);
+    else { var y=gvCNum(stack.pop()), x=gvCNum(stack.pop()), r=0;
+      if(op==="add")r=x+y; else if(op==="sub")r=x-y; else if(op==="mul")r=x*y;
+      else if(op==="div")r=y===0?0:x/y; else if(op==="mod")r=y===0?0:x%y;
+      else if(op==="eq")r=x===y?1:0; else if(op==="ne")r=x!==y?1:0;
+      else if(op==="lt")r=x<y?1:0; else if(op==="gt")r=x>y?1:0;
+      else if(op==="le")r=x<=y?1:0; else if(op==="ge")r=x>=y?1:0;
+      else if(op==="and")r=(x&&y)?1:0; else if(op==="or")r=(x||y)?1:0;
+      else if(op==="band")r=x&y; else if(op==="bor")r=x|y; else if(op==="bxor")r=x^y;
+      else if(op==="shl")r=x<<y; else if(op==="shr")r=x>>y;
+      stack.push(r);
+    }
+  }
+  return 0;
+}
+function gvCEvent(name, args){
+  if(!gvC.program || !gvC.program.functions[name]) return;
+  try {
+    var fn=gvC.program.functions[name];
+    var loc=new Array(Math.max(fn.locals,args.length)).fill(0);
+    args.forEach(function(v,i){loc[i]=v;});
+    gvCRunCode(fn.code, loc, 0);
+  } catch(e){ toast("Game logic stopped: "+e.message); gvC.program=null; }
 }
 
 function newGame(){
@@ -4592,7 +4685,7 @@ function startGame(gameInfo, sceneData){
     if (!scene) { launchingGame = false; return false; }
     if (!gl) throw new Error("WebGL is not available on this device.");
     stage = "world";
-    game = newGame(); prepareSceneRuntime(); respawn();
+    game = newGame(); prepareSceneRuntime(); respawn(); gvCInit();
     var launchFarm = null;
     if (gameInfo && sceneData) {
       var sv = pendingSaveApply; pendingSaveApply = null;
@@ -4693,6 +4786,7 @@ function nearby(range){
 }
 function step(dt){
   if (game.won || game.lost) return;
+  gvCEvent("gv_on_update", [dt]);
   game.animClock += dt;
   game.invuln = Math.max(0, game.invuln - dt);
   game.teleCd = Math.max(0, game.teleCd - dt);
