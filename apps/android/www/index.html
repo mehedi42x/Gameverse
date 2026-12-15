@@ -376,12 +376,12 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 </section>
 
 <section id="detailsScreen" class="screen">
- <button class="iconBtn" data-go="discoverScreen" style="position:relative;z-index:3">←</button>
+ <button class="iconBtn" data-go="discoverScreen" style="position:relative;z-index:3"><img src="assets/icons/back.png" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button>
  <div id="detailsBody" style="margin-top:14px"></div>
 </section>
 
 <section id="myGamesScreen" class="screen">
- <div class="topbar"><button class="iconBtn" data-go="homeScreen">←</button><h1 style="flex:1;font-size:24px">My Games</h1><button class="iconBtn" data-go="discoverScreen">＋</button></div>
+ <div class="topbar"><button class="iconBtn" data-go="homeScreen"><img src="assets/icons/back.png" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button><h1 style="flex:1;font-size:24px">My Games</h1><button class="iconBtn" data-go="discoverScreen">＋</button></div>
  <div class="tabs" id="myGamesTabs"></div>
  <div id="myGamesList"></div>
  <div class="card"><div style="display:flex;justify-content:space-between"><b>Storage Used</b><span class="small" id="storageText">—</span></div>
@@ -421,7 +421,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 </section>
 
 <section id="economyScreen" class="screen">
- <div class="topbar"><button class="iconBtn" data-go="profileScreen">←</button><h1 style="flex:1;font-size:24px">GV Economy</h1><button class="iconBtn" id="buyGvTop">＋</button></div>
+ <div class="topbar"><button class="iconBtn" data-go="profileScreen"><img src="assets/icons/back.png" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button><h1 style="flex:1;font-size:24px">GV Economy</h1><button class="iconBtn" id="buyGvTop">＋</button></div>
  <div class="walletCard">
   <div class="walletTop"><img class="coinImg lg" src="assets/gv-coin.webp" alt="GV Coin" /><div class="grow">
   <div class="small" style="color:#e9d5ff;font-weight:800;letter-spacing:1.5px">GLOBAL WALLET</div>
@@ -435,18 +435,18 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 </section>
 
 <section id="inventoryScreen" class="screen">
- <div class="topbar"><button class="iconBtn" data-go="profileScreen">←</button><h1 style="flex:1;font-size:24px">Inventory</h1></div>
+ <div class="topbar"><button class="iconBtn" data-go="profileScreen"><img src="assets/icons/back.png" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button><h1 style="flex:1;font-size:24px">Inventory</h1></div>
  <div class="tabs" id="invTabs"></div>
  <div class="card"><div class="empty"><div class="big"><img class="gvIcon xl" src="assets/icons/bag.png" alt="" /></div><b style="color:#fff">Inventory is empty</b><br/>Items and rewards you earn in games will appear here.</div></div>
 </section>
 
 <section id="notifScreen" class="screen">
- <div class="topbar"><button class="iconBtn" data-go="homeScreen">←</button><h1 style="flex:1;font-size:24px">Notifications</h1></div>
+ <div class="topbar"><button class="iconBtn" data-go="homeScreen"><img src="assets/icons/back.png" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button><h1 style="flex:1;font-size:24px">Notifications</h1></div>
  <div class="card"><div class="empty"><div class="big"><img class="gvIcon xl" src="assets/icons/chat.png" alt="" /></div><b style="color:#fff">No notifications</b><br/>Friend requests, game updates and purchases will appear here.</div></div>
 </section>
 
 <section id="settingsScreen" class="screen">
- <div class="topbar"><button class="iconBtn" data-go="profileScreen">←</button><h1 style="flex:1;font-size:24px">Settings</h1></div>
+ <div class="topbar"><button class="iconBtn" data-go="profileScreen"><img src="assets/icons/back.png" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button><h1 style="flex:1;font-size:24px">Settings</h1></div>
  <div class="card" style="padding:6px 18px" id="settingsRows"></div>
  <div id="settingsDetail"></div>
 </section>
@@ -535,7 +535,7 @@ setTimeout(function(){
     sp.classList.remove("active");
     var w=document.getElementById("welcomeScreen"); if(w) w.classList.add("active");
   }
-},4000);
+},9000);
 </script>
 <script>
 "use strict";
@@ -5823,7 +5823,7 @@ try {
   show("splashScreen");
   var bootStart = Date.now();
   var bootDone = function(go){
-    var wait = Math.max(0, 1200 - (Date.now() - bootStart));
+    var wait = Math.max(0, 4000 - (Date.now() - bootStart));
     setTimeout(function(){ window.__gvBooted = true; try { go(); } catch(e){ show("welcomeScreen"); } }, wait);
   };
   if (state.token) {
