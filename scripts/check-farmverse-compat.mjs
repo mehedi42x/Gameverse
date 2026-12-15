@@ -3,7 +3,7 @@
  * FarmVerse compatibility check (Phase 14-16 QA increment).
  *
  * Verifies that the shipped FarmVerse package (games/farmverse/, game
- * version 2.4.0, scene format v4) still agrees with:
+ * version 2.5.0 C++20, scene format v4) still agrees with:
  *   - its own manifest (plots/lands/crops/economy numbers),
  *   - the backend scene validator limits (backend/api-worker/src/index.ts),
  *   - the Android runtime save keys/shape (apps/android/www/index.html),
@@ -46,8 +46,8 @@ const constNum = (src, name) => {
   return m ? Function(`"use strict";return (${m[1].replace(/_/g, "")})`)() : null;
 };
 
-// ---- Package identity: game v2.4.0 on scene format v4 -------------------
-check("manifest version is 2.4.0", manifest.version === "2.4.0", `version=${manifest.version}`);
+// ---- Package identity: game v2.5.0 on scene format v4 -------------------
+check("manifest version is 2.5.0", manifest.version === "2.5.0", `version=${manifest.version}`);
 check("manifest sceneVersion is 4", manifest.sceneVersion === 4, `sceneVersion=${manifest.sceneVersion}`);
 check("scene format/version/name", scene.format === "3d" && scene.version === 4 && scene.name === "FarmVerse",
   `${scene.format}/v${scene.version}/${scene.name}`);
