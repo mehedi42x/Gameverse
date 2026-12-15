@@ -10,18 +10,22 @@
     "movement": "platform-controlled",
     "protected": true
   },
-  "description": "FarmVerse: a cozy 3D farm. Buy seeds at STORE, plant 28 crops (premium + rare/epic/legendary/mythic tiers, golden/diamond mutations) on 24 small plots (12 free, 12 purchasable), harvest, and sell at SELL STORE to level up.",
+  "description": "FarmVerse multiplayer: 6-player lobby, central road, 3 lands each side, your name on your land board, 12 unlocked plots per land, 28 crops, small STORE + SELL STORE, proximity voice with your lobby.",
   "entryScene": "scene.json",
   "farming": {
     "crops": 28,
     "currencyName": "Farm Coins",
-    "plots": 24,
+    "plots": 72,
+    "lands": 6,
+    "plotsPerLand": 12,
     "unlockedPlots": 12,
     "startingCoins": 500,
-    "ownerName": "Mehedi"
+    "ownerName": "Mehedi",
+    "multiplayer": true,
+    "maxPlayers": 6
   },
   "id": "farmverse",
-  "maxPlayers": 50,
+  "maxPlayers": 6,
   "rules": {
     "checkpoints": 0,
     "fallRespawn": "spawn",
@@ -32,5 +36,5 @@
   "sceneFormat": "3d",
   "sceneVersion": 4,
   "title": "FarmVerse",
-  "version": "1.2.0"
+  "version": "2.0.0"
 }

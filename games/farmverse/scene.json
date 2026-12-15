@@ -3,27 +3,87 @@
  "version": 4,
  "name": "FarmVerse",
  "spawn": {
-  "x": -30,
+  "x": 0,
   "y": 0,
-  "z": -14
+  "z": 50
  },
  "platforms": [
   {
    "x": 0,
    "y": -1,
    "z": 0,
-   "w": 96,
-   "d": 72,
+   "w": 84,
+   "d": 124,
    "h": 1,
    "color": "#57b34c",
    "texture": "grass"
   },
   {
+   "x": -20,
+   "y": -0.98,
+   "z": -32,
+   "w": 32,
+   "d": 26,
+   "h": 1,
+   "color": "#4fae4a",
+   "texture": "grass"
+  },
+  {
+   "x": 20,
+   "y": -0.98,
+   "z": -32,
+   "w": 32,
+   "d": 26,
+   "h": 1,
+   "color": "#5cb854",
+   "texture": "grass"
+  },
+  {
+   "x": -20,
+   "y": -0.98,
+   "z": 0,
+   "w": 32,
+   "d": 26,
+   "h": 1,
+   "color": "#4fae4a",
+   "texture": "grass"
+  },
+  {
+   "x": 20,
+   "y": -0.98,
+   "z": 0,
+   "w": 32,
+   "d": 26,
+   "h": 1,
+   "color": "#5cb854",
+   "texture": "grass"
+  },
+  {
+   "x": -20,
+   "y": -0.98,
+   "z": 32,
+   "w": 32,
+   "d": 26,
+   "h": 1,
+   "color": "#4fae4a",
+   "texture": "grass"
+  },
+  {
+   "x": 20,
+   "y": -0.98,
+   "z": 32,
+   "w": 32,
+   "d": 26,
+   "h": 1,
+   "color": "#5cb854",
+   "texture": "grass"
+  },
+  {
    "x": 0,
    "y": -0.96,
-   "z": -14,
-   "w": 84,
-   "d": 4,
+   "z": 0.5,
+   "w": 6,
+   "d": 95,
    "h": 1,
    "color": "#b08968",
    "texture": "checker"
@@ -31,49 +91,9 @@
   {
    "x": 0,
    "y": -0.96,
-   "z": 10,
-   "w": 84,
-   "d": 4,
-   "h": 1,
-   "color": "#b08968",
-   "texture": "checker"
-  },
-  {
-   "x": 0,
-   "y": -0.96,
-   "z": -10.5,
-   "w": 4,
-   "d": 3,
-   "h": 1,
-   "color": "#a97c50",
-   "texture": "checker"
-  },
-  {
-   "x": 0,
-   "y": -0.96,
-   "z": 7,
-   "w": 4,
-   "d": 2,
-   "h": 1,
-   "color": "#a97c50",
-   "texture": "checker"
-  },
-  {
-   "x": 30,
-   "y": -0.96,
-   "z": -2,
-   "w": 4,
-   "d": 20,
-   "h": 1,
-   "color": "#a97c50",
-   "texture": "checker"
-  },
-  {
-   "x": -31,
-   "y": -0.96,
-   "z": -2,
-   "w": 4,
-   "d": 20,
+   "z": -52,
+   "w": 36,
+   "d": 10,
    "h": 1,
    "color": "#a97c50",
    "texture": "checker"
@@ -82,68 +102,16 @@
  "checkpoints": [],
  "voidY": -25,
  "bounds": {
-  "minX": -45.6,
-  "maxX": 45.6,
-  "minZ": -33.6,
-  "maxZ": 33.6
+  "minX": -40.6,
+  "maxX": 40.6,
+  "minZ": -60.6,
+  "maxZ": 60.6
  },
  "sky": {
   "color": "#87ceeb",
-  "fog": 170
+  "fog": 220
  },
  "objects": [
-  {
-   "rotY": 0,
-   "texture": "brick",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "message",
-    "amount": 0,
-    "message": "Welcome! Buy seeds at STORE, sell at SELL STORE.",
-    "target": ""
-   },
-   "id": "farmhouse",
-   "type": "house",
-   "x": -30,
-   "y": 3,
-   "z": -22,
-   "sx": 10,
-   "sy": 6,
-   "sz": 8,
-   "color": "#fef3c7"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "message",
-    "amount": 0,
-    "message": "The old red barn. Hay bales and tools live here.",
-    "target": ""
-   },
-   "id": "barn",
-   "type": "barn",
-   "x": -32,
-   "y": 3.5,
-   "z": 17.5,
-   "sx": 12,
-   "sy": 7,
-   "sz": 9,
-   "color": "#b91c1c"
-  },
   {
    "rotY": 0,
    "texture": "wood",
@@ -162,12 +130,12 @@
    },
    "id": "shop",
    "type": "shop",
-   "x": 30,
-   "y": 2.5,
-   "z": -20,
-   "sx": 8,
-   "sy": 5,
-   "sz": 7,
+   "x": -10,
+   "y": 1.8,
+   "z": -54,
+   "sx": 6,
+   "sy": 3.6,
+   "sz": 4.5,
    "color": "#fde68a"
   },
   {
@@ -188,9 +156,9 @@
    },
    "id": "shopkeeper",
    "type": "npc",
-   "x": 30,
+   "x": -10,
    "y": 0.9,
-   "z": -18.6,
+   "z": -53.2,
    "sx": 0.9,
    "sy": 1.8,
    "sz": 0.9,
@@ -214,12 +182,12 @@
    },
    "id": "market",
    "type": "market",
-   "x": 32,
-   "y": 2.5,
-   "z": 16,
-   "sx": 9,
-   "sy": 5,
-   "sz": 7,
+   "x": 10,
+   "y": 1.8,
+   "z": -54,
+   "sx": 6,
+   "sy": 3.6,
+   "sz": 4.5,
    "color": "#f59e0b"
   },
   {
@@ -240,9 +208,9 @@
    },
    "id": "marketkeeper",
    "type": "npc",
-   "x": 32,
+   "x": 10,
    "y": 0.9,
-   "z": 14.6,
+   "z": -53.2,
    "sx": 0.9,
    "sy": 1.8,
    "sz": 0.9,
@@ -250,8 +218,8 @@
   },
   {
    "rotY": 0,
-   "texture": "none",
-   "solid": false,
+   "texture": "wood",
+   "solid": true,
    "animation": {
     "kind": "none",
     "axis": "y",
@@ -264,613 +232,15 @@
     "message": "",
     "target": ""
    },
-   "id": "plot-1",
-   "type": "plot",
-   "x": -5.5,
-   "y": 0.15,
-   "z": -3.3,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-2",
-   "type": "plot",
-   "x": -3.3,
-   "y": 0.15,
-   "z": -3.3,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-3",
-   "type": "plot",
-   "x": -1.0999999999999996,
-   "y": 0.15,
-   "z": -3.3,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-4",
-   "type": "plot",
-   "x": 1.1000000000000005,
-   "y": 0.15,
-   "z": -3.3,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-5",
-   "type": "plot",
-   "x": 3.3000000000000007,
-   "y": 0.15,
-   "z": -3.3,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-6",
-   "type": "plot",
-   "x": 5.5,
-   "y": 0.15,
-   "z": -3.3,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-7",
-   "type": "plot",
-   "x": -5.5,
-   "y": 0.15,
-   "z": -1.0999999999999996,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-8",
-   "type": "plot",
-   "x": -3.3,
-   "y": 0.15,
-   "z": -1.0999999999999996,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-9",
-   "type": "plot",
-   "x": -1.0999999999999996,
-   "y": 0.15,
-   "z": -1.0999999999999996,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-10",
-   "type": "plot",
-   "x": 1.1000000000000005,
-   "y": 0.15,
-   "z": -1.0999999999999996,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-11",
-   "type": "plot",
-   "x": 3.3000000000000007,
-   "y": 0.15,
-   "z": -1.0999999999999996,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-12",
-   "type": "plot",
-   "x": 5.5,
-   "y": 0.15,
-   "z": -1.0999999999999996,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-13",
-   "type": "plot",
-   "x": -5.5,
-   "y": 0.15,
-   "z": 1.1000000000000005,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-14",
-   "type": "plot",
-   "x": -3.3,
-   "y": 0.15,
-   "z": 1.1000000000000005,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-15",
-   "type": "plot",
-   "x": -1.0999999999999996,
-   "y": 0.15,
-   "z": 1.1000000000000005,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-16",
-   "type": "plot",
-   "x": 1.1000000000000005,
-   "y": 0.15,
-   "z": 1.1000000000000005,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-17",
-   "type": "plot",
-   "x": 3.3000000000000007,
-   "y": 0.15,
-   "z": 1.1000000000000005,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-18",
-   "type": "plot",
-   "x": 5.5,
-   "y": 0.15,
-   "z": 1.1000000000000005,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-19",
-   "type": "plot",
-   "x": -5.5,
-   "y": 0.15,
-   "z": 3.3000000000000007,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-20",
-   "type": "plot",
-   "x": -3.3,
-   "y": 0.15,
-   "z": 3.3000000000000007,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-21",
-   "type": "plot",
-   "x": -1.0999999999999996,
-   "y": 0.15,
-   "z": 3.3000000000000007,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-22",
-   "type": "plot",
-   "x": 1.1000000000000005,
-   "y": 0.15,
-   "z": 3.3000000000000007,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-23",
-   "type": "plot",
-   "x": 3.3000000000000007,
-   "y": 0.15,
-   "z": 3.3000000000000007,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "plot-24",
-   "type": "plot",
-   "x": 5.5,
-   "y": 0.15,
-   "z": 3.3000000000000007,
-   "sx": 1.6,
-   "sy": 0.3,
-   "sz": 1.6,
-   "color": "#7a4a21"
+   "id": "crate-1",
+   "type": "box",
+   "x": -14.2,
+   "y": 0.45,
+   "z": -51.5,
+   "sx": 0.9,
+   "sy": 0.9,
+   "sz": 0.9,
+   "color": "#b45309"
   },
   {
    "rotY": 0,
@@ -888,15 +258,15 @@
     "message": "",
     "target": ""
    },
-   "id": "fence-n1",
+   "id": "crate-2",
    "type": "box",
-   "x": -4.6,
-   "y": 0.5,
-   "z": -5.5,
-   "sx": 6.35,
-   "sy": 1,
-   "sz": 0.3,
-   "color": "#92400e"
+   "x": -5.8,
+   "y": 0.45,
+   "z": -51.5,
+   "sx": 0.9,
+   "sy": 0.9,
+   "sz": 0.9,
+   "color": "#b45309"
   },
   {
    "rotY": 0,
@@ -914,15 +284,15 @@
     "message": "",
     "target": ""
    },
-   "id": "fence-n2",
+   "id": "crate-3",
    "type": "box",
-   "x": 4.6,
-   "y": 0.5,
-   "z": -5.5,
-   "sx": 6.35,
-   "sy": 1,
-   "sz": 0.3,
-   "color": "#92400e"
+   "x": 5.8,
+   "y": 0.45,
+   "z": -51.5,
+   "sx": 0.9,
+   "sy": 0.9,
+   "sz": 0.9,
+   "color": "#b45309"
   },
   {
    "rotY": 0,
@@ -940,301 +310,15 @@
     "message": "",
     "target": ""
    },
-   "id": "fence-s1",
+   "id": "crate-4",
    "type": "box",
-   "x": -4.6,
-   "y": 0.5,
-   "z": 5.5,
-   "sx": 6.35,
-   "sy": 1,
-   "sz": 0.3,
-   "color": "#92400e"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "fence-s2",
-   "type": "box",
-   "x": 4.6,
-   "y": 0.5,
-   "z": 5.5,
-   "sx": 6.35,
-   "sy": 1,
-   "sz": 0.3,
-   "color": "#92400e"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "fence-w",
-   "type": "box",
-   "x": -8,
-   "y": 0.5,
-   "z": 0,
-   "sx": 0.3,
-   "sy": 1,
-   "sz": 10.55,
-   "color": "#92400e"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "fence-e",
-   "type": "box",
-   "x": 8,
-   "y": 0.5,
-   "z": 0,
-   "sx": 0.3,
-   "sy": 1,
-   "sz": 10.55,
-   "color": "#92400e"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "fence-post-1",
-   "type": "box",
-   "x": -8,
-   "y": 0.65,
-   "z": -5.5,
-   "sx": 0.45,
-   "sy": 1.3,
-   "sz": 0.45,
-   "color": "#78350f"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "fence-post-2",
-   "type": "box",
-   "x": 8,
-   "y": 0.65,
-   "z": -5.5,
-   "sx": 0.45,
-   "sy": 1.3,
-   "sz": 0.45,
-   "color": "#78350f"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "fence-post-3",
-   "type": "box",
-   "x": -8,
-   "y": 0.65,
-   "z": 5.5,
-   "sx": 0.45,
-   "sy": 1.3,
-   "sz": 0.45,
-   "color": "#78350f"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "fence-post-4",
-   "type": "box",
-   "x": 8,
-   "y": 0.65,
-   "z": 5.5,
-   "sx": 0.45,
-   "sy": 1.3,
-   "sz": 0.45,
-   "color": "#78350f"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "fence-post-5",
-   "type": "box",
-   "x": -1.2,
-   "y": 0.65,
-   "z": -5.5,
-   "sx": 0.45,
-   "sy": 1.3,
-   "sz": 0.45,
-   "color": "#78350f"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "fence-post-6",
-   "type": "box",
-   "x": 1.2,
-   "y": 0.65,
-   "z": -5.5,
-   "sx": 0.45,
-   "sy": 1.3,
-   "sz": 0.45,
-   "color": "#78350f"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "fence-post-7",
-   "type": "box",
-   "x": -1.2,
-   "y": 0.65,
-   "z": 5.5,
-   "sx": 0.45,
-   "sy": 1.3,
-   "sz": 0.45,
-   "color": "#78350f"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "fence-post-8",
-   "type": "box",
-   "x": 1.2,
-   "y": 0.65,
-   "z": 5.5,
-   "sx": 0.45,
-   "sy": 1.3,
-   "sz": 0.45,
-   "color": "#78350f"
+   "x": 14.2,
+   "y": 0.45,
+   "z": -51.5,
+   "sx": 0.9,
+   "sy": 0.9,
+   "sz": 0.9,
+   "color": "#b45309"
   },
   {
    "rotY": 0,
@@ -1252,19 +336,19 @@
     "message": "",
     "target": ""
    },
-   "id": "pond-rim",
-   "type": "cylinder",
-   "x": 39,
-   "y": 0.06,
-   "z": -2,
-   "sx": 13,
-   "sy": 0.12,
-   "sz": 13,
-   "color": "#e7c98a"
+   "id": "land0-plot-1",
+   "type": "plot",
+   "x": -21.3,
+   "y": 0.15,
+   "z": -34.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
   },
   {
    "rotY": 0,
-   "texture": "water",
+   "texture": "none",
    "solid": false,
    "animation": {
     "kind": "none",
@@ -1273,24 +357,284 @@
     "speed": 0
    },
    "logic": {
-    "onTouch": "message",
+    "onTouch": "none",
     "amount": 0,
-    "message": "A clear little pond. The crops love this water!",
+    "message": "",
     "target": ""
    },
-   "id": "pond",
-   "type": "cylinder",
-   "x": 39,
-   "y": 0.14,
-   "z": -2,
-   "sx": 11,
-   "sy": 0.16,
-   "sz": 11,
-   "color": "#38bdf8"
+   "id": "land0-plot-2",
+   "type": "plot",
+   "x": -19.1,
+   "y": 0.15,
+   "z": -34.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
   },
   {
    "rotY": 0,
-   "texture": "stone",
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land0-plot-3",
+   "type": "plot",
+   "x": -16.9,
+   "y": 0.15,
+   "z": -34.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land0-plot-4",
+   "type": "plot",
+   "x": -14.7,
+   "y": 0.15,
+   "z": -34.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land0-plot-5",
+   "type": "plot",
+   "x": -21.3,
+   "y": 0.15,
+   "z": -32,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land0-plot-6",
+   "type": "plot",
+   "x": -19.1,
+   "y": 0.15,
+   "z": -32,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land0-plot-7",
+   "type": "plot",
+   "x": -16.9,
+   "y": 0.15,
+   "z": -32,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land0-plot-8",
+   "type": "plot",
+   "x": -14.7,
+   "y": 0.15,
+   "z": -32,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land0-plot-9",
+   "type": "plot",
+   "x": -21.3,
+   "y": 0.15,
+   "z": -29.8,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land0-plot-10",
+   "type": "plot",
+   "x": -19.1,
+   "y": 0.15,
+   "z": -29.8,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land0-plot-11",
+   "type": "plot",
+   "x": -16.9,
+   "y": 0.15,
+   "z": -29.8,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land0-plot-12",
+   "type": "plot",
+   "x": -14.7,
+   "y": 0.15,
+   "z": -29.8,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 90,
+   "texture": "wood",
    "solid": true,
    "animation": {
     "kind": "none",
@@ -1304,19 +648,19 @@
     "message": "",
     "target": ""
    },
-   "id": "pond-rock-1",
-   "type": "rock",
-   "x": 33.2,
-   "y": 0.7,
-   "z": -9.4,
-   "sx": 1.4,
-   "sy": 1.4,
-   "sz": 1.4,
-   "color": "#94a3b8"
+   "id": "board-land-0",
+   "type": "sign",
+   "x": -4.9,
+   "y": 1.1,
+   "z": -32,
+   "sx": 3.8,
+   "sy": 2.2,
+   "sz": 0.35,
+   "color": "#166534"
   },
   {
    "rotY": 0,
-   "texture": "stone",
+   "texture": "wood",
    "solid": true,
    "animation": {
     "kind": "none",
@@ -1330,45 +674,123 @@
     "message": "",
     "target": ""
    },
-   "id": "pond-rock-2",
-   "type": "rock",
-   "x": 44.6,
-   "y": 0.9,
-   "z": 6.2,
-   "sx": 1.8,
-   "sy": 1.8,
-   "sz": 1.8,
-   "color": "#94a3b8"
-  },
-  {
-   "rotY": 0,
-   "texture": "stone",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "pond-rock-3",
-   "type": "rock",
-   "x": 33.4,
+   "id": "land0-post-1",
+   "type": "box",
+   "x": -35,
    "y": 0.55,
-   "z": 5.4,
-   "sx": 1.1,
+   "z": -44,
+   "sx": 0.4,
    "sy": 1.1,
-   "sz": 1.1,
-   "color": "#94a3b8"
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land0-post-2",
+   "type": "box",
+   "x": -35,
+   "y": 0.55,
+   "z": -20,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land0-post-3",
+   "type": "box",
+   "x": -5,
+   "y": 0.55,
+   "z": -44,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land0-post-4",
+   "type": "box",
+   "x": -5,
+   "y": 0.55,
+   "z": -20,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
   },
   {
    "rotY": 0,
    "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land0-tree",
+   "type": "tree",
+   "x": -32,
+   "y": 2.5,
+   "z": -41,
+   "sx": 2.6,
+   "sy": 5,
+   "sz": 2.6,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
    "solid": false,
    "animation": {
     "kind": "none",
@@ -1382,19 +804,19 @@
     "message": "",
     "target": ""
    },
-   "id": "mound-1",
-   "type": "cone",
-   "x": -40.5,
-   "y": 1.8,
-   "z": -29,
-   "sx": 8,
-   "sy": 3.6,
-   "sz": 8,
-   "color": "#3f9e4d"
+   "id": "land1-plot-1",
+   "type": "plot",
+   "x": 14.7,
+   "y": 0.15,
+   "z": -34.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
   },
   {
    "rotY": 0,
-   "texture": "grass",
+   "texture": "none",
    "solid": false,
    "animation": {
     "kind": "none",
@@ -1408,19 +830,19 @@
     "message": "",
     "target": ""
    },
-   "id": "mound-2",
-   "type": "cone",
-   "x": 40.5,
-   "y": 1.8,
-   "z": -29,
-   "sx": 8,
-   "sy": 3.6,
-   "sz": 8,
-   "color": "#359145"
+   "id": "land1-plot-2",
+   "type": "plot",
+   "x": 16.9,
+   "y": 0.15,
+   "z": -34.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
   },
   {
    "rotY": 0,
-   "texture": "grass",
+   "texture": "none",
    "solid": false,
    "animation": {
     "kind": "none",
@@ -1434,19 +856,19 @@
     "message": "",
     "target": ""
    },
-   "id": "mound-3",
-   "type": "cone",
-   "x": -40.5,
-   "y": 1.8,
-   "z": 29,
-   "sx": 8,
-   "sy": 3.6,
-   "sz": 8,
-   "color": "#359145"
+   "id": "land1-plot-3",
+   "type": "plot",
+   "x": 19.1,
+   "y": 0.15,
+   "z": -34.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
   },
   {
    "rotY": 0,
-   "texture": "grass",
+   "texture": "none",
    "solid": false,
    "animation": {
     "kind": "none",
@@ -1460,15 +882,2251 @@
     "message": "",
     "target": ""
    },
-   "id": "mound-4",
-   "type": "cone",
-   "x": 40.5,
-   "y": 1.8,
-   "z": 29,
-   "sx": 8,
-   "sy": 3.6,
-   "sz": 8,
-   "color": "#3f9e4d"
+   "id": "land1-plot-4",
+   "type": "plot",
+   "x": 21.3,
+   "y": 0.15,
+   "z": -34.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land1-plot-5",
+   "type": "plot",
+   "x": 14.7,
+   "y": 0.15,
+   "z": -32,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land1-plot-6",
+   "type": "plot",
+   "x": 16.9,
+   "y": 0.15,
+   "z": -32,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land1-plot-7",
+   "type": "plot",
+   "x": 19.1,
+   "y": 0.15,
+   "z": -32,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land1-plot-8",
+   "type": "plot",
+   "x": 21.3,
+   "y": 0.15,
+   "z": -32,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land1-plot-9",
+   "type": "plot",
+   "x": 14.7,
+   "y": 0.15,
+   "z": -29.8,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land1-plot-10",
+   "type": "plot",
+   "x": 16.9,
+   "y": 0.15,
+   "z": -29.8,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land1-plot-11",
+   "type": "plot",
+   "x": 19.1,
+   "y": 0.15,
+   "z": -29.8,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land1-plot-12",
+   "type": "plot",
+   "x": 21.3,
+   "y": 0.15,
+   "z": -29.8,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": -90,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "board-land-1",
+   "type": "sign",
+   "x": 4.9,
+   "y": 1.1,
+   "z": -32,
+   "sx": 3.8,
+   "sy": 2.2,
+   "sz": 0.35,
+   "color": "#166534"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land1-post-1",
+   "type": "box",
+   "x": 35,
+   "y": 0.55,
+   "z": -44,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land1-post-2",
+   "type": "box",
+   "x": 35,
+   "y": 0.55,
+   "z": -20,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land1-post-3",
+   "type": "box",
+   "x": 5,
+   "y": 0.55,
+   "z": -44,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land1-post-4",
+   "type": "box",
+   "x": 5,
+   "y": 0.55,
+   "z": -20,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land1-tree",
+   "type": "tree",
+   "x": 32,
+   "y": 2.5,
+   "z": -41,
+   "sx": 2.6,
+   "sy": 5,
+   "sz": 2.6,
+   "color": "#65a30d"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land2-plot-1",
+   "type": "plot",
+   "x": -21.3,
+   "y": 0.15,
+   "z": -2.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land2-plot-2",
+   "type": "plot",
+   "x": -19.1,
+   "y": 0.15,
+   "z": -2.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land2-plot-3",
+   "type": "plot",
+   "x": -16.9,
+   "y": 0.15,
+   "z": -2.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land2-plot-4",
+   "type": "plot",
+   "x": -14.7,
+   "y": 0.15,
+   "z": -2.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land2-plot-5",
+   "type": "plot",
+   "x": -21.3,
+   "y": 0.15,
+   "z": 0,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land2-plot-6",
+   "type": "plot",
+   "x": -19.1,
+   "y": 0.15,
+   "z": 0,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land2-plot-7",
+   "type": "plot",
+   "x": -16.9,
+   "y": 0.15,
+   "z": 0,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land2-plot-8",
+   "type": "plot",
+   "x": -14.7,
+   "y": 0.15,
+   "z": 0,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land2-plot-9",
+   "type": "plot",
+   "x": -21.3,
+   "y": 0.15,
+   "z": 2.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land2-plot-10",
+   "type": "plot",
+   "x": -19.1,
+   "y": 0.15,
+   "z": 2.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land2-plot-11",
+   "type": "plot",
+   "x": -16.9,
+   "y": 0.15,
+   "z": 2.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land2-plot-12",
+   "type": "plot",
+   "x": -14.7,
+   "y": 0.15,
+   "z": 2.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 90,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "board-land-2",
+   "type": "sign",
+   "x": -4.9,
+   "y": 1.1,
+   "z": 0,
+   "sx": 3.8,
+   "sy": 2.2,
+   "sz": 0.35,
+   "color": "#166534"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land2-post-1",
+   "type": "box",
+   "x": -35,
+   "y": 0.55,
+   "z": -12,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land2-post-2",
+   "type": "box",
+   "x": -35,
+   "y": 0.55,
+   "z": 12,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land2-post-3",
+   "type": "box",
+   "x": -5,
+   "y": 0.55,
+   "z": -12,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land2-post-4",
+   "type": "box",
+   "x": -5,
+   "y": 0.55,
+   "z": 12,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land2-tree",
+   "type": "tree",
+   "x": -32,
+   "y": 2.5,
+   "z": -9,
+   "sx": 2.6,
+   "sy": 5,
+   "sz": 2.6,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land3-plot-1",
+   "type": "plot",
+   "x": 14.7,
+   "y": 0.15,
+   "z": -2.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land3-plot-2",
+   "type": "plot",
+   "x": 16.9,
+   "y": 0.15,
+   "z": -2.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land3-plot-3",
+   "type": "plot",
+   "x": 19.1,
+   "y": 0.15,
+   "z": -2.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land3-plot-4",
+   "type": "plot",
+   "x": 21.3,
+   "y": 0.15,
+   "z": -2.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land3-plot-5",
+   "type": "plot",
+   "x": 14.7,
+   "y": 0.15,
+   "z": 0,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land3-plot-6",
+   "type": "plot",
+   "x": 16.9,
+   "y": 0.15,
+   "z": 0,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land3-plot-7",
+   "type": "plot",
+   "x": 19.1,
+   "y": 0.15,
+   "z": 0,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land3-plot-8",
+   "type": "plot",
+   "x": 21.3,
+   "y": 0.15,
+   "z": 0,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land3-plot-9",
+   "type": "plot",
+   "x": 14.7,
+   "y": 0.15,
+   "z": 2.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land3-plot-10",
+   "type": "plot",
+   "x": 16.9,
+   "y": 0.15,
+   "z": 2.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land3-plot-11",
+   "type": "plot",
+   "x": 19.1,
+   "y": 0.15,
+   "z": 2.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land3-plot-12",
+   "type": "plot",
+   "x": 21.3,
+   "y": 0.15,
+   "z": 2.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": -90,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "board-land-3",
+   "type": "sign",
+   "x": 4.9,
+   "y": 1.1,
+   "z": 0,
+   "sx": 3.8,
+   "sy": 2.2,
+   "sz": 0.35,
+   "color": "#166534"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land3-post-1",
+   "type": "box",
+   "x": 35,
+   "y": 0.55,
+   "z": -12,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land3-post-2",
+   "type": "box",
+   "x": 35,
+   "y": 0.55,
+   "z": 12,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land3-post-3",
+   "type": "box",
+   "x": 5,
+   "y": 0.55,
+   "z": -12,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land3-post-4",
+   "type": "box",
+   "x": 5,
+   "y": 0.55,
+   "z": 12,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land3-tree",
+   "type": "tree",
+   "x": 32,
+   "y": 2.5,
+   "z": -9,
+   "sx": 2.6,
+   "sy": 5,
+   "sz": 2.6,
+   "color": "#65a30d"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land4-plot-1",
+   "type": "plot",
+   "x": -21.3,
+   "y": 0.15,
+   "z": 29.8,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land4-plot-2",
+   "type": "plot",
+   "x": -19.1,
+   "y": 0.15,
+   "z": 29.8,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land4-plot-3",
+   "type": "plot",
+   "x": -16.9,
+   "y": 0.15,
+   "z": 29.8,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land4-plot-4",
+   "type": "plot",
+   "x": -14.7,
+   "y": 0.15,
+   "z": 29.8,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land4-plot-5",
+   "type": "plot",
+   "x": -21.3,
+   "y": 0.15,
+   "z": 32,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land4-plot-6",
+   "type": "plot",
+   "x": -19.1,
+   "y": 0.15,
+   "z": 32,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land4-plot-7",
+   "type": "plot",
+   "x": -16.9,
+   "y": 0.15,
+   "z": 32,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land4-plot-8",
+   "type": "plot",
+   "x": -14.7,
+   "y": 0.15,
+   "z": 32,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land4-plot-9",
+   "type": "plot",
+   "x": -21.3,
+   "y": 0.15,
+   "z": 34.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land4-plot-10",
+   "type": "plot",
+   "x": -19.1,
+   "y": 0.15,
+   "z": 34.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land4-plot-11",
+   "type": "plot",
+   "x": -16.9,
+   "y": 0.15,
+   "z": 34.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land4-plot-12",
+   "type": "plot",
+   "x": -14.7,
+   "y": 0.15,
+   "z": 34.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 90,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "board-land-4",
+   "type": "sign",
+   "x": -4.9,
+   "y": 1.1,
+   "z": 32,
+   "sx": 3.8,
+   "sy": 2.2,
+   "sz": 0.35,
+   "color": "#166534"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land4-post-1",
+   "type": "box",
+   "x": -35,
+   "y": 0.55,
+   "z": 20,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land4-post-2",
+   "type": "box",
+   "x": -35,
+   "y": 0.55,
+   "z": 44,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land4-post-3",
+   "type": "box",
+   "x": -5,
+   "y": 0.55,
+   "z": 20,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land4-post-4",
+   "type": "box",
+   "x": -5,
+   "y": 0.55,
+   "z": 44,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land4-tree",
+   "type": "tree",
+   "x": -32,
+   "y": 2.5,
+   "z": 23,
+   "sx": 2.6,
+   "sy": 5,
+   "sz": 2.6,
+   "color": "#15803d"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land5-plot-1",
+   "type": "plot",
+   "x": 14.7,
+   "y": 0.15,
+   "z": 29.8,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land5-plot-2",
+   "type": "plot",
+   "x": 16.9,
+   "y": 0.15,
+   "z": 29.8,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land5-plot-3",
+   "type": "plot",
+   "x": 19.1,
+   "y": 0.15,
+   "z": 29.8,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land5-plot-4",
+   "type": "plot",
+   "x": 21.3,
+   "y": 0.15,
+   "z": 29.8,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land5-plot-5",
+   "type": "plot",
+   "x": 14.7,
+   "y": 0.15,
+   "z": 32,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land5-plot-6",
+   "type": "plot",
+   "x": 16.9,
+   "y": 0.15,
+   "z": 32,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land5-plot-7",
+   "type": "plot",
+   "x": 19.1,
+   "y": 0.15,
+   "z": 32,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land5-plot-8",
+   "type": "plot",
+   "x": 21.3,
+   "y": 0.15,
+   "z": 32,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land5-plot-9",
+   "type": "plot",
+   "x": 14.7,
+   "y": 0.15,
+   "z": 34.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land5-plot-10",
+   "type": "plot",
+   "x": 16.9,
+   "y": 0.15,
+   "z": 34.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land5-plot-11",
+   "type": "plot",
+   "x": 19.1,
+   "y": 0.15,
+   "z": 34.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": 0,
+   "texture": "none",
+   "solid": false,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land5-plot-12",
+   "type": "plot",
+   "x": 21.3,
+   "y": 0.15,
+   "z": 34.2,
+   "sx": 1.6,
+   "sy": 0.3,
+   "sz": 1.6,
+   "color": "#7a4a21"
+  },
+  {
+   "rotY": -90,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "board-land-5",
+   "type": "sign",
+   "x": 4.9,
+   "y": 1.1,
+   "z": 32,
+   "sx": 3.8,
+   "sy": 2.2,
+   "sz": 0.35,
+   "color": "#166534"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land5-post-1",
+   "type": "box",
+   "x": 35,
+   "y": 0.55,
+   "z": 20,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land5-post-2",
+   "type": "box",
+   "x": 35,
+   "y": 0.55,
+   "z": 44,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land5-post-3",
+   "type": "box",
+   "x": 5,
+   "y": 0.55,
+   "z": 20,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "wood",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land5-post-4",
+   "type": "box",
+   "x": 5,
+   "y": 0.55,
+   "z": 44,
+   "sx": 0.4,
+   "sy": 1.1,
+   "sz": 0.4,
+   "color": "#78350f"
+  },
+  {
+   "rotY": 0,
+   "texture": "grass",
+   "solid": true,
+   "animation": {
+    "kind": "none",
+    "axis": "y",
+    "distance": 0,
+    "speed": 0
+   },
+   "logic": {
+    "onTouch": "none",
+    "amount": 0,
+    "message": "",
+    "target": ""
+   },
+   "id": "land5-tree",
+   "type": "tree",
+   "x": 32,
+   "y": 2.5,
+   "z": 23,
+   "sx": 2.6,
+   "sy": 5,
+   "sz": 2.6,
+   "color": "#65a30d"
   },
   {
    "rotY": 0,
@@ -1490,8 +3148,8 @@
    "type": "box",
    "x": 0,
    "y": 0.6,
-   "z": -34.5,
-   "sx": 94,
+   "z": -61.5,
+   "sx": 84,
    "sy": 1.2,
    "sz": 1,
    "color": "#2f7d32"
@@ -1516,8 +3174,8 @@
    "type": "box",
    "x": 0,
    "y": 0.6,
-   "z": 34.5,
-   "sx": 94,
+   "z": 61.5,
+   "sx": 84,
    "sy": 1.2,
    "sz": 1,
    "color": "#2f7d32"
@@ -1540,12 +3198,12 @@
    },
    "id": "hedge-w",
    "type": "box",
-   "x": -46.5,
+   "x": -41.5,
    "y": 0.6,
    "z": 0,
    "sx": 1,
    "sy": 1.2,
-   "sz": 68,
+   "sz": 122,
    "color": "#2f7d32"
   },
   {
@@ -1566,12 +3224,12 @@
    },
    "id": "hedge-e",
    "type": "box",
-   "x": 46.5,
+   "x": 41.5,
    "y": 0.6,
    "z": 0,
    "sx": 1,
    "sy": 1.2,
-   "sz": 68,
+   "sz": 122,
    "color": "#2f7d32"
   },
   {
@@ -1592,12 +3250,12 @@
    },
    "id": "tree-1",
    "type": "tree",
-   "x": -40,
+   "x": -38,
    "y": 2.5,
-   "z": -18,
-   "sx": 2.2,
+   "z": -52,
+   "sx": 2.6,
    "sy": 5,
-   "sz": 2.2,
+   "sz": 2.6,
    "color": "#15803d"
   },
   {
@@ -1618,12 +3276,12 @@
    },
    "id": "tree-2",
    "type": "tree",
-   "x": -40,
+   "x": 38,
    "y": 2.5,
-   "z": 2,
-   "sx": 2.7,
+   "z": -52,
+   "sx": 2.6,
    "sy": 5,
-   "sz": 2.7,
+   "sz": 2.6,
    "color": "#15803d"
   },
   {
@@ -1644,13 +3302,13 @@
    },
    "id": "tree-3",
    "type": "tree",
-   "x": -40,
+   "x": -38,
    "y": 2.5,
-   "z": 21.5,
-   "sx": 3.2,
+   "z": 52,
+   "sx": 2.6,
    "sy": 5,
-   "sz": 3.2,
-   "color": "#15803d"
+   "sz": 2.6,
+   "color": "#65a30d"
   },
   {
    "rotY": 0,
@@ -1670,13 +3328,13 @@
    },
    "id": "tree-4",
    "type": "tree",
-   "x": -19,
+   "x": 38,
    "y": 2.5,
-   "z": -28,
-   "sx": 2.2,
+   "z": 52,
+   "sx": 2.6,
    "sy": 5,
-   "sz": 2.2,
-   "color": "#65a30d"
+   "sz": 2.6,
+   "color": "#15803d"
   },
   {
    "rotY": 0,
@@ -1696,12 +3354,12 @@
    },
    "id": "tree-5",
    "type": "tree",
-   "x": -13,
+   "x": -38,
    "y": 2.5,
-   "z": -25,
-   "sx": 2.7,
+   "z": -16,
+   "sx": 2.6,
    "sy": 5,
-   "sz": 2.7,
+   "sz": 2.6,
    "color": "#15803d"
   },
   {
@@ -1722,13 +3380,13 @@
    },
    "id": "tree-6",
    "type": "tree",
-   "x": -19,
+   "x": 38,
    "y": 2.5,
-   "z": 25,
-   "sx": 3.2,
+   "z": -16,
+   "sx": 2.6,
    "sy": 5,
-   "sz": 3.2,
-   "color": "#15803d"
+   "sz": 2.6,
+   "color": "#65a30d"
   },
   {
    "rotY": 0,
@@ -1748,12 +3406,12 @@
    },
    "id": "tree-7",
    "type": "tree",
-   "x": -13,
+   "x": -38,
    "y": 2.5,
-   "z": 29,
-   "sx": 2.2,
+   "z": 16,
+   "sx": 2.6,
    "sy": 5,
-   "sz": 2.2,
+   "sz": 2.6,
    "color": "#15803d"
   },
   {
@@ -1774,13 +3432,13 @@
    },
    "id": "tree-8",
    "type": "tree",
-   "x": 18,
+   "x": 38,
    "y": 2.5,
-   "z": -27,
-   "sx": 2.7,
+   "z": 16,
+   "sx": 2.6,
    "sy": 5,
-   "sz": 2.7,
-   "color": "#65a30d"
+   "sz": 2.6,
+   "color": "#15803d"
   },
   {
    "rotY": 0,
@@ -1800,13 +3458,13 @@
    },
    "id": "tree-9",
    "type": "tree",
-   "x": 22,
+   "x": -24,
    "y": 2.5,
-   "z": -29,
-   "sx": 3.2,
+   "z": 54,
+   "sx": 2.6,
    "sy": 5,
-   "sz": 3.2,
-   "color": "#15803d"
+   "sz": 2.6,
+   "color": "#65a30d"
   },
   {
    "rotY": 0,
@@ -1826,585 +3484,13 @@
    },
    "id": "tree-10",
    "type": "tree",
-   "x": 38,
-   "y": 2.5,
-   "z": -21,
-   "sx": 2.2,
-   "sy": 5,
-   "sz": 2.2,
-   "color": "#15803d"
-  },
-  {
-   "rotY": 0,
-   "texture": "grass",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "tree-11",
-   "type": "tree",
-   "x": 19,
-   "y": 2.5,
-   "z": 27,
-   "sx": 2.7,
-   "sy": 5,
-   "sz": 2.7,
-   "color": "#15803d"
-  },
-  {
-   "rotY": 0,
-   "texture": "grass",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "tree-12",
-   "type": "tree",
    "x": 24,
    "y": 2.5,
-   "z": 25,
-   "sx": 3.2,
+   "z": 54,
+   "sx": 2.6,
    "sy": 5,
-   "sz": 3.2,
-   "color": "#65a30d"
-  },
-  {
-   "rotY": 0,
-   "texture": "grass",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "tree-13",
-   "type": "tree",
-   "x": 42,
-   "y": 2.5,
-   "z": 22,
-   "sx": 2.2,
-   "sy": 5,
-   "sz": 2.2,
+   "sz": 2.6,
    "color": "#15803d"
-  },
-  {
-   "rotY": 0,
-   "texture": "grass",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "tree-14",
-   "type": "tree",
-   "x": -24,
-   "y": 2.5,
-   "z": -6,
-   "sx": 2.7,
-   "sy": 5,
-   "sz": 2.7,
-   "color": "#15803d"
-  },
-  {
-   "rotY": 0,
-   "texture": "grass",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "tree-15",
-   "type": "tree",
-   "x": 20,
-   "y": 2.5,
-   "z": -6,
-   "sx": 3.2,
-   "sy": 5,
-   "sz": 3.2,
-   "color": "#15803d"
-  },
-  {
-   "rotY": 0,
-   "texture": "grass",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "tree-16",
-   "type": "tree",
-   "x": -24,
-   "y": 2.5,
-   "z": 5,
-   "sx": 2.2,
-   "sy": 5,
-   "sz": 2.2,
-   "color": "#65a30d"
-  },
-  {
-   "rotY": 0,
-   "texture": "grass",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "tree-17",
-   "type": "tree",
-   "x": 20,
-   "y": 2.5,
-   "z": 4,
-   "sx": 2.7,
-   "sy": 5,
-   "sz": 2.7,
-   "color": "#15803d"
-  },
-  {
-   "rotY": 0,
-   "texture": "grass",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "tree-18",
-   "type": "tree",
-   "x": 7,
-   "y": 2.5,
-   "z": -28,
-   "sx": 3.2,
-   "sy": 5,
-   "sz": 3.2,
-   "color": "#15803d"
-  },
-  {
-   "rotY": 0,
-   "texture": "grass",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "tree-19",
-   "type": "tree",
-   "x": -6,
-   "y": 2.5,
-   "z": 28,
-   "sx": 2.2,
-   "sy": 5,
-   "sz": 2.2,
-   "color": "#15803d"
-  },
-  {
-   "rotY": 0,
-   "texture": "grass",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "tree-20",
-   "type": "tree",
-   "x": 11,
-   "y": 2.5,
-   "z": 28,
-   "sx": 2.7,
-   "sy": 5,
-   "sz": 2.7,
-   "color": "#65a30d"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "hay-1",
-   "type": "cylinder",
-   "x": -24,
-   "y": 0.8,
-   "z": 18,
-   "sx": 1.6,
-   "sy": 1.6,
-   "sz": 1.6,
-   "color": "#eab308"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "hay-2",
-   "type": "cylinder",
-   "x": -23,
-   "y": 0.8,
-   "z": 14.5,
-   "sx": 1.6,
-   "sy": 1.6,
-   "sz": 1.6,
-   "color": "#eab308"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "hay-3",
-   "type": "cylinder",
-   "x": -24.2,
-   "y": 0.8,
-   "z": 21.8,
-   "sx": 1.6,
-   "sy": 1.6,
-   "sz": 1.6,
-   "color": "#eab308"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "crate-1",
-   "type": "box",
-   "x": 24.6,
-   "y": 0.6,
-   "z": -18,
-   "sx": 1.2,
-   "sy": 1.2,
-   "sz": 1.2,
-   "color": "#b45309"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "crate-2",
-   "type": "box",
-   "x": 35.6,
-   "y": 0.6,
-   "z": -18,
-   "sx": 1.2,
-   "sy": 1.2,
-   "sz": 1.2,
-   "color": "#b45309"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "crate-3",
-   "type": "box",
-   "x": 26.2,
-   "y": 0.6,
-   "z": 15,
-   "sx": 1.2,
-   "sy": 1.2,
-   "sz": 1.2,
-   "color": "#b45309"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "crate-4",
-   "type": "box",
-   "x": 37.8,
-   "y": 0.6,
-   "z": 15,
-   "sx": 1.2,
-   "sy": 1.2,
-   "sz": 1.2,
-   "color": "#b45309"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "message",
-    "amount": 0,
-    "message": "Mehedi",
-    "target": ""
-   },
-   "id": "sign-owner",
-   "type": "sign",
-   "x": -23.8,
-   "y": 1.4,
-   "z": -16.8,
-   "sx": 3.4,
-   "sy": 2.8,
-   "sz": 0.35,
-   "color": "#166534"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "message",
-    "amount": 0,
-    "message": "STORE",
-    "target": ""
-   },
-   "id": "sign-store",
-   "type": "sign",
-   "x": 24.8,
-   "y": 1.5,
-   "z": -11,
-   "sx": 3.6,
-   "sy": 3,
-   "sz": 0.35,
-   "color": "#0369a1"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "message",
-    "amount": 0,
-    "message": "SELL STORE",
-    "target": ""
-   },
-   "id": "sign-market",
-   "type": "sign",
-   "x": 25.2,
-   "y": 1.5,
-   "z": 12.9,
-   "sx": 3.4,
-   "sy": 3,
-   "sz": 0.35,
-   "color": "#b45309"
-  },
-  {
-   "rotY": 0,
-   "texture": "wood",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "message",
-    "amount": 0,
-    "message": "12 plots free. Buy 🔒 plots to expand.",
-    "target": ""
-   },
-   "id": "sign-field",
-   "type": "sign",
-   "x": 3.5,
-   "y": 1,
-   "z": -7.2,
-   "sx": 2,
-   "sy": 2,
-   "sz": 0.3,
-   "color": "#166534"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": true,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "message",
-    "amount": 0,
-    "message": "Howdy! Start with carrots — they grow in 3 minutes. Sell well and you will unlock new crops as you level up!",
-    "target": ""
-   },
-   "id": "farmer",
-   "type": "npc",
-   "x": -21.8,
-   "y": 0.9,
-   "z": 7,
-   "sx": 0.9,
-   "sy": 1.8,
-   "sz": 0.9,
-   "color": "#16a34a"
   },
   {
    "rotY": 0,
@@ -2424,9 +3510,9 @@
    },
    "id": "flower-1",
    "type": "cone",
-   "x": 11.29,
+   "x": 15.1,
    "y": 0.3,
-   "z": -6.07,
+   "z": -22.31,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2450,9 +3536,9 @@
    },
    "id": "flower-2",
    "type": "cone",
-   "x": 19.78,
+   "x": 17.19,
    "y": 0.3,
-   "z": 31.86,
+   "z": 6.84,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2476,9 +3562,9 @@
    },
    "id": "flower-3",
    "type": "cone",
-   "x": -8.75,
+   "x": 10.01,
    "y": 0.3,
-   "z": 23.84,
+   "z": -11.2,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2502,9 +3588,9 @@
    },
    "id": "flower-4",
    "type": "cone",
-   "x": 3.66,
+   "x": 16.42,
    "y": 0.3,
-   "z": -10.15,
+   "z": 10.98,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2528,9 +3614,9 @@
    },
    "id": "flower-5",
    "type": "cone",
-   "x": -12.45,
+   "x": 17.53,
    "y": 0.3,
-   "z": -28.93,
+   "z": 58.74,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2554,9 +3640,9 @@
    },
    "id": "flower-6",
    "type": "cone",
-   "x": -34.29,
+   "x": -7.75,
    "y": 0.3,
-   "z": 29.43,
+   "z": 43.96,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2580,9 +3666,9 @@
    },
    "id": "flower-7",
    "type": "cone",
-   "x": 17.28,
+   "x": -30.39,
    "y": 0.3,
-   "z": 15.4,
+   "z": 54.26,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2606,9 +3692,9 @@
    },
    "id": "flower-8",
    "type": "cone",
-   "x": -18.34,
+   "x": -16.26,
    "y": 0.3,
-   "z": 4.54,
+   "z": 8.36,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2632,9 +3718,9 @@
    },
    "id": "flower-9",
    "type": "cone",
-   "x": -25.84,
+   "x": -22.91,
    "y": 0.3,
-   "z": 31.03,
+   "z": 57.2,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2658,9 +3744,9 @@
    },
    "id": "flower-10",
    "type": "cone",
-   "x": -23.51,
+   "x": 34.07,
    "y": 0.3,
-   "z": 31.54,
+   "z": 8.83,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2684,9 +3770,9 @@
    },
    "id": "flower-11",
    "type": "cone",
-   "x": -5.05,
+   "x": -22.12,
    "y": 0.3,
-   "z": -31.2,
+   "z": -40.28,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2710,9 +3796,9 @@
    },
    "id": "flower-12",
    "type": "cone",
-   "x": -10.57,
+   "x": -20.84,
    "y": 0.3,
-   "z": 1.2,
+   "z": 58.15,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2736,9 +3822,9 @@
    },
    "id": "flower-13",
    "type": "cone",
-   "x": -16.42,
+   "x": -29.52,
    "y": 0.3,
-   "z": 28.59,
+   "z": 6.88,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2762,9 +3848,9 @@
    },
    "id": "flower-14",
    "type": "cone",
-   "x": 5.72,
+   "x": -28.2,
    "y": 0.3,
-   "z": 29.94,
+   "z": 32.54,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2788,9 +3874,9 @@
    },
    "id": "flower-15",
    "type": "cone",
-   "x": -22.62,
+   "x": -9.37,
    "y": 0.3,
-   "z": 25.73,
+   "z": 2.22,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2814,9 +3900,9 @@
    },
    "id": "flower-16",
    "type": "cone",
-   "x": -34.99,
+   "x": 30.16,
    "y": 0.3,
-   "z": 25.55,
+   "z": -33.22,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2840,9 +3926,9 @@
    },
    "id": "flower-17",
    "type": "cone",
-   "x": -9.66,
+   "x": -14.56,
    "y": 0.3,
-   "z": 19.78,
+   "z": 52.71,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2866,9 +3952,9 @@
    },
    "id": "flower-18",
    "type": "cone",
-   "x": 38.3,
+   "x": 26.15,
    "y": 0.3,
-   "z": 20.88,
+   "z": -51.37,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2892,9 +3978,9 @@
    },
    "id": "flower-19",
    "type": "cone",
-   "x": -41.39,
+   "x": -34.12,
    "y": 0.3,
-   "z": -9.46,
+   "z": 46.98,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2918,9 +4004,9 @@
    },
    "id": "flower-20",
    "type": "cone",
-   "x": -9.58,
+   "x": 20.92,
    "y": 0.3,
-   "z": -24.72,
+   "z": -53.65,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2944,9 +4030,9 @@
    },
    "id": "flower-21",
    "type": "cone",
-   "x": -25.19,
+   "x": 38.01,
    "y": 0.3,
-   "z": -2.41,
+   "z": 20.65,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2970,9 +4056,9 @@
    },
    "id": "flower-22",
    "type": "cone",
-   "x": 22.65,
+   "x": 32.29,
    "y": 0.3,
-   "z": 5.93,
+   "z": -6.31,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -2996,9 +4082,9 @@
    },
    "id": "flower-23",
    "type": "cone",
-   "x": -15.93,
+   "x": 24.62,
    "y": 0.3,
-   "z": -24.3,
+   "z": 25.36,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -3022,9 +4108,9 @@
    },
    "id": "flower-24",
    "type": "cone",
-   "x": -40.35,
+   "x": 32.35,
    "y": 0.3,
-   "z": -22.09,
+   "z": 7.58,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -3048,9 +4134,9 @@
    },
    "id": "flower-25",
    "type": "cone",
-   "x": 39.31,
+   "x": -31.74,
    "y": 0.3,
-   "z": -18.84,
+   "z": 35.9,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -3074,9 +4160,9 @@
    },
    "id": "flower-26",
    "type": "cone",
-   "x": -21.66,
+   "x": 28.12,
    "y": 0.3,
-   "z": -30.1,
+   "z": 49.83,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -3100,9 +4186,9 @@
    },
    "id": "flower-27",
    "type": "cone",
-   "x": -4.8,
+   "x": 5.07,
    "y": 0.3,
-   "z": 24.16,
+   "z": 55.2,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -3126,9 +4212,9 @@
    },
    "id": "flower-28",
    "type": "cone",
-   "x": 9.67,
+   "x": -20.05,
    "y": 0.3,
-   "z": 30.89,
+   "z": 47.45,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -3152,9 +4238,9 @@
    },
    "id": "flower-29",
    "type": "cone",
-   "x": -17.35,
+   "x": -5.66,
    "y": 0.3,
-   "z": -23.72,
+   "z": 51.78,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -3178,9 +4264,9 @@
    },
    "id": "flower-30",
    "type": "cone",
-   "x": 20.3,
+   "x": -31.01,
    "y": 0.3,
-   "z": -21.15,
+   "z": 47.11,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -3204,9 +4290,9 @@
    },
    "id": "flower-31",
    "type": "cone",
-   "x": -26.97,
+   "x": -8.56,
    "y": 0.3,
-   "z": 27.09,
+   "z": 36.47,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -3230,9 +4316,9 @@
    },
    "id": "flower-32",
    "type": "cone",
-   "x": 7.45,
+   "x": 33.95,
    "y": 0.3,
-   "z": 25.76,
+   "z": 38.5,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -3256,9 +4342,9 @@
    },
    "id": "flower-33",
    "type": "cone",
-   "x": -39.69,
+   "x": -8.49,
    "y": 0.3,
-   "z": 5.33,
+   "z": -45.57,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -3282,9 +4368,9 @@
    },
    "id": "flower-34",
    "type": "cone",
-   "x": 19.18,
+   "x": -20.94,
    "y": 0.3,
-   "z": 19.36,
+   "z": 21.09,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -3308,9 +4394,9 @@
    },
    "id": "flower-35",
    "type": "cone",
-   "x": -9.91,
+   "x": 36.36,
    "y": 0.3,
-   "z": -27.5,
+   "z": -30.79,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -3334,321 +4420,9 @@
    },
    "id": "flower-36",
    "type": "cone",
-   "x": 15.08,
+   "x": -22.33,
    "y": 0.3,
-   "z": -23.72,
-   "sx": 0.55,
-   "sy": 0.6,
-   "sz": 0.55,
-   "color": "#ec4899"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "flower-37",
-   "type": "cone",
-   "x": -15.08,
-   "y": 0.3,
-   "z": 22.44,
-   "sx": 0.55,
-   "sy": 0.6,
-   "sz": 0.55,
-   "color": "#f43f5e"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "flower-38",
-   "type": "cone",
-   "x": 14.71,
-   "y": 0.3,
-   "z": -9.64,
-   "sx": 0.55,
-   "sy": 0.6,
-   "sz": 0.55,
-   "color": "#a855f7"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "flower-39",
-   "type": "cone",
-   "x": 8.4,
-   "y": 0.3,
-   "z": 17.32,
-   "sx": 0.55,
-   "sy": 0.6,
-   "sz": 0.55,
-   "color": "#facc15"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "flower-40",
-   "type": "cone",
-   "x": 4,
-   "y": 0.3,
-   "z": -24.86,
-   "sx": 0.55,
-   "sy": 0.6,
-   "sz": 0.55,
-   "color": "#ffffff"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "flower-41",
-   "type": "cone",
-   "x": -34.6,
-   "y": 0.3,
-   "z": -1.08,
-   "sx": 0.55,
-   "sy": 0.6,
-   "sz": 0.55,
-   "color": "#fb923c"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "flower-42",
-   "type": "cone",
-   "x": -10.52,
-   "y": 0.3,
-   "z": -19,
-   "sx": 0.55,
-   "sy": 0.6,
-   "sz": 0.55,
-   "color": "#ec4899"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "flower-43",
-   "type": "cone",
-   "x": -14.62,
-   "y": 0.3,
-   "z": 25.42,
-   "sx": 0.55,
-   "sy": 0.6,
-   "sz": 0.55,
-   "color": "#f43f5e"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "flower-44",
-   "type": "cone",
-   "x": 13.93,
-   "y": 0.3,
-   "z": -25.88,
-   "sx": 0.55,
-   "sy": 0.6,
-   "sz": 0.55,
-   "color": "#a855f7"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "flower-45",
-   "type": "cone",
-   "x": 35.62,
-   "y": 0.3,
-   "z": -28.22,
-   "sx": 0.55,
-   "sy": 0.6,
-   "sz": 0.55,
-   "color": "#facc15"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "flower-46",
-   "type": "cone",
-   "x": -7.94,
-   "y": 0.3,
-   "z": -31.8,
-   "sx": 0.55,
-   "sy": 0.6,
-   "sz": 0.55,
-   "color": "#ffffff"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "flower-47",
-   "type": "cone",
-   "x": 24.07,
-   "y": 0.3,
-   "z": 18.89,
-   "sx": 0.55,
-   "sy": 0.6,
-   "sz": 0.55,
-   "color": "#fb923c"
-  },
-  {
-   "rotY": 0,
-   "texture": "none",
-   "solid": false,
-   "animation": {
-    "kind": "none",
-    "axis": "y",
-    "distance": 0,
-    "speed": 0
-   },
-   "logic": {
-    "onTouch": "none",
-    "amount": 0,
-    "message": "",
-    "target": ""
-   },
-   "id": "flower-48",
-   "type": "cone",
-   "x": -8.83,
-   "y": 0.3,
-   "z": 28.96,
+   "z": -4.44,
    "sx": 0.55,
    "sy": 0.6,
    "sz": 0.55,
@@ -3657,12 +4431,12 @@
  ],
  "triggers": [
   {
-   "x": -30,
+   "x": 0,
    "y": 1,
-   "z": -14,
+   "z": 50,
    "r": 5,
    "action": "message",
-   "message": "🌱 Walk east to STORE to buy seeds."
+   "message": "Your land board shows your name. Stores are at the far end of the road."
   }
  ],
  "rules": {},
@@ -3671,209 +4445,781 @@
   "ownerName": "Mehedi",
   "currencyName": "Farm Coins",
   "startingCoins": 500,
+  "multiplayer": {
+   "enabled": true,
+   "maxPlayers": 6,
+   "lands": 6,
+   "plotsPerLand": 12
+  },
+  "lands": [
+   {
+    "slot": 0,
+    "x": -20,
+    "z": -32,
+    "boardId": "board-land-0"
+   },
+   {
+    "slot": 1,
+    "x": 20,
+    "z": -32,
+    "boardId": "board-land-1"
+   },
+   {
+    "slot": 2,
+    "x": -20,
+    "z": 0,
+    "boardId": "board-land-2"
+   },
+   {
+    "slot": 3,
+    "x": 20,
+    "z": 0,
+    "boardId": "board-land-3"
+   },
+   {
+    "slot": 4,
+    "x": -20,
+    "z": 32,
+    "boardId": "board-land-4"
+   },
+   {
+    "slot": 5,
+    "x": 20,
+    "z": 32,
+    "boardId": "board-land-5"
+   }
+  ],
   "plots": [
    {
-    "id": "plot-1",
-    "x": -5.5,
+    "id": "land0-plot-1",
+    "localId": "plot-1",
+    "land": 0,
+    "x": -21.3,
     "y": 0,
-    "z": -3.3,
+    "z": -34.2,
     "locked": false,
     "price": 0
    },
    {
-    "id": "plot-2",
-    "x": -3.3,
+    "id": "land0-plot-2",
+    "localId": "plot-2",
+    "land": 0,
+    "x": -19.1,
     "y": 0,
-    "z": -3.3,
+    "z": -34.2,
     "locked": false,
     "price": 0
    },
    {
-    "id": "plot-3",
-    "x": -1.0999999999999996,
+    "id": "land0-plot-3",
+    "localId": "plot-3",
+    "land": 0,
+    "x": -16.9,
     "y": 0,
-    "z": -3.3,
+    "z": -34.2,
     "locked": false,
     "price": 0
    },
    {
-    "id": "plot-4",
-    "x": 1.1000000000000005,
+    "id": "land0-plot-4",
+    "localId": "plot-4",
+    "land": 0,
+    "x": -14.7,
     "y": 0,
-    "z": -3.3,
-    "locked": true,
-    "price": 200
-   },
-   {
-    "id": "plot-5",
-    "x": 3.3000000000000007,
-    "y": 0,
-    "z": -3.3,
-    "locked": true,
-    "price": 325
-   },
-   {
-    "id": "plot-6",
-    "x": 5.5,
-    "y": 0,
-    "z": -3.3,
-    "locked": true,
-    "price": 450
-   },
-   {
-    "id": "plot-7",
-    "x": -5.5,
-    "y": 0,
-    "z": -1.0999999999999996,
+    "z": -34.2,
     "locked": false,
     "price": 0
    },
    {
-    "id": "plot-8",
-    "x": -3.3,
+    "id": "land0-plot-5",
+    "localId": "plot-5",
+    "land": 0,
+    "x": -21.3,
     "y": 0,
-    "z": -1.0999999999999996,
+    "z": -32,
     "locked": false,
     "price": 0
    },
    {
-    "id": "plot-9",
-    "x": -1.0999999999999996,
+    "id": "land0-plot-6",
+    "localId": "plot-6",
+    "land": 0,
+    "x": -19.1,
     "y": 0,
-    "z": -1.0999999999999996,
+    "z": -32,
     "locked": false,
     "price": 0
    },
    {
-    "id": "plot-10",
-    "x": 1.1000000000000005,
+    "id": "land0-plot-7",
+    "localId": "plot-7",
+    "land": 0,
+    "x": -16.9,
     "y": 0,
-    "z": -1.0999999999999996,
-    "locked": true,
-    "price": 575
-   },
-   {
-    "id": "plot-11",
-    "x": 3.3000000000000007,
-    "y": 0,
-    "z": -1.0999999999999996,
-    "locked": true,
-    "price": 700
-   },
-   {
-    "id": "plot-12",
-    "x": 5.5,
-    "y": 0,
-    "z": -1.0999999999999996,
-    "locked": true,
-    "price": 825
-   },
-   {
-    "id": "plot-13",
-    "x": -5.5,
-    "y": 0,
-    "z": 1.1000000000000005,
+    "z": -32,
     "locked": false,
     "price": 0
    },
    {
-    "id": "plot-14",
-    "x": -3.3,
+    "id": "land0-plot-8",
+    "localId": "plot-8",
+    "land": 0,
+    "x": -14.7,
     "y": 0,
-    "z": 1.1000000000000005,
+    "z": -32,
     "locked": false,
     "price": 0
    },
    {
-    "id": "plot-15",
-    "x": -1.0999999999999996,
+    "id": "land0-plot-9",
+    "localId": "plot-9",
+    "land": 0,
+    "x": -21.3,
     "y": 0,
-    "z": 1.1000000000000005,
+    "z": -29.8,
     "locked": false,
     "price": 0
    },
    {
-    "id": "plot-16",
-    "x": 1.1000000000000005,
+    "id": "land0-plot-10",
+    "localId": "plot-10",
+    "land": 0,
+    "x": -19.1,
     "y": 0,
-    "z": 1.1000000000000005,
-    "locked": true,
-    "price": 950
-   },
-   {
-    "id": "plot-17",
-    "x": 3.3000000000000007,
-    "y": 0,
-    "z": 1.1000000000000005,
-    "locked": true,
-    "price": 1075
-   },
-   {
-    "id": "plot-18",
-    "x": 5.5,
-    "y": 0,
-    "z": 1.1000000000000005,
-    "locked": true,
-    "price": 1200
-   },
-   {
-    "id": "plot-19",
-    "x": -5.5,
-    "y": 0,
-    "z": 3.3000000000000007,
+    "z": -29.8,
     "locked": false,
     "price": 0
    },
    {
-    "id": "plot-20",
-    "x": -3.3,
+    "id": "land0-plot-11",
+    "localId": "plot-11",
+    "land": 0,
+    "x": -16.9,
     "y": 0,
-    "z": 3.3000000000000007,
+    "z": -29.8,
     "locked": false,
     "price": 0
    },
    {
-    "id": "plot-21",
-    "x": -1.0999999999999996,
+    "id": "land0-plot-12",
+    "localId": "plot-12",
+    "land": 0,
+    "x": -14.7,
     "y": 0,
-    "z": 3.3000000000000007,
+    "z": -29.8,
     "locked": false,
     "price": 0
    },
    {
-    "id": "plot-22",
-    "x": 1.1000000000000005,
+    "id": "land1-plot-1",
+    "localId": "plot-1",
+    "land": 1,
+    "x": 14.7,
     "y": 0,
-    "z": 3.3000000000000007,
-    "locked": true,
-    "price": 1325
+    "z": -34.2,
+    "locked": false,
+    "price": 0
    },
    {
-    "id": "plot-23",
-    "x": 3.3000000000000007,
+    "id": "land1-plot-2",
+    "localId": "plot-2",
+    "land": 1,
+    "x": 16.9,
     "y": 0,
-    "z": 3.3000000000000007,
-    "locked": true,
-    "price": 1450
+    "z": -34.2,
+    "locked": false,
+    "price": 0
    },
    {
-    "id": "plot-24",
-    "x": 5.5,
+    "id": "land1-plot-3",
+    "localId": "plot-3",
+    "land": 1,
+    "x": 19.1,
     "y": 0,
-    "z": 3.3000000000000007,
-    "locked": true,
-    "price": 1575
+    "z": -34.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land1-plot-4",
+    "localId": "plot-4",
+    "land": 1,
+    "x": 21.3,
+    "y": 0,
+    "z": -34.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land1-plot-5",
+    "localId": "plot-5",
+    "land": 1,
+    "x": 14.7,
+    "y": 0,
+    "z": -32,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land1-plot-6",
+    "localId": "plot-6",
+    "land": 1,
+    "x": 16.9,
+    "y": 0,
+    "z": -32,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land1-plot-7",
+    "localId": "plot-7",
+    "land": 1,
+    "x": 19.1,
+    "y": 0,
+    "z": -32,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land1-plot-8",
+    "localId": "plot-8",
+    "land": 1,
+    "x": 21.3,
+    "y": 0,
+    "z": -32,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land1-plot-9",
+    "localId": "plot-9",
+    "land": 1,
+    "x": 14.7,
+    "y": 0,
+    "z": -29.8,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land1-plot-10",
+    "localId": "plot-10",
+    "land": 1,
+    "x": 16.9,
+    "y": 0,
+    "z": -29.8,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land1-plot-11",
+    "localId": "plot-11",
+    "land": 1,
+    "x": 19.1,
+    "y": 0,
+    "z": -29.8,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land1-plot-12",
+    "localId": "plot-12",
+    "land": 1,
+    "x": 21.3,
+    "y": 0,
+    "z": -29.8,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land2-plot-1",
+    "localId": "plot-1",
+    "land": 2,
+    "x": -21.3,
+    "y": 0,
+    "z": -2.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land2-plot-2",
+    "localId": "plot-2",
+    "land": 2,
+    "x": -19.1,
+    "y": 0,
+    "z": -2.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land2-plot-3",
+    "localId": "plot-3",
+    "land": 2,
+    "x": -16.9,
+    "y": 0,
+    "z": -2.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land2-plot-4",
+    "localId": "plot-4",
+    "land": 2,
+    "x": -14.7,
+    "y": 0,
+    "z": -2.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land2-plot-5",
+    "localId": "plot-5",
+    "land": 2,
+    "x": -21.3,
+    "y": 0,
+    "z": 0,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land2-plot-6",
+    "localId": "plot-6",
+    "land": 2,
+    "x": -19.1,
+    "y": 0,
+    "z": 0,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land2-plot-7",
+    "localId": "plot-7",
+    "land": 2,
+    "x": -16.9,
+    "y": 0,
+    "z": 0,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land2-plot-8",
+    "localId": "plot-8",
+    "land": 2,
+    "x": -14.7,
+    "y": 0,
+    "z": 0,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land2-plot-9",
+    "localId": "plot-9",
+    "land": 2,
+    "x": -21.3,
+    "y": 0,
+    "z": 2.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land2-plot-10",
+    "localId": "plot-10",
+    "land": 2,
+    "x": -19.1,
+    "y": 0,
+    "z": 2.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land2-plot-11",
+    "localId": "plot-11",
+    "land": 2,
+    "x": -16.9,
+    "y": 0,
+    "z": 2.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land2-plot-12",
+    "localId": "plot-12",
+    "land": 2,
+    "x": -14.7,
+    "y": 0,
+    "z": 2.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land3-plot-1",
+    "localId": "plot-1",
+    "land": 3,
+    "x": 14.7,
+    "y": 0,
+    "z": -2.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land3-plot-2",
+    "localId": "plot-2",
+    "land": 3,
+    "x": 16.9,
+    "y": 0,
+    "z": -2.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land3-plot-3",
+    "localId": "plot-3",
+    "land": 3,
+    "x": 19.1,
+    "y": 0,
+    "z": -2.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land3-plot-4",
+    "localId": "plot-4",
+    "land": 3,
+    "x": 21.3,
+    "y": 0,
+    "z": -2.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land3-plot-5",
+    "localId": "plot-5",
+    "land": 3,
+    "x": 14.7,
+    "y": 0,
+    "z": 0,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land3-plot-6",
+    "localId": "plot-6",
+    "land": 3,
+    "x": 16.9,
+    "y": 0,
+    "z": 0,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land3-plot-7",
+    "localId": "plot-7",
+    "land": 3,
+    "x": 19.1,
+    "y": 0,
+    "z": 0,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land3-plot-8",
+    "localId": "plot-8",
+    "land": 3,
+    "x": 21.3,
+    "y": 0,
+    "z": 0,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land3-plot-9",
+    "localId": "plot-9",
+    "land": 3,
+    "x": 14.7,
+    "y": 0,
+    "z": 2.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land3-plot-10",
+    "localId": "plot-10",
+    "land": 3,
+    "x": 16.9,
+    "y": 0,
+    "z": 2.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land3-plot-11",
+    "localId": "plot-11",
+    "land": 3,
+    "x": 19.1,
+    "y": 0,
+    "z": 2.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land3-plot-12",
+    "localId": "plot-12",
+    "land": 3,
+    "x": 21.3,
+    "y": 0,
+    "z": 2.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land4-plot-1",
+    "localId": "plot-1",
+    "land": 4,
+    "x": -21.3,
+    "y": 0,
+    "z": 29.8,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land4-plot-2",
+    "localId": "plot-2",
+    "land": 4,
+    "x": -19.1,
+    "y": 0,
+    "z": 29.8,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land4-plot-3",
+    "localId": "plot-3",
+    "land": 4,
+    "x": -16.9,
+    "y": 0,
+    "z": 29.8,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land4-plot-4",
+    "localId": "plot-4",
+    "land": 4,
+    "x": -14.7,
+    "y": 0,
+    "z": 29.8,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land4-plot-5",
+    "localId": "plot-5",
+    "land": 4,
+    "x": -21.3,
+    "y": 0,
+    "z": 32,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land4-plot-6",
+    "localId": "plot-6",
+    "land": 4,
+    "x": -19.1,
+    "y": 0,
+    "z": 32,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land4-plot-7",
+    "localId": "plot-7",
+    "land": 4,
+    "x": -16.9,
+    "y": 0,
+    "z": 32,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land4-plot-8",
+    "localId": "plot-8",
+    "land": 4,
+    "x": -14.7,
+    "y": 0,
+    "z": 32,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land4-plot-9",
+    "localId": "plot-9",
+    "land": 4,
+    "x": -21.3,
+    "y": 0,
+    "z": 34.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land4-plot-10",
+    "localId": "plot-10",
+    "land": 4,
+    "x": -19.1,
+    "y": 0,
+    "z": 34.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land4-plot-11",
+    "localId": "plot-11",
+    "land": 4,
+    "x": -16.9,
+    "y": 0,
+    "z": 34.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land4-plot-12",
+    "localId": "plot-12",
+    "land": 4,
+    "x": -14.7,
+    "y": 0,
+    "z": 34.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land5-plot-1",
+    "localId": "plot-1",
+    "land": 5,
+    "x": 14.7,
+    "y": 0,
+    "z": 29.8,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land5-plot-2",
+    "localId": "plot-2",
+    "land": 5,
+    "x": 16.9,
+    "y": 0,
+    "z": 29.8,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land5-plot-3",
+    "localId": "plot-3",
+    "land": 5,
+    "x": 19.1,
+    "y": 0,
+    "z": 29.8,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land5-plot-4",
+    "localId": "plot-4",
+    "land": 5,
+    "x": 21.3,
+    "y": 0,
+    "z": 29.8,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land5-plot-5",
+    "localId": "plot-5",
+    "land": 5,
+    "x": 14.7,
+    "y": 0,
+    "z": 32,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land5-plot-6",
+    "localId": "plot-6",
+    "land": 5,
+    "x": 16.9,
+    "y": 0,
+    "z": 32,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land5-plot-7",
+    "localId": "plot-7",
+    "land": 5,
+    "x": 19.1,
+    "y": 0,
+    "z": 32,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land5-plot-8",
+    "localId": "plot-8",
+    "land": 5,
+    "x": 21.3,
+    "y": 0,
+    "z": 32,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land5-plot-9",
+    "localId": "plot-9",
+    "land": 5,
+    "x": 14.7,
+    "y": 0,
+    "z": 34.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land5-plot-10",
+    "localId": "plot-10",
+    "land": 5,
+    "x": 16.9,
+    "y": 0,
+    "z": 34.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land5-plot-11",
+    "localId": "plot-11",
+    "land": 5,
+    "x": 19.1,
+    "y": 0,
+    "z": 34.2,
+    "locked": false,
+    "price": 0
+   },
+   {
+    "id": "land5-plot-12",
+    "localId": "plot-12",
+    "land": 5,
+    "x": 21.3,
+    "y": 0,
+    "z": 34.2,
+    "locked": false,
+    "price": 0
    }
   ],
   "shop": {
-   "x": 30,
+   "x": -10,
    "y": 0,
-   "z": -15.6
+   "z": -50.6
   },
   "market": {
-   "x": 32,
+   "x": 10,
    "y": 0,
-   "z": 11.6
+   "z": -50.6
   },
   "crops": [
    {
