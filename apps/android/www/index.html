@@ -414,8 +414,8 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
   <div class="setRow"><span>Music<small>Background music</small></span><button class="setSwitch" id="musicToggle" aria-label="Toggle music"></button></div>
   <div class="setRow"><span>Sound effects<small>Jump and game sounds</small></span><button class="setSwitch" id="soundToggle" aria-label="Toggle sound effects"></button></div>
   <div class="setRow"><span>Graphics quality<small>High = sharper, longer view</small></span><select id="qualitySel"><option value="low">Low</option><option value="high">High</option></select></div>
-  <div class="setRow"><span>Performance<small>Frames per second on this phone</small></span><b id="fpsVal">— FPS</b></div>
-  <div class="setRow"><span>Auto quality<small>Drop to Low if FPS stays low</small></span><button class="setSwitch" id="autoQualityToggle" aria-label="Toggle auto quality"></button></div>
+  <div class="setRow"><span>Performance<small>FPS · draw calls · triangles</small></span><b id="fpsVal">— FPS</b></div>
+  <div class="setRow"><span>Adaptive performance<small>Keeps High quality; trims view distance/resolution slightly if FPS stays low</small></span><button class="setSwitch" id="autoQualityToggle" aria-label="Toggle auto quality"></button></div>
   <div class="setRow" style="display:block"><span>Character</span>
    <div class="charSwitch">
     <button id="charBoyGame"><img src="assets/boy.webp" alt="Boy" />Boy</button>
@@ -1390,7 +1390,10 @@ function syncGameSettingsUI(){
   var aqt = $("autoQualityToggle");
   if (aqt) aqt.classList.toggle("on", gameSettings.autoQuality !== false);
   var fv = $("fpsVal");
-  if (fv) fv.textContent = (window.__gvFps ? window.__gvFps + " FPS" : "— FPS");
+  if (fv) fv.textContent = (window.__gvFps ? window.__gvFps + " FPS" : "— FPS")
+    + (window.__gvDrawCalls != null
+       ? " · " + window.__gvDrawCalls + " calls · "
+         + Math.round((window.__gvTris || 0) / 100) / 10 + "k tris" : "");
   $("charBoyGame").classList.toggle("on", state.character === "boy");
   $("charGirlGame").classList.toggle("on", state.character === "girl");
 }
@@ -1464,7 +1467,11 @@ var gameSettings = { sens:1, music:true, sound:true, quality:"high", invert:fals
 try { var _gs = JSON.parse(localStorage.getItem("gv_game_settings") || "{}");
   for (var _k in gameSettings) if (_gs[_k] !== undefined) gameSettings[_k] = _gs[_k]; } catch(e) {}
 function saveGameSettings(){ try { localStorage.setItem("gv_game_settings", JSON.stringify(gameSettings)); } catch(e) {} }
-function drawDist(){ return gameSettings.quality === "low" ? 130 : 230; }
+/* Adaptive performance WITHIN the chosen preset: High stays High
+   (same models/textures/detail); only view distance and pixel ratio
+   are trimmed in small steps, and restored when FPS recovers. */
+var adapt = { level:0, dpr:1, cull:1 };
+function drawDist(){ return gameSettings.quality === "low" ? 130 : 230 * adapt.cull; }
 
 function checkpoints(){ return scene._cps || []; }
 
@@ -2376,7 +2383,7 @@ function stopGame(){
   cancelAnimationFrame(raf); closePopups(); setOrientation("portrait");
 }
 function resize(){
-  var dpr = Math.min(window.devicePixelRatio || 1, gameSettings.quality === "low" ? 1 : 2);
+  var dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, gameSettings.quality === "low" ? 1 : 2) * adapt.dpr);
   cv.width = Math.floor(window.innerWidth * dpr);
   cv.height = Math.floor(window.innerHeight * dpr);
   cv.style.width = window.innerWidth + "px";
@@ -2545,17 +2552,21 @@ var glProg = null, glBuf = null, glLoc = {};
 function initGL(){
   if (glProg) return;
   var vs = "attribute vec3 aPos; attribute vec4 aCol; attribute float aTex;"
-    + "uniform mat4 uMVP; varying vec4 vCol; varying float vDepth;"
+    + "uniform mat4 uMVP; uniform vec3 uOffset;"
+    + "varying vec4 vCol; varying float vDepth;"
     + "varying vec3 vPos; varying float vTex;"
-    + "void main(){ vec4 p = uMVP * vec4(aPos,1.0); gl_Position = p;"
-    + " vCol = aCol; vDepth = p.w; vPos = aPos; vTex = aTex; }";
+    + "void main(){ vec3 wp = aPos + uOffset;"
+    + " vec4 p = uMVP * vec4(wp,1.0); gl_Position = p;"
+    + " vCol = aCol; vDepth = p.w; vPos = wp; vTex = aTex; }";
   // Procedural textures (v4): pattern from world position, no image files.
   // 1 grass 2 brick 3 wood 4 stone 5 metal 6 water 7 lava 8 checker
-  var fs = "precision mediump float; varying vec4 vCol; varying float vDepth;"
+  var derivExt = gl.getExtension("OES_standard_derivatives");
+  var fs = (derivExt ? "#extension GL_OES_standard_derivatives : enable\n" : "")
+    + "precision mediump float; varying vec4 vCol; varying float vDepth;"
     + "varying vec3 vPos; varying float vTex;"
     + "uniform vec3 uFog; uniform vec2 uFogRange; uniform float uTime;"
     + "float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453); }"
-    + "void main(){ vec3 col = vCol.rgb; float alpha = vCol.a; float id = vTex;"
+    + "void main(){ vec3 col = vCol.rgb; vec3 baseCol = col; float alpha = vCol.a; float id = vTex;"
     + " if (id > 0.5 && id < 1.5) {"
     + "   float c = mod(floor(vPos.x*2.0)+floor(vPos.z*2.0)+floor(vPos.y*2.0), 2.0);"
     + "   col = mix(col, vec3(0.15,0.52,0.17), 0.4) * (0.8 + 0.32*c); }"
@@ -2584,6 +2595,14 @@ function initGL(){
     + " else if (id > 7.5) {"
     + "   float c = mod(floor(vPos.x)+floor(vPos.y)+floor(vPos.z), 2.0);"
     + "   col *= mix(0.18, 1.18, c); }"
+    // Mip-like fade: procedural pattern contrast eases off with depth
+    // (and with screen-space derivative when available) so distant
+    // textures stop shimmering/flickering instead of aliasing.
+    + " float patFade = clamp(1.35 - vDepth / 110.0, 0.22, 1.0);"
+    + (derivExt
+       ? " patFade *= clamp(1.2 - fwidth(vPos.x + vPos.z) * 2.2, 0.25, 1.0);"
+       : "")
+    + " col = mix(baseCol, col, patFade);"
     + " float f = clamp((vDepth - uFogRange.x) / uFogRange.y, 0.0, 1.0);"
     + " gl_FragColor = vec4(mix(col, uFog, f), alpha); }";
   function shader(type, src){
@@ -2601,49 +2620,76 @@ function initGL(){
   glLoc.tex = gl.getAttribLocation(glProg, "aTex");
   glLoc.time = gl.getUniformLocation(glProg, "uTime");
   glLoc.mvp = gl.getUniformLocation(glProg, "uMVP");
+  glLoc.offset = gl.getUniformLocation(glProg, "uOffset");
   glLoc.fog = gl.getUniformLocation(glProg, "uFog");
   glLoc.fogRange = gl.getUniformLocation(glProg, "uFogRange");
   glBuf = gl.createBuffer();
   gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 }
+var _hexCache = {};
 function hexCol(hex, shade, alpha){
+  var key = hex + "|" + shade + "|" + alpha;
+  var hit = _hexCache[key];
+  if (hit) return hit;
   var n = parseInt(String(hex || "#4a6fd6").replace("#", ""), 16);
   if (isNaN(n)) n = 0x4a6fd6;
-  return [((n >> 16) & 255) / 255 * shade, ((n >> 8) & 255) / 255 * shade,
+  var out = [((n >> 16) & 255) / 255 * shade, ((n >> 8) & 255) / 255 * shade,
           (n & 255) / 255 * shade, alpha == null ? 1 : alpha];
+  _hexCache[key] = out;
+  return out;
 }
 var verts = [];
 var curTex = 0; // current procedural texture id (0 = plain)
+var lodScale = 1; // 1 = full detail (nearby); lower only for far dynamic objects
+/* Dynamic geometry writer: preallocated typed array, zero per-frame
+   allocation (vs ~160k Array.push calls/frame for the hero alone). */
+var dynMode = false, dynData = new Float32Array(1 << 19), dynN = 0;
+function dynGrow(need){
+  var nd = new Float32Array(Math.max(dynData.length * 2, need));
+  nd.set(dynData); dynData = nd;
+}
+function lodSeg(seg){ return Math.max(6, Math.round(seg * lodScale)); }
 // Axis-aligned (optionally yawed/pitched around a pivot) shaded box.
 // cx,cy,cz = center; sx,sy,sz = full sizes; color = [r,g,b,a] top color.
+var _boxPts = new Float64Array(24);
+var _boxFaces = [3,2,6,7, 0,4,5,1, 4,7,6,5, 1,2,3,0, 5,6,2,1, 0,3,7,4];
+var _boxShades = [1.0, 0.45, 0.82, 0.62, 0.72, 0.72];
+var _boxOrder = [0,1,2,0,2,3];
 function pushBox(cx, cy, cz, sx, sy, sz, color, yaw, pitch, pivotY){
   var hx = sx / 2, hy = sy / 2, hz = sz / 2;
-  var corners = [
-    [-hx,-hy,-hz],[hx,-hy,-hz],[hx,hy,-hz],[-hx,hy,-hz],
-    [-hx,-hy,hz],[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz]
-  ];
-  var faces = [ // [indices, shade] top, bottom, front(+z), back, right(+x), left
-    [[3,2,6,7],1.0], [[0,4,5,1],0.45], [[4,7,6,5],0.82],
-    [[1,2,3,0],0.62], [[5,6,2,1],0.72], [[0,3,7,4],0.72]
-  ];
   var cyaw = Math.cos(yaw || 0), syaw = Math.sin(yaw || 0);
   var cp = Math.cos(pitch || 0), sp = Math.sin(pitch || 0);
-  var pts = corners.map(function(c){
-    var x = c[0], y = c[1] + cy - (pivotY == null ? cy : pivotY), z = c[2];
-    var y2 = y * cp - z * sp, z2 = y * sp + z * cp;      // pitch around pivot
-    y = y2 + (pivotY == null ? cy : pivotY); z = z2;
-    // local +Z = facing (sinYaw, cosYaw); local +X = screen-right
-    return [cx + (-x * cyaw + z * syaw), y, cz + (x * syaw + z * cyaw)];
-  });
-  for (var fi = 0; fi < faces.length; fi++) {
-    var idx = faces[fi][0], sh = faces[fi][1];
-    var col = [color[0] * sh, color[1] * sh, color[2] * sh, color[3]];
-    var order = [idx[0], idx[1], idx[2], idx[0], idx[2], idx[3]];
+  var piv = pivotY == null ? cy : pivotY;
+  for (var ci = 0; ci < 8; ci++) {
+    var x = (ci & 1) ? hx : -hx;
+    var y = (ci & 2) ? hy : -hy;
+    var z = (ci & 4) ? hz : -hz;
+    // corner index mapping must match legacy: bit patterns above give
+    // 0:(-,-,-) 1:(+,-,-) 2:(-,+,-) 3:(+,+,-) 4:(-,-,+) ...
+    // legacy order was 2:(+,+,-) 3:(-,+,-) 6:(+,+,+) 7:(-,+,+): swap x
+    // sign when y is positive to reproduce it exactly.
+    if (ci & 2) x = -x;
+    var ly = y + cy - piv;
+    var y2 = ly * cp - z * sp, z2 = ly * sp + z * cp;
+    _boxPts[ci*3]   = cx + (-x * cyaw + z2 * syaw);
+    _boxPts[ci*3+1] = y2 + piv;
+    _boxPts[ci*3+2] = cz + (x * syaw + z2 * cyaw);
+  }
+  for (var fi = 0; fi < 6; fi++) {
+    var sh = _boxShades[fi];
+    var r = color[0] * sh, g = color[1] * sh, b = color[2] * sh, a = color[3];
     for (var vi = 0; vi < 6; vi++) {
-      var pt = pts[order[vi]];
-      verts.push(pt[0], pt[1], pt[2], col[0], col[1], col[2], col[3], curTex);
+      var idx = _boxFaces[fi*4 + _boxOrder[vi]] * 3;
+      if (dynMode) {
+        if (dynN + 8 > dynData.length) dynGrow(dynN + 8);
+        dynData[dynN++] = _boxPts[idx]; dynData[dynN++] = _boxPts[idx+1];
+        dynData[dynN++] = _boxPts[idx+2]; dynData[dynN++] = r;
+        dynData[dynN++] = g; dynData[dynN++] = b; dynData[dynN++] = a;
+        dynData[dynN++] = curTex;
+      } else verts.push(_boxPts[idx], _boxPts[idx+1], _boxPts[idx+2], r, g, b, a, curTex);
     }
   }
 }
@@ -2661,49 +2707,92 @@ function cPt(q){
 var LIGHT = [-0.45, 0.82, 0.5];
 (function(){ var l = Math.hypot(LIGHT[0], LIGHT[1], LIGHT[2]);
   LIGHT = [LIGHT[0]/l, LIGHT[1]/l, LIGHT[2]/l]; })();
-function pushTriW(a, b, c, color){
-  var ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2];
-  var vx = c[0]-a[0], vy = c[1]-a[1], vz = c[2]-a[2];
+/* Scalar triangle emitters: no per-vertex array/closure allocation in
+   the frame loop (the old builders allocated thousands of arrays per
+   frame for the character + crops, causing GC hitches). Same geometry,
+   same shading, same detail. */
+function pushTriS(ax, ay, az, bx, by, bz, cx, cy, cz, color){
+  var ux = bx-ax, uy = by-ay, uz = bz-az;
+  var vx = cx-ax, vy = cy-ay, vz = cz-az;
   var nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx;
-  var nl = Math.hypot(nx, ny, nz) || 1;
-  var d = Math.max(0, (nx*LIGHT[0] + ny*LIGHT[1] + nz*LIGHT[2]) / nl);
+  var nl = Math.sqrt(nx*nx + ny*ny + nz*nz) || 1;
+  var d = (nx*LIGHT[0] + ny*LIGHT[1] + nz*LIGHT[2]) / nl;
+  if (d < 0) d = 0;
   var sh = 0.52 + 0.55 * d;
-  var col = [Math.min(1,color[0]*sh), Math.min(1,color[1]*sh),
-             Math.min(1,color[2]*sh), color[3]];
-  [a,b,c].forEach(function(pt){
-    verts.push(pt[0], pt[1], pt[2], col[0], col[1], col[2], col[3], curTex); });
+  var r = Math.min(1, color[0]*sh), g = Math.min(1, color[1]*sh),
+      b = Math.min(1, color[2]*sh), a = color[3];
+  if (dynMode) {
+    if (dynN + 24 > dynData.length) dynGrow(dynN + 24);
+    dynData[dynN++]=ax; dynData[dynN++]=ay; dynData[dynN++]=az;
+    dynData[dynN++]=r; dynData[dynN++]=g; dynData[dynN++]=b;
+    dynData[dynN++]=a; dynData[dynN++]=curTex;
+    dynData[dynN++]=bx; dynData[dynN++]=by; dynData[dynN++]=bz;
+    dynData[dynN++]=r; dynData[dynN++]=g; dynData[dynN++]=b;
+    dynData[dynN++]=a; dynData[dynN++]=curTex;
+    dynData[dynN++]=cx; dynData[dynN++]=cy; dynData[dynN++]=cz;
+    dynData[dynN++]=r; dynData[dynN++]=g; dynData[dynN++]=b;
+    dynData[dynN++]=a; dynData[dynN++]=curTex;
+  } else verts.push(ax,ay,az,r,g,b,a,curTex, bx,by,bz,r,g,b,a,curTex,
+             cx,cy,cz,r,g,b,a,curTex);
+}
+function pushTriW(a, b, c, color){
+  pushTriS(a[0],a[1],a[2], b[0],b[1],b[2], c[0],c[1],c[2], color);
+}
+function triLocal(ax,ay,az, bx,by,bz, cx,cy,cz, color){
+  // local -> world via CT, scalar
+  var lax = ax*CT.sx, laz = az*CT.sx, lbx = bx*CT.sx, lbz = bz*CT.sx,
+      lcx = cx*CT.sx, lcz = cz*CT.sx;
+  pushTriS(CT.x + (-lax*CT.cos + laz*CT.sin), CT.y + ay*CT.sy,
+             CT.z + (lax*CT.sin + laz*CT.cos),
+           CT.x + (-lbx*CT.cos + lbz*CT.sin), CT.y + by*CT.sy,
+             CT.z + (lbx*CT.sin + lbz*CT.cos),
+           CT.x + (-lcx*CT.cos + lcz*CT.sin), CT.y + cy*CT.sy,
+             CT.z + (lcx*CT.sin + lcz*CT.cos), color);
+}
+function quadLocal(ax,ay,az, bx,by,bz, cx,cy,cz, dx,dy,dz, color){
+  triLocal(ax,ay,az, bx,by,bz, cx,cy,cz, color);
+  triLocal(ax,ay,az, cx,cy,cz, dx,dy,dz, color);
 }
 function cQuad(a, b, c, d, color){ // local-space quad a-b-c-d
-  var A=cPt(a), B=cPt(b), C=cPt(c), D=cPt(d);
-  pushTriW(A,B,C,color); pushTriW(A,C,D,color);
+  quadLocal(a[0],a[1],a[2], b[0],b[1],b[2], c[0],c[1],c[2], d[0],d[1],d[2], color);
 }
 function cSphere(c, r, color, seg){
-  seg = seg || 12;
-  var rows = Math.max(5, Math.round(seg * 0.65)), i, j;
-  function pt(i, j){
-    var phi = Math.PI * i / rows, th = Math.PI * 2 * j / seg;
-    return [c[0] + r[0]*Math.sin(phi)*Math.sin(th),
-            c[1] + r[1]*Math.cos(phi),
-            c[2] + r[2]*Math.sin(phi)*Math.cos(th)];
+  seg = lodSeg(seg || 12);
+  var rows = Math.max(5, Math.round(seg * 0.65));
+  for (var i = 0; i < rows; i++) {
+    var phi0 = Math.PI * i / rows, phi1 = Math.PI * (i + 1) / rows;
+    var sp0 = Math.sin(phi0), cp0 = Math.cos(phi0);
+    var sp1 = Math.sin(phi1), cp1 = Math.cos(phi1);
+    for (var j = 0; j < seg; j++) {
+      var t0 = Math.PI * 2 * j / seg, t1 = Math.PI * 2 * (j + 1) / seg;
+      var s0 = Math.sin(t0), c0 = Math.cos(t0), s1 = Math.sin(t1), c1 = Math.cos(t1);
+      quadLocal(
+        c[0]+r[0]*sp0*s0, c[1]+r[1]*cp0, c[2]+r[2]*sp0*c0,
+        c[0]+r[0]*sp0*s1, c[1]+r[1]*cp0, c[2]+r[2]*sp0*c1,
+        c[0]+r[0]*sp1*s1, c[1]+r[1]*cp1, c[2]+r[2]*sp1*c1,
+        c[0]+r[0]*sp1*s0, c[1]+r[1]*cp1, c[2]+r[2]*sp1*c0, color);
+    }
   }
-  for (i = 0; i < rows; i++) for (j = 0; j < seg; j++)
-    cQuad(pt(i,j), pt(i,j+1), pt(i+1,j+1), pt(i+1,j), color);
 }
 function cSeg(a, b, r, color, seg){ // cylinder between local points
-  seg = seg || 10;
-  var ax = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
-  var al = Math.hypot(ax[0],ax[1],ax[2]) || 1;
-  ax = [ax[0]/al, ax[1]/al, ax[2]/al];
-  var ref = Math.abs(ax[1]) > 0.9 ? [1,0,0] : [0,1,0];
-  var u = [ax[1]*ref[2]-ax[2]*ref[1], ax[2]*ref[0]-ax[0]*ref[2], ax[0]*ref[1]-ax[1]*ref[0]];
-  var ul = Math.hypot(u[0],u[1],u[2]) || 1; u = [u[0]/ul,u[1]/ul,u[2]/ul];
-  var v = [ax[1]*u[2]-ax[2]*u[1], ax[2]*u[0]-ax[0]*u[2], ax[0]*u[1]-ax[1]*u[0]];
-  function ring(p, j){
-    var t = Math.PI*2*j/seg, co = Math.cos(t)*r, si = Math.sin(t)*r;
-    return [p[0]+u[0]*co+v[0]*si, p[1]+u[1]*co+v[1]*si, p[2]+u[2]*co+v[2]*si];
+  seg = lodSeg(seg || 10);
+  var axx = b[0]-a[0], axy = b[1]-a[1], axz = b[2]-a[2];
+  var al = Math.sqrt(axx*axx+axy*axy+axz*axz) || 1;
+  axx/=al; axy/=al; axz/=al;
+  var rx = Math.abs(axy) > 0.9 ? 1 : 0, ry = Math.abs(axy) > 0.9 ? 0 : 1;
+  var ux = axy*0-axz*ry, uy = axz*rx-axx*0, uz = axx*ry-axy*rx;
+  var ul = Math.sqrt(ux*ux+uy*uy+uz*uz) || 1; ux/=ul; uy/=ul; uz/=ul;
+  var vx = axy*uz-axz*uy, vy = axz*ux-axx*uz, vz = axx*uy-axy*ux;
+  for (var j = 0; j < seg; j++) {
+    var t0 = Math.PI*2*j/seg, t1 = Math.PI*2*(j+1)/seg;
+    var co0 = Math.cos(t0)*r, si0 = Math.sin(t0)*r;
+    var co1 = Math.cos(t1)*r, si1 = Math.sin(t1)*r;
+    quadLocal(
+      a[0]+ux*co0+vx*si0, a[1]+uy*co0+vy*si0, a[2]+uz*co0+vz*si0,
+      a[0]+ux*co1+vx*si1, a[1]+uy*co1+vy*si1, a[2]+uz*co1+vz*si1,
+      b[0]+ux*co1+vx*si1, b[1]+uy*co1+vy*si1, b[2]+uz*co1+vz*si1,
+      b[0]+ux*co0+vx*si0, b[1]+uy*co0+vy*si0, b[2]+uz*co0+vz*si0, color);
   }
-  for (var j = 0; j < seg; j++)
-    cQuad(ring(a,j), ring(a,j+1), ring(b,j+1), ring(b,j), color);
 }
 function cCapsule(a, b, r, color){
   cSeg(a, b, r, color, 8);
@@ -2711,7 +2800,7 @@ function cCapsule(a, b, r, color){
   cSphere(b, [r,r,r], color, 8);
 }
 function cCone(base, apex, r, color){ // cone from base center to apex point
-  var seg = 10, ax = [apex[0]-base[0], apex[1]-base[1], apex[2]-base[2]];
+  var seg = lodSeg(10), ax = [apex[0]-base[0], apex[1]-base[1], apex[2]-base[2]];
   var al = Math.hypot(ax[0],ax[1],ax[2]) || 1;
   ax = [ax[0]/al, ax[1]/al, ax[2]/al];
   var ref = Math.abs(ax[1]) > 0.9 ? [1,0,0] : [0,1,0];
@@ -2728,7 +2817,7 @@ function cCone(base, apex, r, color){ // cone from base center to apex point
   }
 }
 function cFrustum(cx, cz, yBot, yTop, rBot, rTop, color){ // elliptical skirt/torso
-  var seg = 14;
+  var seg = lodSeg(14);
   function ring(y, r, j){
     var t = Math.PI*2*j/seg;
     return [cx + r[0]*Math.sin(t), y, cz + r[1]*Math.cos(t)];
@@ -2767,21 +2856,27 @@ function fixedCol(hex, shade){ return hexCol(hex, shade == null ? 1 : shade); }
 function oBox(x,y,z,sx,sy,sz,color,pitch){ cBox([x,y,z],[sx,sy,sz],color,pitch||0); }
 function oSph(x,y,z,rx,ry,rz,color,seg){ cSphere([x,y,z],[rx,ry,rz],color,seg||11); }
 function oCyl(x,y,z,rx,rz,h,color){ // elliptical cylinder, capped
-  var seg = 12, j;
-  function ring(yy, jj){ var t = Math.PI*2*jj/seg;
-    return [x + rx*Math.sin(t), yy, z + rz*Math.cos(t)]; }
-  for (j = 0; j < seg; j++)
-    cQuad(ring(y-h/2,j), ring(y-h/2,j+1), ring(y+h/2,j+1), ring(y+h/2,j), color);
+  var seg = lodSeg(12);
+  for (var j = 0; j < seg; j++) {
+    var t0 = Math.PI*2*j/seg, t1 = Math.PI*2*(j+1)/seg;
+    quadLocal(x+rx*Math.sin(t0), y-h/2, z+rz*Math.cos(t0),
+              x+rx*Math.sin(t1), y-h/2, z+rz*Math.cos(t1),
+              x+rx*Math.sin(t1), y+h/2, z+rz*Math.cos(t1),
+              x+rx*Math.sin(t0), y+h/2, z+rz*Math.cos(t0), color);
+  }
   oSph(x, y+h/2, z, rx, Math.min(0.04,h*0.1), rz, color, seg);
   oSph(x, y-h/2, z, rx, Math.min(0.04,h*0.1), rz, color, seg);
 }
 function oCone(x,y,z,rx,rz,h,color){ // elliptical cone, apex up
-  var seg = 12, j;
-  function ring(jj){ var t = Math.PI*2*jj/seg;
-    return [x + rx*Math.sin(t), y-h/2, z + rz*Math.cos(t)]; }
-  for (j = 0; j < seg; j++) {
-    pushTriW(cPt(ring(j)), cPt(ring(j+1)), cPt([x,y+h/2,z]), color);
-    pushTriW(cPt(ring(j+1)), cPt(ring(j)), cPt([x,y-h/2,z]), color);
+  var seg = lodSeg(12);
+  for (var j = 0; j < seg; j++) {
+    var t0 = Math.PI*2*j/seg, t1 = Math.PI*2*(j+1)/seg;
+    triLocal(x+rx*Math.sin(t0), y-h/2, z+rz*Math.cos(t0),
+             x+rx*Math.sin(t1), y-h/2, z+rz*Math.cos(t1),
+             x, y+h/2, z, color);
+    triLocal(x+rx*Math.sin(t1), y-h/2, z+rz*Math.cos(t1),
+             x+rx*Math.sin(t0), y-h/2, z+rz*Math.cos(t0),
+             x, y-h/2, z, color);
   }
 }
 function drawFigure(o, enemy){ // npc / enemy: simple cartoon figure (not Boy/Girl)
@@ -3029,16 +3124,182 @@ function drawObject(o){
   }
   curTex = 0;
 }
-function drawObjects(){
+function isStaticObj(o){
+  if (o._collected) return false;
+  var a = o.animation;
+  if (a && String(a.kind || "none").toLowerCase() !== "none") return false;
+  if (o.logic && o.logic.onTouch === "collect") return false; // can vanish
+  return true;
+}
+function lodFor(o, dist){ // hysteresis bands: no visible popping
+  var cur = o._lod == null ? 1 : o._lod, next = cur;
+  if (cur >= 1) { if (dist > 34) next = 0.75; }
+  else if (cur >= 0.75) { if (dist < 26) next = 1; else if (dist > 72) next = 0.55; }
+  else if (dist < 60) next = 0.75;
+  o._lod = next; return next;
+}
+function drawObjects(){ // dynamic objects only; static ones are in chunk buffers
   var objs = sceneObjects(), range = drawDist();
   for (var i = 0; i < objs.length; i++) {
     var o = objs[i];
-    if (o._collected) continue;
+    if (o._collected || o._grouped || isStaticObj(o)) continue;
     var pos = o._pos || gvAnimPos(o, game.animClock);
-    if (Math.hypot(pos.x - game.x, pos.z - game.z) > range) continue;
+    var dist = Math.hypot(pos.x - game.x, pos.z - game.z);
+    if (dist > range) continue;
+    lodScale = lodFor(o, dist); // nearby = maximum detail
     drawObject(o);
   }
-  curTex = 0;
+  lodScale = 1; curTex = 0;
+}
+
+/* ===== Static geometry batching + frustum culling =====
+   Static platforms/objects/finish are merged ONCE per scene into
+   grid-chunk GPU buffers (full detail preserved). Per frame we only
+   frustum+distance test chunks and generate dynamic geometry
+   (animated objects, crops, checkpoints, character). */
+var staticCache = null, dynBuf = null, dynArr = null, dynCap = 0;
+var renderStats = { drawCalls:0, tris:0, staticTris:0, dynTris:0,
+                    chunks:0, chunksDrawn:0, buildMs:0 };
+function sceneCacheKey(){
+  try {
+    var s = JSON.stringify([scene.platforms, scene.objects, scene.finish]);
+    var h = 5381;
+    for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+    return (currentGame ? currentGame.id : "") + ":"
+      + (currentGame && currentGame.version || "") + ":" + s.length + ":" + h.toString(36);
+  } catch(e) { return "nocache" + Date.now(); }
+}
+function buildStaticCache(){
+  if (!gl || !scene) return null;
+  var key = sceneCacheKey();
+  if (staticCache && staticCache.key === key) return staticCache;
+  var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+  if (staticCache) { staticCache.chunks.forEach(function(c){
+    if (c.buf) gl.deleteBuffer(c.buf); });
+    (staticCache.groups || []).forEach(function(g){
+      if (g.buf) gl.deleteBuffer(g.buf); }); }
+  var CELL = 32, map = {}, chunks = [];
+  function chunkFor(x, z){
+    var k = Math.floor(x / CELL) + "," + Math.floor(z / CELL);
+    if (!map[k]) { map[k] = { data:[], minX:1e9, maxX:-1e9, minY:1e9,
+      maxY:-1e9, minZ:1e9, maxZ:-1e9, buf:null, count:0 };
+      chunks.push(map[k]); }
+    return map[k];
+  }
+  function addItem(x, y, z, hx, hy, hz, gen){
+    verts.length = 0; gen();
+    var c = chunkFor(x, z);
+    for (var i = 0; i < verts.length; i++) c.data.push(verts[i]);
+    if (x - hx < c.minX) c.minX = x - hx; if (x + hx > c.maxX) c.maxX = x + hx;
+    if (y - hy < c.minY) c.minY = y - hy; if (y + hy > c.maxY) c.maxY = y + hy;
+    if (z - hz < c.minZ) c.minZ = z - hz; if (z + hz > c.maxZ) c.maxZ = z + hz;
+  }
+  lodScale = 1; // static geometry always built at full detail
+  (scene.platforms || []).forEach(function(p){
+    addItem(p.x, p.y + p.h / 2, p.z, p.w / 2, p.h / 2, p.d / 2, function(){
+      curTex = gvTexId(p.texture);
+      // Thin path/decal platforms sit 3cm proud of the ground so their
+      // top face is never coplanar with it (kills Z-fighting flicker).
+      var lift = p.h <= 0.3 ? 0.03 : 0;
+      pushBox(p.x, p.y + p.h / 2 + lift, p.z, p.w, p.h, p.d, hexCol(p.color, 1), 0, 0);
+      curTex = 0;
+    });
+  });
+  sceneObjects().forEach(function(o){
+    if (!isStaticObj(o)) return;
+    if (!o._pos) o._pos = gvAnimPos(o, 0);
+    var hx = (Math.abs(Math.cos(o.rotY)) * o.sx + Math.abs(Math.sin(o.rotY)) * o.sz) / 2 + 0.6;
+    var hz = (Math.abs(Math.sin(o.rotY)) * o.sx + Math.abs(Math.cos(o.rotY)) * o.sz) / 2 + 0.6;
+    addItem(o.x, o.y, o.z, hx, o.sy / 2 + 0.6, hz, function(){ drawObject(o); });
+  });
+  var f = scene.finish;
+  if (f) addItem(f.x, f.y + f.h / 2, f.z, f.w / 2 + 0.4, f.h / 2 + 0.4, 0.6, function(){
+    var gold = hexCol("#ffd23f", 1); curTex = 0;
+    pushBox(f.x - f.w / 2, f.y + f.h / 2, f.z, 0.35, f.h, 0.35, gold, 0, 0);
+    pushBox(f.x + f.w / 2, f.y + f.h / 2, f.z, 0.35, f.h, 0.35, gold, 0, 0);
+    pushBox(f.x, f.y + f.h, f.z, f.w + 0.4, 0.5, 0.4, gold, 0, 0);
+  });
+  // Translation-only animated objects (bob/move/bounce flowers, clouds)
+  // sharing animation params are merged into ONE cached buffer per
+  // group and drawn with a uOffset uniform — no per-frame regeneration.
+  var groups = {}, groupList = [];
+  sceneObjects().forEach(function(o){
+    o._grouped = false;
+    if (o._collected || isStaticObj(o)) return;
+    var a = o.animation;
+    if (!a || o.type === "npc" || o.type === "enemy") return;
+    var kind = String(a.kind || "").toLowerCase();
+    if (kind !== "bob" && kind !== "move" && kind !== "bounce") return;
+    if (o.logic && o.logic.onTouch === "collect") return;
+    var gk = kind + "|" + (a.axis || "x") + "|" + a.distance + "|" + a.speed;
+    if (!groups[gk]) { groups[gk] = { data:[], sample:o, buf:null, count:0,
+      minX:1e9,maxX:-1e9,minY:1e9,maxY:-1e9,minZ:1e9,maxZ:-1e9 };
+      groupList.push(groups[gk]); }
+    var g = groups[gk];
+    o._grouped = true;
+    if (!o._pos) o._pos = gvAnimPos(o, 0);
+    var savedPos = o._pos;
+    o._pos = { x:o.x, y:o.y, z:o.z, rotY:o.rotY }; // base pose geometry
+    verts.length = 0; drawObject(o);
+    o._pos = savedPos;
+    for (var i = 0; i < verts.length; i++) g.data.push(verts[i]);
+    g.minX = Math.min(g.minX, o.x - o.sx); g.maxX = Math.max(g.maxX, o.x + o.sx);
+    g.minY = Math.min(g.minY, o.y - o.sy); g.maxY = Math.max(g.maxY, o.y + o.sy);
+    g.minZ = Math.min(g.minZ, o.z - o.sz); g.maxZ = Math.max(g.maxZ, o.z + o.sz);
+  });
+  groupList.forEach(function(g){
+    g.cx = (g.minX+g.maxX)/2; g.cy = (g.minY+g.maxY)/2; g.cz = (g.minZ+g.maxZ)/2;
+    g.radius = Math.hypot(g.maxX-g.minX, g.maxY-g.minY, g.maxZ-g.minZ)/2 + 3;
+    g.count = g.data.length / 8;
+    g.buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, g.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(g.data), gl.STATIC_DRAW);
+    g.data = null;
+  });
+  var totalTris = 0;
+  chunks.forEach(function(c){
+    c.cx = (c.minX + c.maxX) / 2; c.cy = (c.minY + c.maxY) / 2;
+    c.cz = (c.minZ + c.maxZ) / 2;
+    c.radius = Math.hypot(c.maxX - c.minX, c.maxY - c.minY, c.maxZ - c.minZ) / 2;
+    c.count = c.data.length / 8; totalTris += c.count / 3;
+    c.buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(c.data), gl.STATIC_DRAW);
+    c.data = null; // GPU copy only; frees JS heap
+  });
+  verts.length = 0;
+  staticCache = { key:key, chunks:chunks, tris:totalTris, groups:groupList };
+  renderStats.buildMs = Math.round(((window.performance && performance.now)
+    ? performance.now() : Date.now()) - t0);
+  renderStats.chunks = chunks.length; renderStats.staticTris = totalTris;
+  return staticCache;
+}
+function frustumPlanes(m){ // Gribb-Hartmann from column-major MVP
+  var rows = [[m[0],m[4],m[8],m[12]],[m[1],m[5],m[9],m[13]],
+              [m[2],m[6],m[10],m[14]],[m[3],m[7],m[11],m[15]]];
+  var planes = [];
+  [[3,0,1],[3,0,-1],[3,1,1],[3,1,-1],[3,2,1],[3,2,-1]].forEach(function(spec){
+    var a = rows[spec[0]], b = rows[spec[1]], sgn = spec[2];
+    var pl = [a[0]+sgn*b[0], a[1]+sgn*b[1], a[2]+sgn*b[2], a[3]+sgn*b[3]];
+    var l = Math.hypot(pl[0], pl[1], pl[2]) || 1;
+    planes.push([pl[0]/l, pl[1]/l, pl[2]/l, pl[3]/l]);
+  });
+  return planes;
+}
+function sphereVisible(planes, x, y, z, r){
+  for (var i = 0; i < 6; i++) {
+    var pl = planes[i];
+    if (pl[0]*x + pl[1]*y + pl[2]*z + pl[3] < -r) return false;
+  }
+  return true;
+}
+function bindAttribs(){
+  gl.enableVertexAttribArray(glLoc.pos);
+  gl.enableVertexAttribArray(glLoc.col);
+  gl.enableVertexAttribArray(glLoc.tex);
+  gl.vertexAttribPointer(glLoc.pos, 3, gl.FLOAT, false, 32, 0);
+  gl.vertexAttribPointer(glLoc.col, 4, gl.FLOAT, false, 32, 12);
+  gl.vertexAttribPointer(glLoc.tex, 1, gl.FLOAT, false, 32, 28);
 }
 
 /* Dynamic farming visuals: soil state overlay + growing crops per plot,
@@ -3085,6 +3346,7 @@ function drawFarm(){
     if (ps.state !== "planted") return;
     var crop = farmCrop(farmCfg, ps.cropId);
     if (!crop) return;
+    lodScale = lodFor(p, Math.hypot(p.x - game.x, p.z - game.z));
     var stage = farmStage(ps, crop, now), h = heights[stage];
     var fruitCol = objCol({ color:crop.color }, "#ef4444");
     CT = { x:p.x, y:topY + 0.07, z:p.z, yaw:0, cos:1, sin:0, sx:1, sy:1 };
@@ -3108,7 +3370,60 @@ function drawFarm(){
       }
     });
   });
-  curTex = 0;
+  lodScale = 1; curTex = 0;
+}
+
+/* Farm crop/soil geometry only changes when a plot state, watering or
+   growth stage changes, so it is cached in a GPU buffer and rebuilt
+   only then — not regenerated every frame. Full detail preserved. */
+var farmCache = null;
+function farmSig(){
+  if (!farmCfg || !farmState) return "";
+  var now = Date.now(), parts = [];
+  farmCfg.plots.forEach(function(p){
+    var ps = farmPlotState(farmState, p.id);
+    var stage = -1;
+    if (ps.state === "planted") {
+      var crop = farmCrop(farmCfg, ps.cropId);
+      stage = crop ? farmStage(ps, crop, now) : -1;
+    }
+    parts.push(ps.state + (ps.watered ? "w" : "") + ":" + (ps.cropId || "") + ":" + stage);
+  });
+  return parts.join("|");
+}
+function drawFarmCached(){
+  if (!farmCfg || !farmState || !game || !gl) return 0;
+  var sig = farmSig();
+  if (!farmCache || farmCache.sig !== sig || farmCache.scene !== scene) {
+    var saved = verts.slice();
+    var wasDyn = dynMode; dynMode = false; // cache build uses array writer
+    verts.length = 0;
+    drawFarm();
+    dynMode = wasDyn;
+    var data = new Float32Array(verts);
+    verts.length = 0;
+    for (var i = 0; i < saved.length; i++) verts.push(saved[i]);
+    if (farmCache && farmCache.buf) gl.deleteBuffer(farmCache.buf);
+    var buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    // bounds from plot positions for culling
+    var cx = 0, cz = 0;
+    farmCfg.plots.forEach(function(p){ cx += p.x; cz += p.z; });
+    cx /= Math.max(1, farmCfg.plots.length); cz /= Math.max(1, farmCfg.plots.length);
+    var radius = 12;
+    farmCfg.plots.forEach(function(p){
+      radius = Math.max(radius, Math.hypot(p.x - cx, p.z - cz) + 6); });
+    farmCache = { sig:sig, scene:scene, buf:buf, count:data.length / 8,
+                  cx:cx, cz:cz, radius:radius };
+  }
+  if (!farmCache.count) return 0;
+  if (Math.hypot(farmCache.cx - game.x, farmCache.cz - game.z)
+      > drawDist() + farmCache.radius) return 0;
+  gl.bindBuffer(gl.ARRAY_BUFFER, farmCache.buf);
+  bindAttribs();
+  gl.drawArrays(gl.TRIANGLES, 0, farmCache.count);
+  return Math.round(farmCache.count / 3);
 }
 function drawCharacter(){
   var girl = state.character === "girl";
@@ -3311,84 +3626,141 @@ function draw(dt){
   if (!cam.init) { cam.x = tx; cam.y = ty; cam.z = tz; cam.init = true; }
   var k = Math.min(1, dt * 7);
   cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k; cam.z += (tz - cam.z) * k;
+  var fogNear = skyInfo.noFog ? 1e6 : (skyInfo.fogNear != null ? skyInfo.fogNear
+    : (gameSettings.quality === "low" ? 35 : 60));
+  var fogFar = skyInfo.noFog ? 1e6 + 1 : (skyInfo.fogFar != null ? skyInfo.fogFar
+    : drawDist());
+  // Tight depth range (near 0.2, far just past fog) = far better depth
+  // precision, which is what stops distant Z-fighting/flicker.
+  var farPlane = skyInfo.noFog ? 420
+    : Math.max(160, Math.min(420, fogFar + 50));
   var mvp = mat4Mul(
-    perspective(1.15, cv.width / Math.max(1, cv.height), 0.1, 420),
+    perspective(1.15, cv.width / Math.max(1, cv.height), 0.2, farPlane),
     lookAt([cam.x, cam.y, cam.z], [game.x, game.y + 1.7, game.z], [0, 1, 0]));
+  gl.useProgram(glProg);
+  gl.uniformMatrix4fv(glLoc.mvp, false, mvp);
+  gl.uniform3f(glLoc.fog, fogCol[0], fogCol[1], fogCol[2]);
+  gl.uniform1f(glLoc.time, game.animClock || 0);
+  gl.uniform3f(glLoc.offset, 0, 0, 0);
+  gl.uniform2f(glLoc.fogRange, fogNear, Math.max(1, fogFar - fogNear));
 
-  verts.length = 0;
-  var plats = nearby(drawDist()); // distance culling: course can be 10k+ units long
-  for (var i = 0; i < plats.length; i++) {
-    var p = plats[i];
-    curTex = gvTexId(p.texture);
-    pushBox(p.x, p.y + p.h / 2, p.z, p.w, p.h, p.d, hexCol(p.color, 1), 0, 0);
+  var calls = 0, tris = 0;
+  // 1) Static chunks: frustum + distance culled, full detail, batched.
+  var cache = buildStaticCache();
+  if (cache) {
+    var planes = frustumPlanes(mvp), range = drawDist(), drawn = 0;
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1, 1); // static sits a hair behind dynamic decals
+    for (var ci = 0; ci < cache.chunks.length; ci++) {
+      var c = cache.chunks[ci];
+      if (Math.hypot(c.cx - game.x, c.cz - game.z) > range + c.radius) continue;
+      if (!sphereVisible(planes, c.cx, c.cy, c.cz, c.radius)) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
+      bindAttribs();
+      gl.drawArrays(gl.TRIANGLES, 0, c.count);
+      calls++; tris += c.count / 3; drawn++;
+    }
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    renderStats.chunksDrawn = drawn;
+    (cache.groups || []).forEach(function(g){
+      if (Math.hypot(g.cx - game.x, g.cz - game.z) > range + g.radius) return;
+      if (!sphereVisible(planes, g.cx, g.cy, g.cz, g.radius)) return;
+      var pos = gvAnimPos(g.sample, game.animClock || 0);
+      gl.uniform3f(glLoc.offset, pos.x - g.sample.x,
+                   pos.y - g.sample.y, pos.z - g.sample.z);
+      gl.bindBuffer(gl.ARRAY_BUFFER, g.buf);
+      bindAttribs();
+      gl.drawArrays(gl.TRIANGLES, 0, g.count);
+      calls++; tris += g.count / 3;
+    });
+    gl.uniform3f(glLoc.offset, 0, 0, 0);
   }
-  curTex = 0;
+  // 2) Dynamic geometry only: animated objects, checkpoints, hero.
+  dynMode = true; dynN = 0;
   drawObjects();
-  drawFarm(); // farming soil/crops (no-op in non-farming games)
+  var farmDrawn = drawFarmCached(); // crops cached until stage/state changes
   var cps = checkpoints();
-  for (i = 0; i < cps.length; i++) {
+  for (var i = 0; i < cps.length; i++) {
     var cp = cps[i];
     if (Math.hypot(cp.x - game.x, cp.z - game.z) > drawDist()) continue;
     pushBox(cp.x, cp.y + 1.6, cp.z, 0.12, 3.2, 0.12, hexCol("#ffffff", 1), 0, 0);
     pushBox(cp.x + 0.55, cp.y + 2.85, cp.z, 1.1, 0.65, 0.06,
       hexCol(i <= game.cp ? "#ffd23f" : "#8b93b8", 1), 0, 0);
   }
-  var f = scene.finish;
-  if (f && Math.hypot(f.x - game.x, f.z - game.z) < drawDist()) {
-    var gold = hexCol("#ffd23f", 1);
-    pushBox(f.x - f.w / 2, f.y + f.h / 2, f.z, 0.35, f.h, 0.35, gold, 0, 0);
-    pushBox(f.x + f.w / 2, f.y + f.h / 2, f.z, 0.35, f.h, 0.35, gold, 0, 0);
-    pushBox(f.x, f.y + f.h, f.z, f.w + 0.4, 0.5, 0.4, gold, 0, 0);
-  }
+  lodScale = 1; // hero character always maximum detail
   drawCharacter();
-
-  gl.bindBuffer(gl.ARRAY_BUFFER, glBuf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.DYNAMIC_DRAW);
-  gl.enableVertexAttribArray(glLoc.pos);
-  gl.enableVertexAttribArray(glLoc.col);
-  gl.enableVertexAttribArray(glLoc.tex);
-  gl.vertexAttribPointer(glLoc.pos, 3, gl.FLOAT, false, 32, 0);
-  gl.vertexAttribPointer(glLoc.col, 4, gl.FLOAT, false, 32, 12);
-  gl.vertexAttribPointer(glLoc.tex, 1, gl.FLOAT, false, 32, 28);
-  gl.uniformMatrix4fv(glLoc.mvp, false, mvp);
-  gl.uniform3f(glLoc.fog, fogCol[0], fogCol[1], fogCol[2]);
-  gl.uniform1f(glLoc.time, game.animClock || 0);
-  if (skyInfo.noFog) gl.uniform2f(glLoc.fogRange, 1e6, 1);
-  else {
-  var fogNear = skyInfo.fogNear != null ? skyInfo.fogNear
-    : (gameSettings.quality === "low" ? 35 : 60);
-  var fogFar = skyInfo.fogFar != null ? skyInfo.fogFar
-    : (gameSettings.quality === "low" ? 130 : 230);
-  gl.uniform2f(glLoc.fogRange, fogNear, Math.max(1, fogFar - fogNear));
+  dynMode = false;
+  if (dynN) {
+    if (!dynBuf) dynBuf = gl.createBuffer();
+    if (dynCap < dynData.length) {
+      dynCap = dynData.length;
+      gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, dynCap * 4, gl.DYNAMIC_DRAW);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, dynData.subarray(0, dynN));
+    bindAttribs();
+    gl.drawArrays(gl.TRIANGLES, 0, dynN / 8);
+    calls++; tris += dynN / 24;
+    renderStats.dynTris = dynN / 24;
   }
-  gl.drawArrays(gl.TRIANGLES, 0, verts.length / 8);
+  renderStats.drawCalls = calls + (farmDrawn ? 1 : 0);
+  renderStats.tris = Math.round(tris) + (farmDrawn ? farmDrawn : 0);
+  window.__gvDrawCalls = calls; window.__gvTris = renderStats.tris;
 }
-var fpsFrames = 0, fpsTime = 0, fpsLowSamples = 0;
+var fpsFrames = 0, fpsTime = 0, fpsLowSamples = 0, fpsGoodSamples = 0;
+var physAcc = 0;
+function applyAdapt(level){
+  adapt.level = level;
+  adapt.dpr = [1, 0.9, 0.82][level];
+  adapt.cull = [1, 0.88, 0.78][level];
+  resize();
+}
 function frame(ts){
   if (!game) return;
   var rawDt = lastTs ? (ts - lastTs) / 1000 : 0.016;
-  var dt = Math.min(rawDt, 0.033);
-  lastTs = ts; frameDt = dt;
-  // FPS meter + optional auto quality drop (High -> Low, never auto-raise).
+  lastTs = ts;
+  var dt = Math.min(rawDt, 0.05); // camera smoothing only
+  frameDt = 1 / 60;
+  // FPS meter + adaptive performance. High NEVER auto-switches to Low:
+  // sustained low FPS only trims pixel ratio / view distance in small
+  // steps inside the High preset, and restores them when FPS recovers.
   if (rawDt > 0 && rawDt < 1) {
     fpsFrames++; fpsTime += rawDt;
     if (fpsTime >= 0.5) {
       var fps = Math.round(fpsFrames / fpsTime);
       window.__gvFps = fps; fpsFrames = 0; fpsTime = 0;
       var fv = $("fpsVal");
-      if (fv && popupOpen) fv.textContent = fps + " FPS";
-      if (gameSettings.autoQuality !== false && gameSettings.quality === "high" &&
-          fps < 28) {
-        if (++fpsLowSamples >= 3) {
+      if (fv && popupOpen) fv.textContent = fps + " FPS · "
+        + renderStats.drawCalls + " calls · "
+        + Math.round(renderStats.tris / 100) / 10 + "k tris";
+      if (gameSettings.autoQuality !== false
+          && gameSettings.quality === "high") {
+        if (fps < 28) {
+          fpsGoodSamples = 0;
+          if (++fpsLowSamples >= 3 && adapt.level < 2) {
+            fpsLowSamples = 0; applyAdapt(adapt.level + 1);
+            toast("Adaptive performance: High quality kept, view trimmed for FPS (" + fps + ")");
+          }
+        } else if (fps > 50) {
           fpsLowSamples = 0;
-          gameSettings.quality = "low"; saveGameSettings(); resize();
-          syncGameSettingsUI();
-          toast("Auto quality: switched to Low for smoother FPS (" + fps + ")");
-        }
-      } else fpsLowSamples = 0;
+          if (++fpsGoodSamples >= 6 && adapt.level > 0) {
+            fpsGoodSamples = 0; applyAdapt(adapt.level - 1);
+          }
+        } else { fpsLowSamples = 0; fpsGoodSamples = 0; }
+      }
     }
   }
-  if (!popupOpen) step(dt); // popups pause gameplay + timer, loop keeps drawing
+  // Fixed-timestep physics (60 Hz accumulator, max 4 steps): stable
+  // movement/animation pacing regardless of display refresh rate.
+  if (!popupOpen) {
+    physAcc += Math.min(rawDt, 0.1);
+    var steps = 0;
+    while (physAcc >= 1 / 60 && steps < 4) {
+      step(1 / 60); physAcc -= 1 / 60; steps++;
+    }
+    if (steps === 4) physAcc = 0; // drop backlog, never spiral
+  } else physAcc = 0;
   if (farmCfg) farmUpdatePrompt(); // interact prompt + crop-ready toast
   draw(dt);
   raf = requestAnimationFrame(frame);
