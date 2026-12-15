@@ -15,7 +15,7 @@
  *     then escalating group prices. Each land: vine-covered wooden
  *     fence with a gate to the road + a small solid house turned
  *     sideways at the far end of the small road, door facing it.
- *   - Tall STORE + SELL STORE at the north end only; every wall,
+ *   - Single-room STORE + SELL STORE at the north end only; every wall,
  *     counter and awning is inside the solid footprint (character
  *     cannot enter), keeper bots behind counters.
  *   - Big + small trees around the map edges, flowers.
@@ -120,9 +120,9 @@ const add = (o) => objects.push({
 });
 const msg = (message) => ({ onTouch: "message", amount: 0, message, target: "" });
 
-// Square shop rooms at the north end: open front, high awning,
-// interior visible, NO front display stall. Solid AABB incl.
-// counter: character CANNOT enter; buy at the front counter.
+// Single enclosed shop rooms at the north end: four walls, doorway
+// + windows, counter/shelves inside, NO veranda/porch/awning/stall.
+// Solid AABB: character CANNOT enter; buy at the doorway counter.
 add({ id: "shop", type: "shop", x: -10, y: 2.6, z: -54.2, sx: 6.4, sy: 5.2, sz: 6.4,
   color: "#fde68a", texture: "wood", solid: true, logic: msg("STORE") });
 add({ id: "shopkeeper", type: "npc", x: -10, y: 0.9, z: -53.2, sx: 0.9, sy: 1.8, sz: 0.9,
