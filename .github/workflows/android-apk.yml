@@ -25,8 +25,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-          cache: gradle
-          cache-dependency-path: apps/android/android/**/*.gradle*
 
       - name: Install Capacitor dependencies
         working-directory: apps/android
@@ -41,6 +39,16 @@ jobs:
             rm -rf android
             npx cap add android
           fi
+
+      - name: Cache Gradle dependencies (avoid Maven Central rate limits)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/android/android/**/*.gradle*', 'apps/android/package.json') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
 
       - name: Patch AndroidManifest (permissions + portrait; gameplay rotates to landscape in-app)
         working-directory: apps/android
