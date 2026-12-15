@@ -43,3 +43,11 @@ aside h5{margin:6px 0 0;font-size:12px;color:#A78BFA;font-weight:600}
 .protected{margin-top:14px;background:#171233;border:1px solid #4c1d95;border-radius:12px;padding:10px 12px;font-size:13px;color:#ddd6fe}
 .protected p{margin:4px 0}
 @media(max-width:900px){.studio main{grid-template-columns:170px 1fr 220px}}
+
+.codepanel{padding:16px;background:#0d1120;border-top:1px solid #232a45}
+.codepanel .row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.codewrap{position:relative;height:320px;background:#0a0d18;border:1px solid #2b3357;border-radius:10px;overflow:hidden}
+.codewrap pre,.codewrap textarea{position:absolute;inset:0;margin:0;padding:14px;font:13px/1.55 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow:auto}
+.codewrap pre{color:#e5e7eb;pointer-events:none}
+.codewrap textarea{background:transparent;color:transparent;caret-color:#fff;border:0;resize:none;outline:none}
+.compileout{background:#111827;border:1px solid #2b3357;border-radius:8px;padding:10px;white-space:pre-wrap;color:#a7f3d0}

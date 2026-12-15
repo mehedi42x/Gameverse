@@ -522,6 +522,30 @@ function Studio() {
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
   const [newTitle, setNewTitle] = useState("");
+  const C_TEMPLATES: Record<string,string> = {
+    Starter: '#include "gv.h"\n\nvoid gv_on_start(void) {\n  gv_message("Welcome!");\n}\n\nvoid gv_on_collect(int id) {\n  gv_add_score(10);\n}\n',
+    Quest: '#include "gv.h"\nint collected = 0;\nvoid gv_on_collect(int id) {\n  collected = collected + 1;\n  gv_add_score(25);\n  if (collected >= 5) { gv_win(); }\n}\n',
+    Timer: '#include "gv.h"\nvoid gv_on_update(float dt) {\n  if (gv_time() > 60.0) { gv_lose(); }\n}\n',
+  };
+  const [code, setCode] = useState(() =>
+    localStorage.getItem("gv_studio_code") || C_TEMPLATES.Starter);
+  const [compileOut, setCompileOut] = useState("");
+  const [assetOut, setAssetOut] = useState("");
+  const highlightC = (src: string) => src
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;")
+    .replace(/(\/\/[^\n]*|\/\*[\s\S]*?\*\/)/g,'<span style="color:#6b7280">$1</span>')
+    .replace(/("(?:[^"\\]|\\.)*")/g,'<span style="color:#fbbf24">$1</span>')
+    .replace(/\b(int|float|double|void|char|const|if|else|while|for|return|break|continue)\b/g,'<span style="color:#c084fc">$1</span>')
+    .replace(/\b(gv_[a-z_]+)\b/g,'<span style="color:#22d3ee">$1</span>')
+    .replace(/\b(\d+(?:\.\d+)?)\b/g,'<span style="color:#f472b6">$1</span>');
+  const compileCode = async () => {
+    if (!game) { setCompileOut("Select a game first."); return; }
+    try { const r = await api.compileC(game.id, code);
+      setCompileOut(r.ok ? `✓ Compiled OK — ${r.stats.functions} function(s), ${r.stats.instructions} instructions. Security scan passed.`
+        : [...r.errors.map(e=>`Line ${e.line}: ${e.message}`),
+           ...r.flags.map(f=>`Line ${f.line}: [${f.severity}] ${f.detail}`)].join("\n"));
+    } catch (e) { setCompileOut((e as Error).message); }
+  };
   const undoRef = useRef<Scene[]>([]); const redoRef = useRef<Scene[]>([]);
   const lastEditRef = useRef<{ key: string; at: number }>({ key: "", at: 0 });
   const [, force] = useState(0);
@@ -1101,7 +1125,7 @@ function Studio() {
       if (out.farming) out.farming = { ...out.farming,
         multiplayer: { enabled: true, ...out.farming.multiplayer,
           maxPlayers: size } };
-      const r = await api.deployVersion(game.id, version, manifest, out);
+      const r = await api.deployVersion(game.id, version, manifest, out, { source: code });
       if (publish) await api.publishVersion(game.id, r.version.id);
       setNotice(publish ? `Version ${version} deployed + published (scene v4)! Players get it in the app.`
         : `Version ${version} deployed (scene v4, in review). Publish from Developer dashboard.`);
@@ -1419,6 +1443,37 @@ function Studio() {
           </div>
         </aside>
       </main>
+      <section className="codepanel">
+        <h3>💻 Game logic — C (written in Studio only)</h3>
+        <p className="muted">All game logic must be C code written here. External 3D models,
+          textures and sounds may be imported; code/executables may not. Server compiles to
+          sandboxed bytecode and scans for malware/abnormal code — blocked code cannot publish.
+          Safe C subset: no pointers, files, network or syscalls. API: gv.h
+          (gv_message, gv_add_score, gv_win, gv_teleport, gv_on_start/update/touch/collect…).</p>
+        <div className="row">
+          {Object.keys(C_TEMPLATES).map((n) => (
+            <button key={n} onClick={() => setCode(C_TEMPLATES[n])}>{n} template</button>))}
+          <button className="primary" onClick={compileCode}>▶ Compile / Validate</button>
+          <label className="filebtn">Import assets (model/texture/sound)
+            <input type="file" multiple hidden
+              accept=".glb,.gltf,.obj,.fbx,.png,.jpg,.jpeg,.webp,.wav,.mp3,.ogg"
+              onChange={async (e) => { const files = [...(e.target.files ?? [])];
+                if (!game || !files.length) return;
+                try { const r = await api.validateAssets(game.id,
+                    files.map(f => ({ name: f.name, size: f.size })));
+                  setAssetOut(r.results.map(x => x.ok
+                    ? `✓ ${x.name} (${x.kind})` : `✗ ${x.name}: ${x.error}`).join("\n"));
+                } catch (err) { setAssetOut((err as Error).message); } }} /></label>
+        </div>
+        <div className="codewrap">
+          <pre aria-hidden dangerouslySetInnerHTML={{ __html: highlightC(code) + "\n" }} />
+          <textarea value={code} spellCheck={false} aria-label="C game logic"
+            onChange={(e) => { setCode(e.target.value);
+              localStorage.setItem("gv_studio_code", e.target.value); }} />
+        </div>
+        {compileOut && <pre className="compileout">{compileOut}</pre>}
+        {assetOut && <pre className="compileout">{assetOut}</pre>}
+      </section>
     </div>
   );
 }

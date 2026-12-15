@@ -98,10 +98,21 @@ export const api = {
     }),
   myVersions: (gameId: string) =>
     call<{ versions: ApiVersion[] }>(`/api/developer/games/${gameId}/versions`),
-  deployVersion: (gameId: string, version: string, manifest: unknown, scene: unknown) =>
+  deployVersion: (gameId: string, version: string, manifest: unknown, scene: unknown,
+      clogic?: { source: string }) =>
     call<{ version: ApiVersion }>(`/api/developer/games/${gameId}/versions`, {
-      method: "POST", body: JSON.stringify({ version, manifest, scene }),
+      method: "POST", body: JSON.stringify({ version, manifest, scene, clogic }),
     }),
+  compileC: (gameId: string, source: string) =>
+    call<{ ok: boolean; errors: {line:number;message:string}[];
+      flags: {line:number;kind:string;severity:string;detail:string}[];
+      stats: {lines:number;functions:number;instructions:number} }>(
+      `/api/developer/games/${gameId}/clogic/compile`,
+      { method: "POST", body: JSON.stringify({ source }) }),
+  validateAssets: (gameId: string, assets: {name:string;size:number}[]) =>
+    call<{ ok: boolean; results: {name:string;ok:boolean;kind?:string;error?:string}[] }>(
+      `/api/developer/games/${gameId}/clogic/assets/validate`,
+      { method: "POST", body: JSON.stringify({ assets }) }),
   publishVersion: (gameId: string, versionId: string) =>
     call<{ game: { id: string; status: string }; version: ApiVersion }>(
       `/api/developer/games/${gameId}/publish`,
