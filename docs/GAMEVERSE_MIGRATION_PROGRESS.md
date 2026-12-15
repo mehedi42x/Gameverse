@@ -237,3 +237,4 @@ native ctest 5/5, backend clogic tests 7/7. Honest: safe C++ subset to
 bytecode transition, not full ISO C++->WASM; WASM runtime selection/
 benchmark, node-canvas editor, device sandbox testing pending.
 Tasks 051-087 remain IN PROGRESS.
+Phase7-16 increment (2026-12-15): Kotlin Compose shell expanded (5-tab screens, auth/API client, Keystore token, resumable hash-verified downloads, settings, JNI stub refusing launch honestly; no compile/device verify - no SDK locally); Phase8-13 QA doc + lobby-capacity validation tests (backend 169/169); FarmVerse compat checker 51/51 + Phase14-16 QA doc (farm economy save-based, no device FPS). Tasks 088-208 remain IN PROGRESS/TESTING/BLOCKED as listed; no production deploy.
