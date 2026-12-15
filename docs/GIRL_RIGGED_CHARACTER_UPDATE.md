@@ -69,3 +69,28 @@ Fix 2026-12-16: WebGL1 GLSL ES 1.00 does not support mat3(mat4); girl shader fai
 
 ## M12 old-Girl root-cause fix (2026-12-16)
 Silent fallback paths removed: character value lower-cased, asset loads via XHR from `girl-rigged.bin` (known extension, Capacitor-safe) with `.gvchar` fallback, and if `OES_texture_float`/vertex-texture-fetch is unavailable on the phone GPU, CPU skinning (dynamic position/normal buffers, same clips) renders the rigged Girl instead of the procedural model. Shader failure sets `glFailed` so procedural fallback actually draws (previously queue consumed + nothing drawn). Diagnostic state in `window.__girlRigState` (`ready`/`gpu-skin`/`cpu-skin`/`failed:*`).
+
+## Body-missing root cause (2026-12-16, evidence-based)
+Owner: only outfit + head visible, body missing; earlier model body
+disappeared after C++ migration era changes. Measured signed volume
+of every procedural primitive: cSphere/cBox/cRing/cCap outward, but
+cSeg/cCapsule/cFrustum/cCone INWARD-wound. Once the M12 GPU fix
+enabled `CULL_FACE/BACK` + `frontFace(CCW)`, inward primitives'
+front faces were culled -- limbs/body (capsule/segment) vanished
+while head (sphere) stayed. Fixed winding in cSeg/cFrustum/cCone;
+regression `scripts/check-character-winding.mjs` asserts all
+primitives outward. Rigged Girl source material is
+`doubleSided:true`, so her draw now disables culling (restored
+after), shader/buffers are ensured BEFORE queueing (a shader
+failure previously consumed the queue and drew nothing that frame),
+and context-restore clears `glFailed`.
+
+## Update-not-applied evidence
+APK workflow triggers on `apps/android/**` pushes, `cap sync`
+copies `www` (webDir) into the APK, and publishes `apk-latest`
+-- inclusion path is correct. But versionCode/versionName never
+changed and the app showed no build stamp, so an old install was
+indistinguishable from a new one. Workflow now bumps
+versionCode/versionName from the CI run number, and Settings shows
+`GameVerse build 2026-12-16 body-fix`. Owner must download AFTER
+the workflow finishes and confirm that stamp in Settings.
