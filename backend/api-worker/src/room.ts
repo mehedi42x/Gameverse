@@ -23,7 +23,7 @@ export const MSG_MOVE = 1, MSG_SNAPSHOT = 2, MSG_PING = 3, MSG_PONG = 4;
 export const MOVE_BYTES = 24, SNAP_HEADER = 8, SNAP_PLAYER = 32, PING_BYTES = 16;
 /** Protected character controller limits (platform-controlled). */
 export const MOVE_LIMITS = {
-  walk: 6.2, sprint: 9, jumpVel: 8.6,
+  walk: 4.2, sprint: 6, jumpVel: 6.57,
   speedTolerance: 1.4, slack: 0.6, maxCoord: 100_000,
   maxPacketsPerSecond: 40, snapshotHz: 20, moveHz: 20,
 };
