@@ -90,16 +90,18 @@ for (let row = 0; row < 3; row++) {
 }
 const platforms = [
   { x: 0, y: -1, z: 0, w: 84, d: 124, h: 1, color: "#57b34c", texture: "grass" },
-  // Land tint pads (top y=0.02), never overlapping road or each other.
-  ...lands.map((l, i) => ({ x: l.cx, y: -0.98, z: l.cz, w: 32, d: 26, h: 1,
+  // Land tint pads (top y=0.05), never overlapping road or each other.
+  // Layer tops are >=0.05 apart (ground 0 / tint .05 / road .10 /
+  // path .16): 0.01-0.02 gaps z-fought and blinked at distance.
+  ...lands.map((l, i) => ({ x: l.cx, y: -0.95, z: l.cz, w: 32, d: 26, h: 1,
     color: i % 2 ? "#5cb854" : "#4fae4a", texture: "grass" })),
   // Central long road (top y=0.04) + store apron at the north end,
   // segmented so road platforms never overlap.
-  { x: 0, y: -0.96, z: 0.5, w: 6, d: 95, h: 1, color: "#b08968", texture: "checker" },
-  { x: 0, y: -0.96, z: -52, w: 36, d: 10, h: 1, color: "#a97c50", texture: "checker" },
+  { x: 0, y: -0.90, z: 0.5, w: 6, d: 95, h: 1, color: "#b08968", texture: "checker" },
+  { x: 0, y: -0.90, z: -52, w: 36, d: 10, h: 1, color: "#a97c50", texture: "checker" },
   // Thin middle path in each land: gate -> plots, plots both sides.
-  // Layered over the land tint pad (top y=0.05), walkable, no objects.
-  ...lands.map((l) => ({ x: l.side * 15.55, y: -0.95, z: l.cz, w: 21.9, d: 2.6, h: 1,
+  // Layered over the land tint pad (top y=0.16), walkable, no objects.
+  ...lands.map((l) => ({ x: l.side * 15.55, y: -0.84, z: l.cz, w: 21.9, d: 2.6, h: 1,
     color: "#c9a876", texture: "checker" })),
 ];
 
@@ -128,13 +130,14 @@ const SHOP_POINT = { x: -10, y: 0, z: -49.7 };
 const MARKET_POINT = { x: 10, y: 0, z: -49.7 };
 const SPAWN = { x: 0, y: 0, z: 50 };
 
-// 6 lands x 48 small plots (same 1.6 size), split both sides of the
-// thin middle path: 24 north + 24 south (8 columns x 3 rows each).
-// First 12 open (nearest the gate, both sides); then groups of 12
-// unlock together (1500 / 5000 / 12000). Plot localId (plot-1..48,
+// 6 lands x 60 small plots (same 1.6 size), split both sides of the
+// thin middle path: 30 north + 30 south. First 12 open (nearest the
+// gate, both sides); then groups of 12 unlock together
+// (1500 / 5000 / 12000 / 25000). Group 5 fills the empty front strip
+// by the gate + outer side strip. Plot localId (plot-1..60,
 // numbered group by group) is the save key, so a player's farm
 // (incl. unlocked groups) moves with them between lobbies/slots.
-const GROUP_PRICES = [0, 1500, 5000, 12000];
+const GROUP_PRICES = [0, 1500, 5000, 12000, 25000];
 const plots = [];
 for (const land of lands) {
   let n = 0;
@@ -155,6 +158,23 @@ for (const land of lands) {
       }
     }
   }
+  // Group 5 (plot-49..60): empty front strip beside the gate path
+  // (x=6.9, 4 rows each side) + outer side strip (x=26.9, 2 rows
+  // each side, clear of house/tree). Existing plot-1..48 positions
+  // unchanged, so saves carry over.
+  for (const [px, pz] of [
+    ...[-1, 1].flatMap((sz2) => [2.2, 4.4, 6.6, 8.8].map((r) => [6.9, sz2 * r])),
+    ...[-1, 1].flatMap((sz2) => [2.2, 4.4].map((r) => [26.9, sz2 * r])),
+  ]) {
+    n++;
+    const x = land.side * px, z = land.cz + pz;
+    const id = `land${land.slot}-plot-${n}`;
+    plots.push({ id, localId: `plot-${n}`, land: land.slot,
+      x: r2(x), y: 0, z: r2(z), locked: true, price: GROUP_PRICES[4],
+      group: 4, groupPrice: GROUP_PRICES[4] });
+    add({ id, type: "plot", x: r2(x), y: 0.15, z: r2(z), sx: 1.6, sy: 0.3, sz: 1.6,
+      color: "#8a6a42", texture: "none", solid: false });
+  }
   // Owner board OUTSIDE the land, beside the gate on the road side
   // (fence line is |x|=4.6, road edge |x|=3), facing the road. The
   // app draws the owner name as a canvas texture on this board.
@@ -174,13 +194,16 @@ for (const land of lands) {
   const fz0 = land.cz - 12.4, fz1 = land.cz + 12.4;
   const fence = (id, x, z, sx, sz) => add({ id, type: "box", x, y: 0.55, z,
     sx, sy: 1.1, sz, color: "#8b5a2b", texture: "wood", solid: true });
-  fence(`land${land.slot}-fence-n`, (fx0 + fx1) / 2, fz0, Math.abs(fx1 - fx0), 0.28);
-  fence(`land${land.slot}-fence-s`, (fx0 + fx1) / 2, fz1, Math.abs(fx1 - fx0), 0.28);
-  fence(`land${land.slot}-fence-outer`, fx1, land.cz, 0.28, fz1 - fz0);
-  fence(`land${land.slot}-fence-gate-a`, fx0, (fz0 + land.cz - 2) / 2, 0.28,
-    (land.cz - 2) - fz0);
-  fence(`land${land.slot}-fence-gate-b`, fx0, (land.cz + 2 + fz1) / 2, 0.28,
-    fz1 - (land.cz + 2));
+  // Segments butt-jointed with 0.02 gaps: overlapping corners had
+  // coplanar top faces that blinked (z-fighting).
+  const fLen = Math.abs(fx1 - fx0) - 0.6;
+  fence(`land${land.slot}-fence-n`, (fx0 + fx1) / 2, fz0, fLen, 0.28);
+  fence(`land${land.slot}-fence-s`, (fx0 + fx1) / 2, fz1, fLen, 0.28);
+  fence(`land${land.slot}-fence-outer`, fx1, land.cz, 0.28, fz1 - fz0 - 0.6);
+  fence(`land${land.slot}-fence-gate-a`, fx0, (fz0 + 0.32 + land.cz - 2) / 2, 0.28,
+    (land.cz - 2) - fz0 - 0.32);
+  fence(`land${land.slot}-fence-gate-b`, fx0, (land.cz + 2 + fz1 - 0.32) / 2, 0.28,
+    fz1 - (land.cz + 2) - 0.32);
   // Gate posts.
   for (const gz of [land.cz - 2, land.cz + 2])
     add({ id: `land${land.slot}-gatepost-${gz < land.cz ? "a" : "b"}`,
@@ -277,7 +300,7 @@ const scene = {
     ownerName: "Mehedi",
     currencyName: "Farm Coins",
     startingCoins: 500,
-    multiplayer: { enabled: true, maxPlayers: 6, lands: 6, plotsPerLand: 48 },
+    multiplayer: { enabled: true, maxPlayers: 6, lands: 6, plotsPerLand: 60 },
     lands: lands.map((l) => ({ slot: l.slot, x: l.cx, z: l.cz, boardId: l.boardId })),
     plots,
     shop: SHOP_POINT,
@@ -295,13 +318,13 @@ for (const [label, p] of [["spawn", SPAWN], ["shop", SHOP_POINT],
   const hit = solidAt(p.x, p.z);
   if (hit.length) throw new Error(`${label} at ${p.x},${p.z} is inside solid ${hit[0].id}`);
 }
-if (plots.length !== 288) throw new Error(`expected 288 plots, got ${plots.length}`);
+if (plots.length !== 360) throw new Error(`expected 360 plots, got ${plots.length}`);
 if (plots.filter((p) => !p.locked).length !== 72)
   throw new Error("first 12 plots per land open (72), rest group-locked");
 for (let slot = 0; slot < 6; slot++) {
   const lp = plots.filter((p) => p.land === slot);
-  if (lp.length !== 48) throw new Error(`land ${slot} must have 48 plots`);
-  if (new Set(lp.map((p) => p.localId)).size !== 48)
+  if (lp.length !== 60) throw new Error(`land ${slot} must have 60 plots`);
+  if (new Set(lp.map((p) => p.localId)).size !== 60)
     throw new Error(`land ${slot} localIds not unique`);
   if (!objects.some((o) => o.id === `board-land-${slot}` && o.type === "sign"))
     throw new Error(`missing owner board land ${slot}`);
@@ -324,7 +347,7 @@ for (let slot = 0; slot < 6; slot++) {
       throw new Error(`land ${slot} missing solid ${part}`);
   if (objects.filter((o) => o.id.startsWith(`land${slot}-vine-`)).length < 20)
     throw new Error(`land ${slot} fence needs vines`);
-  for (const g of [0, 1, 2, 3]) {
+  for (const g of [0, 1, 2, 3, 4]) {
     const gp = plots.filter((p) => p.land === slot && p.group === g);
     if (gp.length !== 12) throw new Error(`land ${slot} group ${g} must be 12`);
     if (gp.some((p) => p.locked !== (g > 0) || p.groupPrice !== GROUP_PRICES[g]))
@@ -333,9 +356,9 @@ for (let slot = 0; slot < 6; slot++) {
 }
 for (const land of lands) {
   const lp = plots.filter((p) => p.land === land.slot);
-  if (lp.filter((p) => p.z < land.cz).length !== 24
-      || lp.filter((p) => p.z > land.cz).length !== 24)
-    throw new Error(`land ${land.slot} plots must split 24/24 both sides of path`);
+  if (lp.filter((p) => p.z < land.cz).length !== 30
+      || lp.filter((p) => p.z > land.cz).length !== 30)
+    throw new Error(`land ${land.slot} plots must split 30/30 both sides of path`);
   if (lp.some((p) => Math.abs(p.z - land.cz) < 1.4))
     throw new Error(`land ${land.slot} plot sits on the middle path`);
   // Walk the whole middle path gate -> far end: no solid blocks it.
@@ -385,12 +408,26 @@ for (let i = 1; i < platforms.length; i++) for (let j = i + 1; j < platforms.len
     throw new Error(`platforms ${i}/${j} overlap`);
 }
 
+// Z-fight audit: overlapping platform footprints must have tops
+// >=0.05 apart; plot tops must clear every platform top by >=0.05.
+for (let i = 0; i < platforms.length; i++) for (let j = i + 1; j < platforms.length; j++) {
+  const a = platforms[i], b = platforms[j];
+  const ox = Math.min(a.x + a.w/2, b.x + b.w/2) - Math.max(a.x - a.w/2, b.x - b.w/2);
+  const oz = Math.min(a.z + a.d/2, b.z + b.d/2) - Math.max(a.z - a.d/2, b.z - b.d/2);
+  if (ox > 0.01 && oz > 0.01 && Math.abs((a.y + a.h) - (b.y + b.h)) < 0.05)
+    throw new Error(`platforms ${i}/${j} coplanar tops z-fight`);
+}
+for (const p of plots) for (const pl of platforms) {
+  if (Math.abs(p.x - pl.x) < pl.w/2 && Math.abs(p.z - pl.z) < pl.d/2
+      && Math.abs(0.3 - (pl.y + pl.h)) < 0.05)
+    throw new Error(`plot ${p.id} top coplanar with platform`);
+}
 const out = join(dirname(fileURLToPath(import.meta.url)), "..",
   "games", "farmverse", "scene.json");
 writeFileSync(out, JSON.stringify(scene, null, 1) + "\n");
 console.log(JSON.stringify({
-  game: "FarmVerse", version: "2.3.1", multiplayer: true,
-  lands: 6, plotsPerLand: 48, plots: plots.length, crops: CROPS.length,
+  game: "FarmVerse", version: "2.4.0", multiplayer: true,
+  lands: 6, plotsPerLand: 60, plots: plots.length, crops: CROPS.length,
   objects: objects.length, platforms: platforms.length, flowers,
   spawn: SPAWN, shop: SHOP_POINT, market: MARKET_POINT,
   bounds: scene.bounds, unintendedOverlaps: overlaps.length,
