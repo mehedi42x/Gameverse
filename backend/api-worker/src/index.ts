@@ -12,6 +12,10 @@ import { hashPassword, verifyPassword, newSessionToken, hashToken, newId } from 
 export interface Env {
   DB: D1Database;
   ALLOWED_ORIGIN?: string;
+  /** R2 package storage (bucket gameverse-packages). Optional: when the
+   *  binding/bucket is absent every package path falls back to the D1
+   *  scene_json payload, so the Worker never breaks without R2. */
+  PACKAGES?: R2Bucket;
 }
 
 const SESSION_DAYS = 30;
@@ -293,6 +297,49 @@ async function publishedPackage(env: Env, gameId: string): Promise<PublishedPack
 }
 
 
+// ---- R2 package storage (optional, D1 fallback) ---------------------------
+export function packageR2Key(gameId: string, version: string): string {
+  return `games/${gameId}/${version}/package.json`;
+}
+
+/** Best-effort R2 write; missing binding or R2 errors never fail a request. */
+export async function putPackageToR2(
+  env: Env, gameId: string, version: string, payload: string,
+): Promise<boolean> {
+  if (!env.PACKAGES) return false;
+  try {
+    await env.PACKAGES.put(packageR2Key(gameId, version), payload, {
+      httpMetadata: { contentType: "application/json" },
+    });
+    return true;
+  } catch (e) {
+    console.error("R2 package put failed", e);
+    return false;
+  }
+}
+
+/** Parse a single HTTP Range (bytes=start-end | start- | -suffix). */
+export function parseRange(
+  header: string | null, total: number,
+): { start: number; end: number } | "invalid" | null {
+  if (!header) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m || (m[1] === "" && m[2] === "") || total <= 0) return "invalid";
+  let start: number; let end: number;
+  if (m[1] === "") { // suffix: last N bytes
+    const n = Number(m[2]);
+    if (n <= 0) return "invalid";
+    start = Math.max(0, total - n); end = total - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === "" ? total - 1 : Math.min(Number(m[2]), total - 1);
+  }
+  if (start > end || start >= total) return "invalid";
+  return { start, end };
+}
+
+export const MAX_SAVE_BYTES = 64 * 1024;
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
@@ -312,7 +359,8 @@ export default {
     const cors: Record<string, string> = {
       "access-control-allow-origin": origin,
       "access-control-allow-credentials": "true",
-      "access-control-allow-headers": "content-type, authorization",
+      "access-control-allow-headers": "content-type, authorization, range",
+      "access-control-expose-headers": "content-range, accept-ranges, content-length, x-content-sha256, x-package-version",
       "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
       vary: "origin",
     };
@@ -656,6 +704,7 @@ export default {
           }
           throw e;
         }
+        await putPackageToR2(env, game.id, b.version, sceneJson);
         return reply(json({ ok: true, version: {
           id: versionId, version: b.version, status: "in_review",
           contentHash, packageSize: sceneBytes,
@@ -678,8 +727,9 @@ export default {
           return reply(fail(400, "versionId is required"));
         }
         const version = await env.DB.prepare(
-          "SELECT id, game_id, version, status FROM game_versions WHERE id = ?",
-        ).bind(b.versionId).first<{ id: string; game_id: string; version: string; status: string }>();
+          "SELECT id, game_id, version, status, scene_json FROM game_versions WHERE id = ?",
+        ).bind(b.versionId).first<{ id: string; game_id: string; version: string;
+          status: string; scene_json: string | null }>();
         if (!version || version.game_id !== game.id) {
           return reply(fail(404, "Version not found for this game"));
         }
@@ -697,6 +747,9 @@ export default {
             "UPDATE games SET status = 'published', current_version_id = ?, updated_at = datetime('now') WHERE id = ?",
           ).bind(version.id, game.id),
         ]);
+        if (version.scene_json) {
+          await putPackageToR2(env, game.id, version.version, version.scene_json);
+        }
         return reply(json({ ok: true, game: { id: game.id, status: "published" },
           version: { id: version.id, version: version.version, status: "published" } }));
       }
@@ -725,15 +778,46 @@ export default {
         if (!pkg) return reply(fail(404, "Game not found or not published"));
         if (packageMatch[2] === "download") {
           // Raw payload the app caches locally; hash is over these bytes.
-          return reply(new Response(pkg.version.scene_json, {
-            headers: {
-              "content-type": "application/json",
-              "x-content-sha256": pkg.manifest.contentHash ?? "",
-              "x-package-version": pkg.version.version,
-              "content-length":
-                String(new TextEncoder().encode(pkg.version.scene_json).length),
-            },
-          }));
+          // Served from R2 when present, else the D1 scene_json (which is
+          // then lazily backfilled into R2). Supports Range for the app's
+          // pause/resume download manager.
+          const total = pkg.manifest.packageSize
+            || new TextEncoder().encode(pkg.version.scene_json).length;
+          const range = parseRange(req.headers.get("range"), total);
+          const baseHeaders: Record<string, string> = {
+            "content-type": "application/json",
+            "accept-ranges": "bytes",
+            "x-content-sha256": pkg.manifest.contentHash ?? "",
+            "x-package-version": pkg.version.version,
+          };
+          if (range === "invalid") {
+            return reply(new Response(null, { status: 416, headers: {
+              ...baseHeaders, "content-range": `bytes */${total}`,
+            } }));
+          }
+          const start = range ? range.start : 0;
+          const end = range ? range.end : total - 1;
+          const length = end - start + 1;
+          const headers: Record<string, string> = {
+            ...baseHeaders, "content-length": String(length),
+          };
+          if (range) headers["content-range"] = `bytes ${start}-${end}/${total}`;
+          const status = range ? 206 : 200;
+          if (env.PACKAGES) {
+            try {
+              const obj = await env.PACKAGES.get(
+                packageR2Key(pkg.game.id, pkg.version.version),
+                range ? { range: { offset: start, length } } : undefined);
+              if (obj) return reply(new Response(obj.body, { status, headers }));
+            } catch (e) {
+              console.error("R2 package get failed, falling back to D1", e);
+            }
+            // Lazy backfill so the next download is served from R2.
+            await putPackageToR2(env, pkg.game.id, pkg.version.version,
+              pkg.version.scene_json);
+          }
+          const bytes = new TextEncoder().encode(pkg.version.scene_json);
+          return reply(new Response(bytes.slice(start, end + 1), { status, headers }));
         }
         if (packageMatch[2] === "versions") {
           // Public history: published/superseded only — never in_review,
@@ -884,9 +968,10 @@ export default {
           return reply(fail(400, "versionId is required"));
         }
         const version = await env.DB.prepare(
-          "SELECT id, game_id, version, status FROM game_versions WHERE id = ?",
+          "SELECT id, game_id, version, status, scene_json FROM game_versions WHERE id = ?",
         ).bind(b.versionId)
-          .first<{ id: string; game_id: string; version: string; status: string }>();
+          .first<{ id: string; game_id: string; version: string; status: string;
+            scene_json: string | null }>();
         if (!version || version.game_id !== game.id) {
           return reply(fail(404, "Version not found for this game"));
         }
@@ -910,9 +995,64 @@ export default {
              VALUES (?, ?, ?, 'rollback', ?)`,
           ).bind(newId(), game.id, version.id, `Rolled back to ${version.version}`),
         ]);
+        if (version.scene_json) {
+          await putPackageToR2(env, game.id, version.version, version.scene_json);
+        }
         return reply(json({ ok: true,
           game: { id: game.id, status: "published", currentVersionId: version.id },
           version: { id: version.id, version: version.version, status: "published" } }));
+      }
+
+      // ---- Cloud saves (checkpoint progress; economy never saved here) --
+      const saveMatch = /^\/api\/player\/games\/([^/]+)\/save$/.exec(path);
+      if (saveMatch && (req.method === "GET" || req.method === "PUT")) {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const game = await env.DB.prepare("SELECT id FROM games WHERE id = ?")
+          .bind(saveMatch[1]).first<{ id: string }>();
+        if (!game) return reply(fail(404, "Game not found"));
+        const existing = await env.DB.prepare(
+          "SELECT save_json, version, updated_at FROM player_game_saves WHERE user_id = ? AND game_id = ?",
+        ).bind(user.id, game.id)
+          .first<{ save_json: string; version: number; updated_at: string }>();
+        if (req.method === "GET") {
+          if (!existing) {
+            return reply(json({ ok: true, save: null, version: 0, updatedAt: null }));
+          }
+          let save: unknown = null;
+          try { save = JSON.parse(existing.save_json); } catch { save = null; }
+          return reply(json({ ok: true, save, version: existing.version,
+            updatedAt: existing.updated_at }));
+        }
+        const b = await body(req);
+        if (b.save === undefined || typeof b.save !== "object" || b.save === null
+            || Array.isArray(b.save)) {
+          return reply(fail(400, "save must be a JSON object"));
+        }
+        const baseVersion = b.baseVersion === undefined ? 0 : b.baseVersion;
+        if (typeof baseVersion !== "number" || !Number.isInteger(baseVersion)
+            || baseVersion < 0) {
+          return reply(fail(400, "baseVersion must be a non-negative integer"));
+        }
+        const saveJson = JSON.stringify(b.save);
+        if (new TextEncoder().encode(saveJson).length > MAX_SAVE_BYTES) {
+          return reply(fail(413, "Save is over the 64KB limit"));
+        }
+        const currentVersion = existing?.version ?? 0;
+        if (baseVersion !== currentVersion) {
+          return reply(json({ ok: false,
+            error: "Save conflict: a newer save exists on the server",
+            currentVersion, updatedAt: existing?.updated_at ?? null }, 409));
+        }
+        const nextVersion = currentVersion + 1;
+        await env.DB.prepare(
+          `INSERT INTO player_game_saves (user_id, game_id, save_json, version, updated_at)
+           VALUES (?, ?, ?, ?, datetime('now'))
+           ON CONFLICT(user_id, game_id) DO UPDATE SET
+             save_json = excluded.save_json, version = excluded.version,
+             updated_at = excluded.updated_at`,
+        ).bind(user.id, game.id, saveJson, nextVersion).run();
+        return reply(json({ ok: true, version: nextVersion }));
       }
 
       return reply(fail(404, "Not found"));
