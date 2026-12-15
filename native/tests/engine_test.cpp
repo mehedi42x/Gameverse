@@ -3,6 +3,7 @@
 #include "gv/physics.hpp"
 #include "gv/scene_loader.hpp"
 #include "gv/systems.hpp"
+#include "gv/quality.hpp"
 #include <string>
 #include <cassert>
 int main(){gv::Engine e;auto a=e.scene.registry.create();assert(e.scene.registry.alive(a));e.tick(1.f/60,{0,1,true});assert(e.player.pos.z>0);for(int i=0;i<120;i++)e.tick(1.f/60,{});assert(e.player.grounded&&e.player.pos.y==0);
@@ -15,7 +16,7 @@ int main(){gv::Engine e;auto a=e.scene.registry.create();assert(e.scene.registry
  auto solids=gv::SceneLoader::solids(sc);solids.push_back(gv::boxAABB({3,1,3},{1,2,1}));
  gv::Character c;c.pos={1,2,3};for(int i=0;i<120;i++)gv::CharacterController::step(c,{1,0,0},true,false,1.f/60,solids);
  assert(c.pos.x<2.7f&&c.grounded);
- gv::Character j;j.pos={0,0,0};float peak=0;gv::CharacterController::step(j,{0,0,0},false,true,1.f/60,solids);
+ gv::Character j;j.pos={0,0,0};j.grounded=true;float peak=0;gv::CharacterController::step(j,{0,0,0},false,true,1.f/60,solids);
  for(int i=0;i<120;i++){gv::CharacterController::step(j,{0,0,0},false,false,1.f/60,solids);peak=std::max(peak,j.pos.y);}
  assert(peak>1.0f&&peak<1.35f);
  // animation/camera/input/audio/assets/profiler
@@ -24,4 +25,8 @@ int main(){gv::Engine e;auto a=e.scene.registry.create();assert(e.scene.registry
  gv::NullAudio au;au.play("x",1);assert(au.played==1);
  gv::AssetManager am(1000);assert(am.acquire("m","model",600));assert(!am.acquire("big","model",600));am.release("m");assert(am.acquire("big","model",600));
  gv::Profiler pr;{gv::Profiler::Scope s2(pr,"frame");}assert(pr.samples("frame")==1);
+ gv::LodSelector lod;assert(lod.update(10)==0);assert(lod.update(50)==1);assert(lod.update(42)==1);assert(lod.update(30)==0);
+ assert(gv::visible({0,0,0},{0,0,1},{0,0,10},1,100));assert(!gv::visible({0,0,0},{0,0,1},{0,0,-10},1,100));assert(!gv::visible({0,0,0},{0,0,1},{0,0,200},1,100));
+ gv::Batcher b;b.add(1,10);b.add(1,11);b.add(2,12);assert(b.drawCalls()==2&&b.items()==3);
+ gv::ParticlePool pp(4);pp.spawn({0,0,0},{1,0,0},1);pp.update(0.5f);assert(pp.alive()==1&&pp.pool[0].pos.x==0.5f);
  return 0;}
