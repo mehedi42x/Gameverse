@@ -124,17 +124,325 @@ const VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const bounded = (v: number, max: number) => Math.abs(v) <= max;
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+
+// ---------------------------------------------------------------------------
+// Scene format v4 (backward compatible with v3). A v4 scene is
+// { format: "3d", version: 4, spawn, platforms, checkpoints, finish?,
+//   voidY, sky?, objects?, triggers?, rules? } — see docs/game-development.md.
+// v3 (format "3d", version 3 or absent) and legacy 2D scenes keep working
+// unchanged. The v4 fields (objects/triggers/sky/rules) are validated
+// whenever present, whatever the declared version, so a malformed or
+// protected payload can never slip through by omitting `version`.
+// ---------------------------------------------------------------------------
+export const MAX_SCENE_OBJECTS = 2000;
+export const MAX_SCENE_TRIGGERS = 200;
+export const SCENE_OBJECT_TYPES = [
+  "box", "sphere", "cylinder", "cone", "tree", "house", "rock",
+  "coin", "star", "npc", "enemy", "door", "sign",
+] as const;
+export const SCENE_OBJECT_TEXTURES = [
+  "none", "grass", "brick", "wood", "stone", "metal", "water", "lava", "checker",
+] as const;
+export const SCENE_ANIMATION_KINDS = ["none", "spin", "bob", "move", "bounce"] as const;
+export const SCENE_ANIMATION_AXES = ["x", "y", "z"] as const;
+export const SCENE_LOGIC_ACTIONS = [
+  "none", "collect", "damage", "heal", "win", "lose", "teleport", "message",
+] as const;
+export const SCENE_WIN_CONDITIONS = ["finish", "collect_all", "reach_score"] as const;
+
+/**
+ * Protected Boy/Girl system: model, rig, movement, animation, speed and
+ * jump are platform-controlled. Developers must not override them from a
+ * scene or a manifest — any attempt is rejected (never silently stripped),
+ * so the developer sees exactly what to remove. Keys are matched
+ * case-insensitively ignoring `_`/`-` (jumpPower, jump_power, Jump-Power).
+ * The one legitimate `speed` is an object's own animation speed
+ * (scene.objects[].animation.speed), and the one legitimate character
+ * declaration is a benign characterSystem block that only restates
+ * "platform-controlled" (as the auto-built manifest does).
+ */
+const PROTECTED_KEYS = new Set([
+  "character", "characters", "playercharacter", "playermodel", "boy", "girl",
+  "model", "rig", "movement", "controller", "charactercontroller", "avatar",
+  "speed", "walkspeed", "runspeed", "sprintspeed", "movespeed",
+  "movementspeed", "playerspeed", "characterspeed",
+  "jump", "jumppower", "jumpheight", "jumpvelocity",
+  "gravity", "gravityscale",
+  "animation", "animations", "animationlibrary",
+]);
+const normalizeKey = (k: string) => k.toLowerCase().replace(/[_-]/g, "");
+
+/**
+ * Game controls are completely engine-controlled: the joystick, jump,
+ * camera, chat and settings buttons and every other HUD control are owned
+ * by the platform. A scene/package/logic payload may not change, remove or
+ * replace them, so control/HUD/input override keys are rejected wherever
+ * they appear (top level, rules, object logic, manifest, ...).
+ */
+const CONTROL_KEYS = new Set([
+  "controls", "control", "hud", "joystick", "buttons", "button", "input",
+  "hudcontrols", "hudlayout", "controlbuttons", "controlscheme",
+  "touchcontrols", "mobilecontrols", "uicontrols", "buttonlayout",
+  "joystickbutton", "jumpbutton", "camerabutton", "cameracontrols",
+  "chatbutton", "settingsbutton",
+  "inputmapping", "inputbindings", "keybindings",
+]);
+
+/** True only for a characterSystem block that changes nothing. */
+function isBenignCharacterSystem(v: unknown): boolean {
+  if (!isRecord(v)) return false;
+  const allowed = new Set(["protected", "characters", "movement",
+    "animation", "model", "rig", "controller"]);
+  if (Object.keys(v).some((k) => !allowed.has(k))) return false;
+  if (v.protected !== undefined && v.protected !== true) return false;
+  if (v.characters !== undefined
+    && (!Array.isArray(v.characters)
+      || v.characters.some((c) => c !== "boy" && c !== "girl"))) return false;
+  return ["movement", "animation", "model", "rig", "controller"]
+    .every((k) => v[k] === undefined || v[k] === "platform-controlled");
+}
+
+function findProtectedField(
+  root: unknown, rootName: string, allowObjectAnimation: boolean,
+): string | null {
+  const walk = (value: unknown, path: string, segments: (string | number)[]): string | null => {
+    if (Array.isArray(value)) {
+      for (const [i, item] of value.entries()) {
+        const err = walk(item, `${path}[${i}]`, [...segments, i]);
+        if (err) return err;
+      }
+      return null;
+    }
+    if (!isRecord(value)) return null;
+    for (const [key, v] of Object.entries(value)) {
+      const norm = normalizeKey(key);
+      const childPath = `${path}.${key}`;
+      const childSegments = [...segments, key];
+      if (CONTROL_KEYS.has(norm)) {
+        return `${childPath} is protected: game controls are completely `
+          + "engine-controlled; developers cannot change, remove or replace "
+          + "the joystick, jump, camera, chat or settings buttons or any "
+          + "other HUD control. Remove this field.";
+      }
+      if (norm === "charactersystem") {
+        if (isBenignCharacterSystem(v)) continue; // restates platform control
+        return `${childPath}: the Boy/Girl character system is protected and `
+          + "platform-controlled; developers cannot change its model, rig, "
+          + "movement or animation";
+      }
+      // scene.objects[i].animation (and its .speed) animates that object,
+      // not the protected character, so it is the one allowed exception.
+      const isObjectAnimation = allowObjectAnimation
+        && segments.length === 2 && segments[0] === "objects"
+        && typeof segments[1] === "number" && norm === "animation";
+      const isObjectAnimationSpeed = allowObjectAnimation
+        && segments.length === 3 && segments[0] === "objects"
+        && typeof segments[1] === "number" && segments[2] === "animation"
+        && norm === "speed";
+      if (PROTECTED_KEYS.has(norm) && !isObjectAnimation && !isObjectAnimationSpeed) {
+        return `${childPath} is protected: Boy/Girl model, rig, movement, `
+          + "animation, speed, jump and gravity are platform-controlled and "
+          + "cannot be changed by a game. Remove this field.";
+      }
+      const err = walk(v, childPath, childSegments);
+      if (err) return err;
+    }
+    return null;
+  };
+  return walk(root, rootName, []);
+}
+
+/** Validate scene.objects (v4): decorative/interactive placed objects. */
+function validateSceneObjects(objects: unknown): string | null {
+  if (objects === undefined) return null;
+  if (!Array.isArray(objects) || objects.length > MAX_SCENE_OBJECTS) {
+    return `scene.objects must be an array of at most ${MAX_SCENE_OBJECTS} objects`;
+  }
+  const seenIds = new Set<string>();
+  for (const [i, raw] of objects.entries()) {
+    const at = `scene.objects[${i}]`;
+    if (!isRecord(raw)) return `${at} must be an object`;
+    const o = raw;
+    if (o.id !== undefined) {
+      const idOk = (typeof o.id === "string" && o.id.length >= 1 && o.id.length <= 64)
+        || (typeof o.id === "number" && Number.isInteger(o.id));
+      if (!idOk) return `${at}.id must be a string of 1-64 characters`;
+      const idKey = String(o.id);
+      if (seenIds.has(idKey)) return `${at}.id "${idKey}" is duplicated; object ids must be unique`;
+      seenIds.add(idKey);
+    }
+    if (typeof o.type !== "string"
+      || !(SCENE_OBJECT_TYPES as readonly string[]).includes(o.type)) {
+      return `${at}.type must be one of: ${SCENE_OBJECT_TYPES.join(", ")}`;
+    }
+    for (const axis of ["x", "y", "z"] as const) {
+      if (!isNum(o[axis]) || !bounded(o[axis], 1e6)) {
+        return `${at}.${axis} must be a finite number within ±1000000`;
+      }
+    }
+    for (const size of ["sx", "sy", "sz"] as const) {
+      if (o[size] !== undefined
+        && (!isNum(o[size]) || o[size] <= 0 || o[size] > 10000)) {
+        return `${at}.${size} must be a finite number with 0 < ${size} <= 10000`;
+      }
+    }
+    if (o.rotY !== undefined && (!isNum(o.rotY) || !bounded(o.rotY, 36000))) {
+      return `${at}.rotY must be a finite number within ±36000 (degrees)`;
+    }
+    if (o.color !== undefined
+      && (typeof o.color !== "string" || o.color.length < 1 || o.color.length > 32)) {
+      return `${at}.color must be a string of at most 32 characters (use hex, e.g. "#22c55e")`;
+    }
+    if (o.texture !== undefined
+      && (typeof o.texture !== "string"
+        || !(SCENE_OBJECT_TEXTURES as readonly string[]).includes(o.texture))) {
+      return `${at}.texture must be one of: ${SCENE_OBJECT_TEXTURES.join(", ")}`;
+    }
+    if (o.solid !== undefined && typeof o.solid !== "boolean") {
+      return `${at}.solid must be a boolean`;
+    }
+    if (o.animation !== undefined) {
+      if (!isRecord(o.animation)) return `${at}.animation must be an object`;
+      const a = o.animation;
+      if (a.kind !== undefined
+        && (typeof a.kind !== "string"
+          || !(SCENE_ANIMATION_KINDS as readonly string[]).includes(a.kind))) {
+        return `${at}.animation.kind must be one of: ${SCENE_ANIMATION_KINDS.join(", ")}`;
+      }
+      if (a.axis !== undefined
+        && (typeof a.axis !== "string"
+          || !(SCENE_ANIMATION_AXES as readonly string[]).includes(a.axis))) {
+        return `${at}.animation.axis must be one of: ${SCENE_ANIMATION_AXES.join(", ")}`;
+      }
+      if (a.distance !== undefined && (!isNum(a.distance) || !bounded(a.distance, 100000))) {
+        return `${at}.animation.distance must be a finite number within ±100000`;
+      }
+      if (a.speed !== undefined && (!isNum(a.speed) || !bounded(a.speed, 10000))) {
+        return `${at}.animation.speed must be a finite number within ±10000`;
+      }
+    }
+    if (o.logic !== undefined) {
+      if (!isRecord(o.logic)) return `${at}.logic must be an object`;
+      const l = o.logic;
+      if (l.onTouch !== undefined
+        && (typeof l.onTouch !== "string"
+          || !(SCENE_LOGIC_ACTIONS as readonly string[]).includes(l.onTouch))) {
+        return `${at}.logic.onTouch must be one of: ${SCENE_LOGIC_ACTIONS.join(", ")}`;
+      }
+      if (l.amount !== undefined && (!isNum(l.amount) || !bounded(l.amount, 1e6))) {
+        return `${at}.logic.amount must be a finite number within ±1000000`;
+      }
+      if (l.message !== undefined
+        && (typeof l.message !== "string" || l.message.length > 500)) {
+        return `${at}.logic.message must be a string of at most 500 characters`;
+      }
+      if (l.target !== undefined
+        && (typeof l.target !== "string" || l.target.length > 128)) {
+        return `${at}.logic.target must be a string of at most 128 characters`;
+      }
+    }
+  }
+  return null;
+}
+
+/** Validate scene.triggers (v4): invisible radius zones. */
+function validateSceneTriggers(triggers: unknown): string | null {
+  if (triggers === undefined) return null;
+  if (!Array.isArray(triggers) || triggers.length > MAX_SCENE_TRIGGERS) {
+    return `scene.triggers must be an array of at most ${MAX_SCENE_TRIGGERS} triggers`;
+  }
+  for (const [i, raw] of triggers.entries()) {
+    const at = `scene.triggers[${i}]`;
+    if (!isRecord(raw)) return `${at} must be an object`;
+    for (const axis of ["x", "y", "z"] as const) {
+      if (!isNum(raw[axis]) || !bounded(raw[axis], 1e6)) {
+        return `${at}.${axis} must be a finite number within ±1000000`;
+      }
+    }
+    if (!isNum(raw.r) || raw.r <= 0 || raw.r > 10000) {
+      return `${at}.r must be a finite number with 0 < r <= 10000`;
+    }
+    if (raw.action !== undefined
+      && (typeof raw.action !== "string" || raw.action.length < 1 || raw.action.length > 64)) {
+      return `${at}.action must be a string of 1-64 characters`;
+    }
+    if (raw.message !== undefined
+      && (typeof raw.message !== "string" || raw.message.length > 500)) {
+      return `${at}.message must be a string of at most 500 characters`;
+    }
+  }
+  return null;
+}
+
+/** Validate scene.sky (v4): background colour + fog. */
+function validateSceneSky(sky: unknown): string | null {
+  if (sky === undefined) return null;
+  if (!isRecord(sky)) return "scene.sky must be an object";
+  if (sky.color !== undefined
+    && (typeof sky.color !== "string" || !HEX_COLOR_RE.test(sky.color))) {
+    return 'scene.sky.color must be a hex colour such as "#87ceeb"';
+  }
+  if (sky.fogColor !== undefined
+    && (typeof sky.fogColor !== "string" || !HEX_COLOR_RE.test(sky.fogColor))) {
+    return 'scene.sky.fogColor must be a hex colour such as "#87ceeb"';
+  }
+  if (sky.fog !== undefined && (!isNum(sky.fog) || sky.fog < 0 || sky.fog > 100000)) {
+    return "scene.sky.fog must be a finite number between 0 and 100000";
+  }
+  return null;
+}
+
+/** Validate scene.rules (v4): win condition, lives, timer, score target. */
+function validateSceneRules(rules: unknown): string | null {
+  if (rules === undefined) return null;
+  if (!isRecord(rules)) return "scene.rules must be an object";
+  if (rules.winCondition !== undefined
+    && (typeof rules.winCondition !== "string"
+      || !(SCENE_WIN_CONDITIONS as readonly string[]).includes(rules.winCondition))) {
+    return `scene.rules.winCondition must be one of: ${SCENE_WIN_CONDITIONS.join(", ")}`;
+  }
+  if (rules.lives !== undefined
+    && (typeof rules.lives !== "number" || !Number.isInteger(rules.lives)
+      || rules.lives < 1 || rules.lives > 99)) {
+    return "scene.rules.lives must be an integer between 1 and 99";
+  }
+  if (rules.timerSec !== undefined
+    && (!isNum(rules.timerSec) || rules.timerSec < 0 || rules.timerSec > 86400)) {
+    return "scene.rules.timerSec must be a finite number between 0 and 86400 (0 = no timer)";
+  }
+  if (rules.scoreTarget !== undefined
+    && (!isNum(rules.scoreTarget) || rules.scoreTarget <= 0 || rules.scoreTarget > 1e9)) {
+    return "scene.rules.scoreTarget must be a finite number with 0 < scoreTarget <= 1000000000";
+  }
+  return null;
+}
 
 export function validateScene(scene: unknown): string | null {
   if (typeof scene !== "object" || scene === null || Array.isArray(scene)) {
     return "scene must be an object";
   }
   const o = scene as Record<string, unknown>;
-  // format "3d" = third-person 3D scene v3; absent/"2d" = legacy 2D scene.
+  // format "3d" = third-person 3D scene (v3, or v4 with version: 4);
+  // absent/"2d" = legacy 2D scene. `version` may be omitted for v3/legacy.
   const is3d = o.format === "3d";
   if (o.format !== undefined && o.format !== "3d" && o.format !== "2d") {
     return 'scene.format must be "3d" or "2d"';
   }
+  if (o.version !== undefined && o.version !== 3 && o.version !== 4) {
+    return "scene.version must be 3 or 4";
+  }
+  if ((o.version === 3 || o.version === 4) && !is3d) {
+    return 'scene.version 3 and 4 require scene.format "3d"';
+  }
+  const isV4 = o.version === 4;
+  // Protected Boy/Girl overrides are rejected wherever they appear
+  // (scene.rules.speed, scene.gravity, scene.character, ...), before any
+  // other check, so the error names the real problem.
+  const protectedErr = findProtectedField(o, "scene", true);
+  if (protectedErr) return protectedErr;
   const point = (v: unknown): v is Record<string, unknown> =>
     typeof v === "object" && v !== null && !Array.isArray(v)
     && isNum((v as Record<string, unknown>).x)
@@ -169,20 +477,29 @@ export function validateScene(scene: unknown): string | null {
   for (const [i, raw] of checkpoints.entries()) {
     if (!point(raw)) return `scene.checkpoints[${i}] must be ${pointShape} finite numbers`;
   }
-  const f = o.finish as Record<string, unknown> | undefined;
-  if (!f || !isNum(f.x) || !isNum(f.y) || !isNum(f.w) || !isNum(f.h)
-    || !bounded(f.x, 1e6) || !bounded(f.y, 1e6)
-    || f.w <= 0 || f.h <= 0 || f.w > 100000 || f.h > 100000
-    || (is3d && (!isNum(f.z) || !isNum(f.d) || !bounded(f.z, 1e6)
-      || f.d <= 0 || f.d > 100000))) {
-    return is3d
-      ? "scene.finish must be {x, y, z, w, d, h} with 0 < w,d,h <= 100000"
-      : "scene.finish must be {x, y, w, h} with 0 < w,h <= 100000";
+  // finish is required in v3/legacy (existing behaviour) and optional in
+  // v4, where collect_all / reach_score games may have no finish gate.
+  if (o.finish !== undefined || !isV4) {
+    const f = o.finish as Record<string, unknown> | undefined;
+    if (!f || !isNum(f.x) || !isNum(f.y) || !isNum(f.w) || !isNum(f.h)
+      || !bounded(f.x, 1e6) || !bounded(f.y, 1e6)
+      || f.w <= 0 || f.h <= 0 || f.w > 100000 || f.h > 100000
+      || (is3d && (!isNum(f.z) || !isNum(f.d) || !bounded(f.z, 1e6)
+        || f.d <= 0 || f.d > 100000))
+      || (f.color !== undefined && (typeof f.color !== "string" || f.color.length > 32))) {
+      return is3d
+        ? "scene.finish must be {x, y, z, w, d, h} with 0 < w,d,h <= 100000"
+        : "scene.finish must be {x, y, w, h} with 0 < w,h <= 100000";
+    }
   }
   if (o.voidY !== undefined && (!isNum(o.voidY) || !bounded(o.voidY, 1e6))) {
     return "scene.voidY must be a finite number";
   }
-  return null;
+  // v4 additions (validated whenever present — see note above).
+  return validateSceneSky(o.sky)
+    ?? validateSceneObjects(o.objects)
+    ?? validateSceneTriggers(o.triggers)
+    ?? validateSceneRules(o.rules);
 }
 
 export function validateDeployManifest(manifest: unknown, gameTitle: string): string | null {
@@ -230,6 +547,12 @@ export function validateDeployManifest(manifest: unknown, gameTitle: string): st
     } else if (Array.isArray(v)) stack.push(...v);
     else if (typeof v === "object" && v !== null) stack.push(...Object.values(v));
   }
+  // Protected override keys anywhere else in the manifest (speed,
+  // jumpPower, gravity, character, model, rig, movement, animation, ...)
+  // are rejected too; only the benign characterSystem block above may
+  // mention them, and only as "platform-controlled".
+  const protectedErr = findProtectedField(m, "manifest", false);
+  if (protectedErr) return protectedErr;
   // Full package manifests (formatVersion 1) get the shared validator too.
   if (m.formatVersion !== undefined) {
     const problems = validateManifest(m);
