@@ -680,20 +680,35 @@ function launchFailure(stage, err, gameInfo){
     || lastDetailsGameId;
   try {
     if (gid && state.games.some(function(x){ return x.id === gid; })) {
-      openDetails(gid); // safe return to the game's page (portrait)
+      openDetails(gid, true); // safe return to the game page (portrait)
     } else show("homeScreen");
   } catch(e) { try { show("homeScreen"); } catch(e2) {} }
   toast("Game could not open (" + stage + "): " + msg);
   crashHandling = false;
   return false;
 }
+/* Root-cause fix (auto-back bug): a window "error" /
+   "unhandledrejection" is NOT proof the game is unplayable. During
+   launch/gameplay these fire for non-fatal async subsystems —
+   lobby/voice/farm-server network calls, asset loads, orientation
+   promises, ResizeObserver noise — and the old handler turned ANY
+   of them into launchFailure(), i.e. Play opened the game and it
+   immediately bounced back to the details page. Fatal paths are
+   already handled where they occur: startGame() catch (scene/
+   world/graphics), and frame() after persistent render failure.
+   So this handler only logs (throttled toast outside the game);
+   it must never exit a running/launching game. */
+var _gvLastRuntimeToast = 0;
 window.__gvCrashHandler = function(msg, isRejection){
+  try { console.error("[GameVerse] runtime "
+    + (isRejection ? "rejection" : "error") + " (non-fatal):", msg); }
+  catch(e) {}
   var inGame = launchingGame || state.currentScreen === "gameScreen";
-  if (!inGame) {
-    if (!isRejection) toast("Something went wrong: " + msg);
-    return;
+  if (!inGame && !isRejection
+      && Date.now() - _gvLastRuntimeToast > 5000) {
+    _gvLastRuntimeToast = Date.now();
+    toast("Something went wrong: " + msg);
   }
-  launchFailure("runtime", new Error(msg));
 };
 function setOrientation(mode){
   // App screens portrait; gameplay landscape (user requirement).
@@ -864,7 +879,13 @@ function screenshotsFor(g){
   else shots.push("assets/welcome.webp");
   return shots.slice(0, 4);
 }
-function openDetails(id){
+function openDetails(id, force){
+  /* Never bounce out of a launching/running game: async callers
+     (deep link, loadGames pending id, invite accept, manifest
+     refresh) can resolve after Play was tapped. Only the fatal
+     launchFailure path passes force=true. */
+  if (!force && (launchingGame || state.currentScreen === "gameScreen"))
+    return;
   var g = state.games.filter(function(x){ return x.id === id; })[0];
   if (!g) return;
   lastDetailsGameId = id;
@@ -7470,6 +7491,7 @@ function startGame(gameInfo, sceneData){
     perfStats.cpuMs = 0; perfStats.drawMs = 0; perfStats.physMs = 0;
     perfStats.frameMs = 0; perfStats.fps = 0;
     cancelAnimationFrame(raf); lastTs = 0;
+    if (typeof _gvFrameFailStreak !== "undefined") _gvFrameFailStreak = 0;
     if (typeof _gvLastFrameAt !== "undefined") _gvLastFrameAt = Date.now();
     raf = requestAnimationFrame(frame);
     launchingGame = false;
@@ -9894,10 +9916,28 @@ function applyAdapt(level){
   adapt.cull = [1, 0.88, 0.78][level];
   resize();
 }
+/* A single bad frame (chunked geometry build racing an orientation
+   resize, a transient GL/DOM hiccup) must not exit the game — that
+   was the other half of the auto-back bug. Skip the bad frame and
+   keep the loop alive; only a persistent failure (every frame
+   throwing for ~3s) means the game is truly unplayable, and only
+   then return to the game page with the real error. */
+var _gvFrameFailStreak = 0;
 function frame(ts){
   if (!game) return;
-  try { frameInner(ts); }
-  catch(e) { launchFailure("render", e); } // toast + back to game page, no freeze/close
+  try { frameInner(ts); _gvFrameFailStreak = 0; }
+  catch(e) {
+    _gvFrameFailStreak++;
+    try { console.error("[GameVerse] frame error "
+      + _gvFrameFailStreak + ":", e); } catch(err) {}
+    if (_gvFrameFailStreak >= 180) {
+      _gvFrameFailStreak = 0;
+      launchFailure("render", e);
+      return;
+    }
+    lastTs = 0; physAcc = 0;
+    raf = requestAnimationFrame(frame);
+  }
 }
 function frameInner(ts){
   if (!game) return;
