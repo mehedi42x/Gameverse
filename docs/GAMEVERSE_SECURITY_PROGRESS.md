@@ -145,15 +145,15 @@ Honest statuses; COMPLETED only when implemented+tested. No prod deploy in this 
 - Task 128: IN PROGRESS
 - Task 129: IN PROGRESS
 - Task 130: IN PROGRESS
-## Tasks 131-138: NOT STARTED — security center pending
-- Task 131: NOT STARTED
-- Task 132: NOT STARTED
-- Task 133: NOT STARTED
-- Task 134: NOT STARTED
-- Task 135: NOT STARTED
-- Task 136: NOT STARTED
-- Task 137: NOT STARTED
-- Task 138: NOT STARTED
+## Tasks 131-138: IN PROGRESS — security_events/risk/admin endpoints added; dashboard UI pending
+- Task 131: IN PROGRESS
+- Task 132: IN PROGRESS
+- Task 133: IN PROGRESS
+- Task 134: IN PROGRESS
+- Task 135: IN PROGRESS
+- Task 136: IN PROGRESS
+- Task 137: IN PROGRESS
+- Task 138: IN PROGRESS
 ## Tasks 139-148: TESTING — security.test.ts + existing suites; device pending
 - Task 139: TESTING
 - Task 140: TESTING
@@ -173,11 +173,14 @@ Honest statuses; COMPLETED only when implemented+tested. No prod deploy in this 
 - Task 153: IN PROGRESS
 - Task 154: IN PROGRESS
 - Task 155: IN PROGRESS
-## Tasks 156-162: NOT STARTED — final validation after above
-- Task 156: NOT STARTED
-- Task 157: NOT STARTED
-- Task 158: NOT STARTED
-- Task 159: NOT STARTED
-- Task 160: NOT STARTED
-- Task 161: NOT STARTED
-- Task 162: NOT STARTED
+## Tasks 156-162: IN PROGRESS — final report draft; prod readiness NOT declared
+- Task 156: IN PROGRESS
+- Task 157: IN PROGRESS
+- Task 158: IN PROGRESS
+- Task 159: IN PROGRESS
+- Task 160: IN PROGRESS
+- Task 161: IN PROGRESS
+- Task 162: IN PROGRESS
+
+## Phase5-17 increment 2026-12-15
+Native bounds/isolation/SDK exact allowlist (ctest 6/6 Debug/Release/ASan+UBSan), backend package/anti-cheat/economy/audit/security-events (122/122 api-worker), Android manifest patch + CI permissions + CSP delta. Blockers: WASM runtime, migration 0015 not applied/deployed, PACKAGE_SIGNING_SECRET unset, MFA/email/Turnstile, SFU, device/load tests, release signing.
