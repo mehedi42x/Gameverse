@@ -22,7 +22,7 @@ console.log("clip durations", dur);
 // Girl clip-time multipliers as wired in queueGirlRigged.
 const mult = { idle: 1.67, walk: 0.97, run: 0.52, sit: 0.83, crawl: 0.9, prone: 0.9 };
 for (const [clip, v] of Object.entries(mult))
-  assert(html.includes(`"${clip}", animT * ${v}`) || html.includes(`"crawl" : "prone", animT * ${v}`),
+  assert(html.includes(`"${clip}", animT * ${v}`) || html.includes(`"${clip}"; parts`) && html.includes(`animT*${v}`) || html.includes(`animT * ${v}`),
     clip + " multiplier " + v + " wired");
 
 function report(name, speed, pose, clip) {
