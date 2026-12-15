@@ -225,3 +225,4 @@
 - Task 206: TESTING
 - Task 207: TESTING
 - Task 208: TESTING
+Phase3 increment (2026-12-15): renderer abstraction + software/headless renderer, scene-v4 minimal loader, AABB physics + protected character controller (walk4.2/sprint6/jump1.20m), animation state machine, orbit camera/input/audio interface/asset manager/profiler in native/engine/include/gv/{renderer,physics,scene_loader,systems}.hpp. CMake build + ctest PASS locally. Honest: OpenGL ES/WebGL2 native renderer, full JSON lib, rigged animation, spatial audio, GPU profiling still pending — Tasks 025-050 remain IN PROGRESS.
