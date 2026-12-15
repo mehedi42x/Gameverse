@@ -4226,7 +4226,7 @@ function prepareSceneRuntime(){ // (re)build v4 runtime state; safe on restart
   /* Perf: classify objects ONCE here. The frame loop used to re-run
      String(...).toLowerCase() + regex + full scans over every object
      every frame (902 objects in FarmVerse). */
-  scene._logicObjs = []; scene._boards = []; scene._assetObjs = [];
+  scene._logicObjs = []; scene._boards = []; scene._assetObjs = []; scene._storeSigns = [];
   scene._objIdxAll = [];
   for (var _oi = 0; _oi < scene._objs.length; _oi++) {
     var _o = scene._objs[_oi];
@@ -4247,6 +4247,13 @@ function prepareSceneRuntime(){ // (re)build v4 runtime state; safe on restart
     if (_o.type === "sign") {
       var _bm = /^board-land-(\d+)$/.exec(_o.id);
       if (_bm) { _o._boardSlot = Number(_bm[1]); scene._boards.push(_o); }
+    }
+    if (_o.type === "shop" || _o.type === "market") {
+      _o._storeLabel = String((_o.logic && _o.logic.message)
+        || (_o.type === "market" ? "SELL STORE" : "STORE")).toUpperCase();
+      _o._storeColor = _o.id === "decorstore" ? "#db2777"
+        : _o.type === "market" ? "#16a34a" : "#dc2626";
+      scene._storeSigns.push(_o);
     }
     if (_o.textureAssetId || _o.assetId || _o.modelAssetId)
       scene._assetObjs.push(_o);
@@ -7983,7 +7990,7 @@ function updateProfilerOverlay(){
 }
 /* Owner-board text: canvas texture on a quad ON the 3D board face
    (never a screen overlay). One cached texture per owner name. */
-var boardProg = null, boardLoc = {}, boardBuf = null, boardTexCache = {};
+var boardProg = null, boardLoc = {}, boardBuf = null, boardTexCache = {}, storeTexCache = {};
 function boardTexture(name){
   if (boardTexCache[name]) return boardTexCache[name];
   try { return boardTextureMake(name); }
@@ -8022,6 +8029,69 @@ function boardTextureMake(name){
   boardTexCache[name] = tex;
   return tex;
 }
+
+/* Store sign text: cart icon + name on the coloured sign board,
+   plus the hanging Open sign. Cached canvas textures, drawn as
+   quads on the 3D boards (never screen overlays). */
+function storeSignTexture(label, bg){
+  var key = label + "|" + bg;
+  if (storeTexCache[key]) return storeTexCache[key];
+  try {
+    var cv2 = document.createElement("canvas");
+    var open = label === "Open";
+    cv2.width = open ? 512 : 1024; cv2.height = open ? 320 : 224;
+    var c = cv2.getContext("2d"), W = cv2.width, H = cv2.height;
+    c.fillStyle = bg;
+    c.beginPath();
+    if (c.roundRect) c.roundRect(4, 4, W - 8, H - 8, 42); else c.rect(4, 4, W - 8, H - 8);
+    c.fill();
+    c.strokeStyle = "rgba(0,0,0,0.35)"; c.lineWidth = 8; c.stroke();
+    c.textBaseline = "middle";
+    if (open) {
+      c.fillStyle = "#ffffff"; c.textAlign = "center";
+      c.font = "900 150px system-ui, sans-serif";
+      c.fillText("Open", W/2, H/2 + 6);
+    } else {
+      /* Shopping-cart glyph drawn with strokes (no emoji/font risk). */
+      c.strokeStyle = "#ffffff"; c.lineWidth = 15; c.lineCap = "round";
+      c.beginPath();
+      c.moveTo(52, 62); c.lineTo(92, 62); c.lineTo(116, 142);
+      c.lineTo(196, 142); c.lineTo(214, 82); c.lineTo(104, 82);
+      c.stroke();
+      c.beginPath(); c.moveTo(122, 102); c.lineTo(206, 102);
+      c.moveTo(140, 82); c.lineTo(146, 142);
+      c.moveTo(172, 82); c.lineTo(172, 142); c.stroke();
+      c.fillStyle = "#ffffff";
+      [128, 186].forEach(function(wx){
+        c.beginPath(); c.arc(wx, 176, 17, 0, 7); c.fill(); });
+      var words = label.split(" ");
+      var last = words.pop(), first = words.join(" ");
+      var size = 118;
+      c.textAlign = "left";
+      var fit = function(){
+        c.font = "900 " + size + "px system-ui, sans-serif";
+        return c.measureText((first ? first + " " : "") + last).width;
+      };
+      while (fit() > W - 270 && size > 44) size -= 6;
+      var tx = 248;
+      if (first) {
+        c.fillStyle = "#ffffff"; c.fillText(first + " ", tx, H/2 + 4);
+        tx += c.measureText(first + " ").width;
+      }
+      c.fillStyle = "#fde047"; c.fillText(last, tx, H/2 + 4);
+    }
+    var tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv2);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    storeTexCache[key] = tex;
+    return tex;
+  } catch(e) { return null; }
+}
 function initBoardGL(shaderFn){
   var vs = "attribute vec3 aPos; attribute vec2 aUv;"
     + "uniform mat4 uMVP; varying vec2 vUv;"
@@ -8040,13 +8110,16 @@ function initBoardGL(shaderFn){
   if (boardBuf) { try { gl.deleteBuffer(boardBuf); } catch(e) {} }
   Object.keys(boardTexCache).forEach(function(k){
     try { gl.deleteTexture(boardTexCache[k]); } catch(e) {} });
+  Object.keys(storeTexCache).forEach(function(k){
+    try { gl.deleteTexture(storeTexCache[k]); } catch(e) {} });
   boardBuf = gl.createBuffer();
-  boardTexCache = {};
+  boardTexCache = {}; storeTexCache = {};
 }
 function drawBoards(mvp){
-  if (!boardProg || !farmCfg || !farmCfg.multiplayer) return 0;
-  var boards = scene._boards;
-  if (!boards || !boards.length) return 0;
+  if (!boardProg) return 0;
+  var boards = (farmCfg && farmCfg.multiplayer) ? scene._boards : [];
+  var stores = scene._storeSigns || [];
+  if ((!boards || !boards.length) && !stores.length) return 0;
   var calls = 0, range = drawDist();
   gl.disable(gl.CULL_FACE); // board quads are double-sided
   gl.useProgram(boardProg);
@@ -8058,7 +8131,7 @@ function drawBoards(mvp){
   gl.bindBuffer(gl.ARRAY_BUFFER, boardBuf);
   gl.vertexAttribPointer(boardLoc.pos, 3, gl.FLOAT, false, 20, 0);
   gl.vertexAttribPointer(boardLoc.uv, 2, gl.FLOAT, false, 20, 12);
-  for (var bi = 0; bi < boards.length; bi++) {
+  for (var bi = 0; bi < (boards ? boards.length : 0); bi++) {
     var o = boards[bi];
     var bdx = o.x - game.x, bdz = o.z - game.z;
     if (bdx * bdx + bdz * bdz > range * range) continue;
@@ -8083,6 +8156,38 @@ function drawBoards(mvp){
       q[20]=cx+qx*hw; q[21]=cy+hh; q[22]=cz+qz*hw; q[23]=1; q[24]=0;
       q[25]=cx-qx*hw; q[26]=cy+hh; q[27]=cz-qz*hw; q[28]=0; q[29]=0;
       gl.bufferData(gl.ARRAY_BUFFER, q, gl.DYNAMIC_DRAW);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      calls++;
+    }
+  }
+  for (var sti = 0; sti < stores.length; sti++) {
+    var so = stores[sti];
+    var sdx = so.x - game.x, sdz = so.z - game.z;
+    if (sdx * sdx + sdz * sdz > range * range) continue;
+    var syaw = so.rotY, sfx = Math.sin(syaw), sfz = Math.cos(syaw);
+    var srx = Math.cos(syaw), srz = -Math.sin(syaw);
+    var quads = [
+      { tex: storeSignTexture(so._storeLabel, so._storeColor),
+        lx: 0, ly: -so.sy/2 + 4.20, lz: so.sz/2 - 0.46,
+        hw: so.sx * 0.41, hh: 0.53 },
+      { tex: storeSignTexture("Open", "#a16207"),
+        lx: so.sx/2 + 0.44, ly: -so.sy/2 + 1.82, lz: so.sz/2 + 0.22,
+        hw: 0.61, hh: 0.37 }
+    ];
+    for (var qi = 0; qi < quads.length; qi++) {
+      var qq = quads[qi];
+      if (!qq.tex) continue;
+      var ccx = so.x + srx * qq.lx + sfx * qq.lz;
+      var ccz = so.z + srz * qq.lx + sfz * qq.lz;
+      var ccy = so.y + qq.ly, q2 = _boardQuad;
+      q2[0]=ccx-srx*qq.hw; q2[1]=ccy-qq.hh; q2[2]=ccz-srz*qq.hw; q2[3]=0; q2[4]=1;
+      q2[5]=ccx+srx*qq.hw; q2[6]=ccy-qq.hh; q2[7]=ccz+srz*qq.hw; q2[8]=1; q2[9]=1;
+      q2[10]=ccx+srx*qq.hw; q2[11]=ccy+qq.hh; q2[12]=ccz+srz*qq.hw; q2[13]=1; q2[14]=0;
+      q2[15]=ccx-srx*qq.hw; q2[16]=ccy-qq.hh; q2[17]=ccz-srz*qq.hw; q2[18]=0; q2[19]=1;
+      q2[20]=ccx+srx*qq.hw; q2[21]=ccy+qq.hh; q2[22]=ccz+srz*qq.hw; q2[23]=1; q2[24]=0;
+      q2[25]=ccx-srx*qq.hw; q2[26]=ccy+qq.hh; q2[27]=ccz-srz*qq.hw; q2[28]=0; q2[29]=0;
+      gl.bindTexture(gl.TEXTURE_2D, qq.tex);
+      gl.bufferData(gl.ARRAY_BUFFER, q2, gl.DYNAMIC_DRAW);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       calls++;
     }
@@ -8824,61 +8929,88 @@ function drawFigure(o, enemy){ // npc / enemy: simple cartoon figure (not Boy/Gi
          fixedCol("#f59e0b"), 9);                                        // cap button
   }
 }
-/* One enclosed shop room: four walls, flat roof, flush sign, central
-   doorway + two open windows in the front wall, counter and shelves
-   INSIDE the room. No veranda, porch, awning or front stall. */
+/* Mini-store design (owner reference image): one single room, wide
+   open front, striped scalloped awning, big coloured sign board,
+   counter + keeper + shelves inside, hanging Open sign. Every store
+   uses THIS design; only the paint palette changes. Geometry is
+   static merged once (no per-frame cost); collision stays the
+   object's solid AABB, so the player buys at the counter. */
 function drawStoreRoom(sx, sy, sz, wall, trim, accent, goods){
   var floorY = -sy/2, wallTop = floorY + 3.25, frontZ = sz/2 - 0.15;
-  curTex = 3;
-  oBox(0, floorY + 0.07, 0, sx, 0.14, sz, fixedCol("#b07a45")); // floor
-  curTex = 2;
-  oBox(0, floorY + 1.625, -sz/2 + 0.15, sx, 3.25, 0.3, wall);   // back
-  [-1,1].forEach(function(sd){
-    oBox(sd*(sx/2 - 0.15), floorY + 1.625, 0, 0.3, 3.25, sz, wall);
-    /* Front wall around a window opening (x 1.55..2.65, y 1.25..2.35):
-       sill, header and outer pier; inner pier is the door jamb. */
-    oBox(sd*2.10, floorY + 0.625, frontZ, 2.20, 1.25, 0.3, wall);
-    oBox(sd*2.10, floorY + 2.80, frontZ, 2.20, 0.90, 0.3, wall);
-    oBox(sd*2.925, floorY + 1.80, frontZ, 0.55, 1.10, 0.3, wall);
-    oBox(sd*1.275, floorY + 1.80, frontZ, 0.55, 1.10, 0.3, wall);
-    /* Window frame + mullions, flush with the wall. */
-    oBox(sd*2.10, floorY + 2.35, frontZ + 0.16, 1.24, 0.09, 0.06, trim);
-    oBox(sd*2.10, floorY + 1.25, frontZ + 0.16, 1.24, 0.09, 0.06, trim);
-    oBox(sd*2.10, floorY + 1.80, frontZ + 0.16, 0.07, 1.10, 0.06, trim);
-    oBox(sd*2.10, floorY + 1.80, frontZ + 0.16, 1.10, 0.06, 0.06, trim);
-    oBox(sd*1.08, floorY + 1.25, frontZ + 0.17, 0.14, 2.50, 0.08, trim);
-  });
-  oBox(0, floorY + 2.875, frontZ, 2.30, 0.75, 0.3, wall);       // door lintel
-  oBox(0, floorY + 2.54, frontZ + 0.17, 2.30, 0.14, 0.08, trim);
-  curTex = 5;
-  oBox(0, wallTop + 0.12, 0, sx + 0.24, 0.24, sz + 0.24, trim); // flat roof
+  var cream = fixedCol("#fff7e8"), warm = fixedCol("#fde8c8");
+  var white = fixedCol("#ffffff"), wood = fixedCol("#b07a45");
+  var woodD = fixedCol("#7c4a21"), woodL = fixedCol("#c98d54");
   curTex = 0;
-  oBox(0, wallTop + 0.52, frontZ + 0.02, sx*0.72, 0.62, 0.14,
-       fixedCol("#fef9c3"));                                    // flush sign
-  oBox(0, wallTop + 0.58, frontZ + 0.11, sx*0.48, 0.20, 0.04, trim);
-  oBox(0, wallTop + 0.38, frontZ + 0.11, sx*0.30, 0.10, 0.04, accent);
-  /* Interior: counter inside the room, shelves on the back wall. */
+  oBox(0, floorY + 0.06, 0.25, sx + 0.9, 0.12, sz + 1.1,
+       fixedCol("#9aa3b2"));                                    // base slab
   curTex = 3;
-  oBox(0, floorY + 0.62, sz*0.18, sx*0.78, 1.10, 0.62, fixedCol("#7c4a21"));
-  oBox(0, floorY + 1.22, sz*0.18, sx*0.84, 0.10, 0.78, fixedCol("#c98d54"));
-  for (var gi = 0; gi < 5; gi++) {
-    var gx = -sx*0.30 + gi*sx*0.15;
-    oBox(gx, floorY + 1.48, sz*0.18, 0.40, 0.42, 0.34, fixedCol("#e7c98a"));
+  oBox(0, floorY + 0.16, 0, sx, 0.10, sz, wood);                // floor
+  curTex = 0;
+  oBox(0, floorY + 1.625, -sz/2 + 0.15, sx, 3.25, 0.3, warm);   // back
+  [-1,1].forEach(function(sd){
+    oBox(sd*(sx/2 - 0.15), floorY + 1.625, 0, 0.3, 3.25, sz, cream);
+    /* Coloured corner pillars + base blocks (image: red pillars). */
+    oBox(sd*(sx/2 - 0.28), floorY + 1.55, frontZ, 0.56, 3.10, 0.42, trim);
+    oBox(sd*(sx/2 - 0.28), floorY + 0.22, frontZ + 0.04, 0.72, 0.44, 0.54, trim);
+    oBox(sd*(sx/2 - 0.28), floorY + 3.02, frontZ + 0.04, 0.72, 0.30, 0.54, trim);
+  });
+  oBox(0, wallTop - 0.18, frontZ, sx, 0.36, 0.34, cream);       // header
+  /* Warm interior glow panel + ceiling light. */
+  oBox(0, floorY + 3.08, sz*0.05, 1.7, 0.08, 0.55, fixedCol("#fff3b0"));
+  /* Roof slab in store colour, then the big sign board above it.
+     Sign TEXT is a cached canvas texture quad (drawStoreSigns). */
+  oBox(0, wallTop + 0.14, 0, sx + 0.55, 0.28, sz + 0.55, trim);
+  oBox(0, wallTop + 0.95, frontZ - 0.55, sx*0.86, 1.18, 0.30, trim);
+  oBox(0, wallTop + 0.95, frontZ - 0.36, sx*0.80, 1.02, 0.06, accent);
+  /* Striped scalloped awning: alternating colour/white sloped
+     stripes + half-round scallops along the front edge. */
+  var stripes = 10, awW = sx + 0.7, stripeW = awW / stripes;
+  for (var ai = 0; ai < stripes; ai++) {
+    var ax = -awW/2 + stripeW * (ai + 0.5);
+    var acol = ai % 2 ? white : trim;
+    oBox(ax, wallTop - 0.28, frontZ + 0.52, stripeW + 0.02, 0.10, 1.35,
+         acol, 0.42);
+    cSeg([ax, wallTop - 0.55, frontZ + 1.02],
+         [ax, wallTop - 0.55, frontZ + 1.16], stripeW * 0.52, acol, 8);
+  }
+  /* Counter across the open front (wood, image style) + top slab. */
+  curTex = 3;
+  oBox(0, floorY + 0.62, sz*0.20, sx*0.86, 1.10, 0.62, woodD);
+  oBox(0, floorY + 1.20, sz*0.20, sx*0.90, 0.10, 0.82, woodL);
+  for (var pi = 0; pi < 4; pi++)
+    oBox(-sx*0.32 + pi*sx*0.21, floorY + 0.62, sz*0.20 + 0.34,
+         sx*0.17, 0.86, 0.05, wood);
+  curTex = 0;
+  /* Cash register on the counter (right side, like the image). */
+  oBox(sx*0.30, floorY + 1.42, sz*0.20, 0.62, 0.36, 0.10,
+       fixedCol("#1f2430"));
+  oBox(sx*0.30, floorY + 1.28, sz*0.20 + 0.10, 0.66, 0.08, 0.42,
+       fixedCol("#2b303c"));
+  /* Shelves with colourful boxes on the left interior wall. */
+  for (var sh = 0; sh < 2; sh++) {
+    var shelfY = floorY + 1.55 + sh*0.85;
+    curTex = 3;
+    oBox(-sx/2 + 0.62, shelfY, -sz*0.08, 0.72, 0.08, sz*0.52, woodD);
     curTex = 0;
-    oSph(gx, floorY + 1.76, sz*0.18, 0.14, 0.12, 0.14,
-         fixedCol(goods[gi]), 9);
-    curTex = 3;
+    for (var si = 0; si < 4; si++)
+      oBox(-sx/2 + 0.62, shelfY + 0.27,
+           -sz*0.28 + si*sz*0.14, 0.52, 0.46, 0.40,
+           fixedCol(goods[(si + sh*2) % goods.length]));
   }
-  for (var sh = 0; sh < 3; sh++) {
-    var shelfY = floorY + 0.85 + sh*0.72;
-    oBox(0, shelfY, -sz/2 + 0.58, sx*0.82, 0.08, 0.48, fixedCol("#7c4a21"));
-    for (var si = 0; si < 6; si++) {
-      curTex = 0;
-      oBox(-sx*0.35 + si*sx*0.14, shelfY + 0.25, -sz/2 + 0.58,
-           0.36, 0.42, 0.36, fixedCol(goods[(si + sh) % goods.length]));
-    }
-    curTex = 3;
-  }
+  /* Goods crates on the counter left end. */
+  for (var gi = 0; gi < 3; gi++)
+    oBox(-sx*0.34 + gi*0.52, floorY + 1.46, sz*0.20, 0.44, 0.42, 0.40,
+         fixedCol(goods[gi % goods.length]));
+  /* Hanging Open sign on the right pillar: bracket + board.
+     "Open" text quad drawn by drawStoreSigns. */
+  oBox(sx/2 + 0.42, floorY + 2.62, frontZ + 0.30, 1.15, 0.10, 0.10,
+       fixedCol("#3b2f2f"));
+  oBox(sx/2 + 0.10, floorY + 2.42, frontZ + 0.30, 0.08, 0.42, 0.08,
+       fixedCol("#3b2f2f"));
+  oBox(sx/2 + 0.78, floorY + 2.42, frontZ + 0.30, 0.08, 0.42, 0.08,
+       fixedCol("#3b2f2f"));
+  oBox(sx/2 + 0.44, floorY + 1.82, frontZ + 0.30, 1.30, 0.82, 0.10,
+       fixedCol("#a16207"));
   curTex = 0;
 }
 function drawObject(o){
@@ -9012,17 +9144,17 @@ function drawObject(o){
       break; }
     case "shop": {
       if (o.id === "decorstore")
-        drawStoreRoom(sx, sy, sz, objCol(o, "#fdf2f8"), fixedCol("#9d174d"),
-          fixedCol("#ec4899"),
+        drawStoreRoom(sx, sy, sz, objCol(o, "#fdf2f8"), fixedCol("#db2777"),
+          fixedCol("#a855f7"),
           ["#ec4899","#a855f7","#f59e0b","#22c55e","#38bdf8"]);
       else
-        drawStoreRoom(sx, sy, sz, objCol(o, "#fef3c7"), fixedCol("#166534"),
-          fixedCol("#65a30d"),
+        drawStoreRoom(sx, sy, sz, objCol(o, "#fef3c7"), fixedCol("#dc2626"),
+          fixedCol("#991b1b"),
           ["#f97316","#dc2626","#eab308","#ec4899","#84cc16"]);
       break; }
     case "market": {
-      drawStoreRoom(sx, sy, sz, objCol(o, "#ffedd5"), fixedCol("#b45309"),
-        fixedCol("#dc2626"),
+      drawStoreRoom(sx, sy, sz, objCol(o, "#ffedd5"), fixedCol("#16a34a"),
+        fixedCol("#166534"),
         ["#ef4444","#f59e0b","#84cc16","#ec4899","#facc15"]);
       break; }
     case "barn": { // big red barn: gambrel-ish roof, X door, silo
