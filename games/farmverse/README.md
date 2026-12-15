@@ -1,10 +1,9 @@
 # FarmVerse
 
 A cozy **3D third-person farming game**: buy seeds at the seed shop with
-**Farm Coins**, plant them on **12 plots** in the fenced field, wait for
+**Farm Coins**, plant them on **24 small plots** (12 free, 12 purchasable expansion) in the fenced field, wait for
 them to grow, harvest, and sell at the farmers market. Selling earns
-Farm Coins and progress toward unlocking better crops (10 crops, unlock
-levels 1–10). Open-ended: no timer, no finish gate, 99 lives.
+Farm Coins and progress toward unlocking better crops (16 crops incl. 6 premium, unlock levels 1–16; rare golden ×5 / diamond ×20 mutations). Open-ended: no timer, no finish gate, no lives/health bar.
 
 Farm Coins are this game's own in-game currency only — not GV Coin and
 not real money. Starting balance: **500 Farm Coins**.
@@ -103,14 +102,14 @@ account. FarmVerse is deployed like any other developer game:
 2. Developer Portal → create a game draft titled **FarmVerse**
    (or open the existing game to deploy a new version of it).
 3. In that game's **Deploy a version** form, upload `scene.json` from this
-   folder (version `1.1.0`) and deploy. The manifest is auto-built from the
+   folder (version `1.2.0`) and deploy. The manifest is auto-built from the
    game title with the protected Boy/Girl character system.
 4. Click **Publish** on the deployed version.
 5. The game then appears in the Android app's Games list; tapping Play
    fetches `GET /api/games/:id/scene` and runs the platform's generic 3D
    third-person runtime on this scene data.
 
-- `manifest.json` — reference game metadata (v1.1.0). `maxPlayers: 50` is
+- `manifest.json` — reference game metadata (v1.2.0). `maxPlayers: 50` is
   the platform room target.
 - `scene.json` — spawn, farm layout, objects and the `farming` contract.
   This file is the deployable source of truth; it is not embedded in
