@@ -210,3 +210,69 @@ export function ed25519PackageVerifier(
   return (contentHash, signature) =>
     verifyEd25519PackageSignature(publicKeyHex, contentHash, signature);
 }
+
+// ---------------------------------------------------------------------------
+// Server-side Ed25519 signing (dual-sign alongside the HMAC signature).
+//
+// Env (Worker secrets/vars — set with `wrangler secret put`, never commit
+// values; none are set by this code):
+//   PACKAGE_ED25519_PRIVATE_KEY_PKCS8_B64  base64 PKCS#8 DER Ed25519
+//                                          private key (SECRET)
+//   PACKAGE_ED25519_PUBLIC_KEY_HEX         32-byte raw public key, hex
+//                                          (safe to serve; clients pin it)
+// The signed payload is the lowercase hex content hash, exactly like the
+// HMAC scheme, so verifyEd25519PackageSignature above verifies it.
+// Signing fails soft to null (unset/invalid key, malformed hash,
+// unsupported runtime): the manifest then carries signatureEd25519: null
+// and must not claim asymmetric authenticity. The private key is only
+// ever imported into WebCrypto as non-extractable and never returned,
+// logged or included in any response.
+// ---------------------------------------------------------------------------
+
+function bytesToHex(bytes: Uint8Array): string {
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Normalised 32-byte public key hex, or null when unset/malformed. */
+export function normalizeEd25519PublicKeyHex(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const hex = value.trim().toLowerCase();
+  return /^[0-9a-f]{64}$/.test(hex) ? hex : null;
+}
+
+/**
+ * Sign the hex content hash with the PKCS#8 (base64) Ed25519 private key.
+ * Returns the 64-byte signature hex-encoded, or null when the key is
+ * unset/invalid or the hash is malformed.
+ */
+export async function signEd25519PackageHash(
+  privateKeyPkcs8B64: unknown,
+  contentHash: unknown,
+): Promise<string | null> {
+  if (typeof privateKeyPkcs8B64 !== "string" || !privateKeyPkcs8B64.trim()) {
+    return null;
+  }
+  if (typeof contentHash !== "string") return null;
+  const hash = contentHash.toLowerCase();
+  if (!SHA256_HEX_RE.test(hash)) return null;
+  try {
+    const compact = privateKeyPkcs8B64.replace(/\s+/g, "");
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(compact) || compact.length % 4 !== 0) {
+      return null;
+    }
+    const bin = atob(compact);
+    const der = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) der[i] = bin.charCodeAt(i);
+    const key = await crypto.subtle.importKey(
+      "pkcs8", der as BufferSource, { name: "Ed25519" }, false, ["sign"],
+    );
+    const signature = await crypto.subtle.sign(
+      { name: "Ed25519" }, key,
+      new TextEncoder().encode(hash) as BufferSource,
+    );
+    const hex = bytesToHex(new Uint8Array(signature));
+    return hex.length === 128 ? hex : null;
+  } catch {
+    return null;
+  }
+}

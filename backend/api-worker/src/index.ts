@@ -48,14 +48,40 @@ export {
   generateRecoveryCodes, hashRecoveryCode, hashRecoveryCodes,
   verifyRecoveryCode, consumeRecoveryCode,
 } from "./mfa.ts";
+import {
+  extractFarmConfig, farmActionFingerprint, publicFarmState,
+  validateFarmState, initialFarmState, applyFarmAction,
+  type FarmConfig, type FarmState,
+} from "./farm-authority.ts";
 export {
   validateFarmConfig, validateFarmState, initialFarmState,
-  farmPlotStatus, applyFarmAction,
+  farmPlotStatus, applyFarmAction, extractFarmConfig,
+  farmActionFingerprint, publicFarmState,
 } from "./farm-authority.ts";
+import {
+  normalizeNotification, parsePagination, publicNotification,
+  type NotificationInput, type NotificationRow,
+} from "./notifications.ts";
+export {
+  NOTIFICATION_TYPES, normalizeNotification, parsePagination,
+  publicNotification,
+} from "./notifications.ts";
+import {
+  validateAssetUpload, decodeBase64Asset, assetSha256, assetR2Key,
+  publicAsset, MAX_ASSET_BYTES, type GameAssetRow,
+} from "./assets.ts";
+export {
+  validateAssetUpload, decodeBase64Asset, assetR2Key, publicAsset,
+  MAX_ASSET_BYTES,
+} from "./assets.ts";
+import {
+  signEd25519PackageHash, normalizeEd25519PublicKeyHex,
+} from "./package-verify.ts";
 export {
   verifyPackageClient, signaturePolicyDecision,
   isWellFormedPackageSignature, verifyEd25519PackageSignature,
-  ed25519PackageVerifier,
+  ed25519PackageVerifier, signEd25519PackageHash,
+  normalizeEd25519PublicKeyHex,
 } from "./package-verify.ts";
 
 export interface Env {
@@ -74,6 +100,14 @@ export interface Env {
   ROOMS?: DurableObjectNamespace;
   /** Optional HMAC secret for package signatures. */
   PACKAGE_SIGNING_SECRET?: string;
+  /** Optional Ed25519 dual-signing key: base64 PKCS#8 DER private key.
+   *  Worker SECRET (`wrangler secret put
+   *  PACKAGE_ED25519_PRIVATE_KEY_PKCS8_B64`); never commit a value and
+   *  never serve it. Unset/invalid => signatureEd25519 is null. */
+  PACKAGE_ED25519_PRIVATE_KEY_PKCS8_B64?: string;
+  /** Optional Ed25519 public key: 32 raw bytes hex. Safe to serve in
+   *  manifests (signaturePublicKeyHex) so clients can pin/verify. */
+  PACKAGE_ED25519_PUBLIC_KEY_HEX?: string;
 }
 
 const SESSION_DAYS = 30;
@@ -104,6 +138,28 @@ export function rateLimited(key:string, limit:number, windowMs:number, now=Date.
 export async function packageSignature(env:Env, contentHash:string):Promise<string|null>{
   if(!env.PACKAGE_SIGNING_SECRET) return null;
   return signPackageHash(env.PACKAGE_SIGNING_SECRET, contentHash);
+}
+
+/**
+ * Package manifest + dual signatures (additive): the existing HMAC
+ * `signature`, plus `signatureEd25519` / `signaturePublicKeyHex` (both
+ * null when the Ed25519 env is unset/invalid — unsigned is reported
+ * honestly, never faked). The private key never leaves this function.
+ */
+export async function signedManifest<T extends { contentHash: string | null }>(
+  env: Env, manifest: T,
+) {
+  const hash = manifest.contentHash;
+  return {
+    ...manifest,
+    signature: hash ? await packageSignature(env, hash) : null,
+    signatureEd25519: hash
+      ? await signEd25519PackageHash(
+          env.PACKAGE_ED25519_PRIVATE_KEY_PKCS8_B64, hash)
+      : null,
+    signaturePublicKeyHex:
+      normalizeEd25519PublicKeyHex(env.PACKAGE_ED25519_PUBLIC_KEY_HEX),
+  };
 }
 
 async function body(req: Request): Promise<Record<string, unknown>> {
@@ -188,6 +244,32 @@ export async function recordSecurityEvent(
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(newId(), e.category, e.severity, e.action, e.actorId,
       e.targetType, e.targetId, e.detail).run();
+    return true;
+  } catch { return false; }
+}
+
+/** True when a query failed only because a migration has not run yet. */
+function isMissingTable(e: unknown): boolean {
+  return /no such table/i.test(String(e));
+}
+
+/**
+ * Best-effort in-app notification (migration 0017). Never fails the
+ * request it describes: pre-migration DBs and invalid inputs simply
+ * skip it. In-app inbox only — no push provider is wired.
+ */
+export async function createNotification(
+  env: Env, input: NotificationInput,
+): Promise<boolean> {
+  const n = normalizeNotification(input);
+  if (!n) return false;
+  try {
+    await env.DB.prepare(
+      `INSERT INTO notifications
+         (id, user_id, actor_id, type, title, body, data_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(newId(), n.userId, n.actorId, n.type, n.title, n.body,
+      n.dataJson).run();
     return true;
   } catch { return false; }
 }
@@ -2267,12 +2349,10 @@ export default {
           }
           return reply(json({ ok: true, versions }));
         }
-        // latest | manifest (signature is null when no signing secret is
+        // latest | manifest (signatures are null when no signing key is
         // configured — unsigned is reported honestly, never faked)
-        const signature = pkg.manifest.contentHash
-          ? await packageSignature(env, pkg.manifest.contentHash) : null;
         return reply(json({ ok: true,
-          manifest: { ...pkg.manifest, signature } }));
+          manifest: await signedManifest(env, pkg.manifest) }));
       }
 
       const downloadSessionMatch = /^\/api\/games\/([^/]+)\/download-session$/.exec(path);
@@ -2289,7 +2369,8 @@ export default {
            VALUES (?, ?, ?, ?, 'created', ?)`,
         ).bind(downloadId, user.id, pkg.game.id, pkg.version.id, expiresAt).run();
         return reply(json({ ok: true, downloadId, expiresAt,
-          manifest: pkg.manifest, downloadUrl: pkg.manifest.downloadUrl }, 201));
+          manifest: await signedManifest(env, pkg.manifest),
+          downloadUrl: pkg.manifest.downloadUrl }, 201));
       }
 
       const installRecordMatch = /^\/api\/games\/([^/]+)\/install-record$/.exec(path);
@@ -2376,7 +2457,7 @@ export default {
         return reply(json({ ok: true,
           updateAvailable: installedVersion !== pkg.version.version,
           installedVersion, latestVersion: pkg.version.version,
-          manifest: pkg.manifest }));
+          manifest: await signedManifest(env, pkg.manifest) }));
       }
 
       const rollbackMatch = /^\/api\/developer\/games\/([^/]+)\/rollback$/.exec(path);
@@ -2489,6 +2570,420 @@ export default {
         return reply(json({ ok: true, version: nextVersion }));
       }
 
+      // ---- Server-authoritative farm (migration 0016) ------------------
+      // GET  /api/player/games/:id/farm/state
+      // POST /api/player/games/:id/farm/action
+      //   body: the action itself {type, plotId?/cropId?, quantity?,
+      //   idempotencyKey} (or {action: {...}}). Prices/growth/yields come
+      //   ONLY from the published scene's farming block; growth uses
+      //   server time. This is separate from player_game_saves, which is
+      //   untouched. Pre-migration: 503.
+      const farmMatch =
+        /^\/api\/player\/games\/([^/]+)\/farm\/(state|action)$/.exec(path);
+      if (farmMatch
+        && ((farmMatch[2] === "state" && req.method === "GET")
+          || (farmMatch[2] === "action" && req.method === "POST"))) {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const gameId = farmMatch[1];
+        const row = await env.DB.prepare(
+          `SELECT g.id, v.scene_json
+             FROM games g JOIN game_versions v ON v.id = g.current_version_id
+            WHERE g.id = ? AND g.status = 'published'
+              AND v.status = 'published'`,
+        ).bind(gameId).first<{ id: string; scene_json: string | null }>();
+        if (!row || !row.scene_json) {
+          return reply(fail(404, "Game not found or not published"));
+        }
+        const extraction = extractFarmConfig(row.scene_json);
+        if (!extraction.ok) {
+          return reply(fail(
+            extraction.code === "farming_disabled" ? 404 : 422,
+            extraction.reason));
+        }
+        const { config, currencyName } = extraction.extracted;
+        const serverNowMs = Date.now();
+        const farmView = (state: FarmState, version: number) => ({
+          ok: true, gameId, version, serverNowMs, currencyName,
+          config: {
+            crops: config.crops, plotIds: config.plotIds,
+            startingCoins: config.startingCoins,
+          },
+          state: publicFarmState(state, config, serverNowMs),
+        });
+
+        interface FarmRow {
+          balance: number; level: number; state_json: string;
+          version: number;
+        }
+        let farmRow: FarmRow | null;
+        try {
+          farmRow = await env.DB.prepare(
+            `SELECT balance, level, state_json, version FROM farm_state
+              WHERE user_id = ? AND game_id = ?`,
+          ).bind(user.id, gameId).first<FarmRow>();
+          if (!farmRow) {
+            const initial = initialFarmState(config);
+            await env.DB.prepare(
+              `INSERT INTO farm_state
+                 (user_id, game_id, balance, level, state_json, version)
+               VALUES (?, ?, ?, ?, ?, 1)
+               ON CONFLICT(user_id, game_id) DO NOTHING`,
+            ).bind(user.id, gameId, initial.balance, initial.level,
+              JSON.stringify(initial)).run();
+            farmRow = await env.DB.prepare(
+              `SELECT balance, level, state_json, version FROM farm_state
+                WHERE user_id = ? AND game_id = ?`,
+            ).bind(user.id, gameId).first<FarmRow>();
+          }
+        } catch (e) {
+          if (isMissingTable(e)) {
+            return reply(fail(503,
+              "Server farm is not available yet (migration 0016 pending)"));
+          }
+          throw e;
+        }
+        if (!farmRow) return reply(fail(503, "Server farm state unavailable"));
+        let state: FarmState;
+        try {
+          state = JSON.parse(farmRow.state_json) as FarmState;
+        } catch {
+          return reply(fail(409,
+            "Stored farm state is corrupt; it was left untouched"));
+        }
+        // Scene updates may add plots (missing = empty) but removing a
+        // plot that exists in state is a config conflict, never a
+        // silent crop deletion.
+        if (state && typeof state === "object" && state.plots
+          && typeof state.plots === "object") {
+          const unknown = Object.keys(state.plots)
+            .filter((id) => !config.plotIds.includes(id));
+          if (unknown.length) {
+            return reply(fail(409,
+              "Published farm plots changed; stored state needs migration"));
+          }
+          for (const plotId of config.plotIds) {
+            state.plots[plotId] ??= { status: "empty" };
+          }
+        }
+        const stateProblems = validateFarmState(state, config);
+        if (stateProblems.length) {
+          return reply(fail(409,
+            `Stored farm state is invalid: ${stateProblems[0]}`));
+        }
+        if (farmMatch[2] === "state") {
+          return reply(json(farmView(state, farmRow.version)));
+        }
+
+        const b = await body(req);
+        const action = isRecord(b.action) ? b.action : b;
+        // Ledger replay check first: covers keys pruned from in-state
+        // memory. Same key + same fingerprint = replay; different
+        // payload = conflict. (UNIQUE constraint is the backstop.)
+        const fingerprint = farmActionFingerprint(action);
+        const idemKey = typeof action.idempotencyKey === "string"
+          ? action.idempotencyKey : null;
+        if (idemKey && fingerprint) {
+          let prior: { fingerprint: string | null } | null;
+          try {
+            prior = await env.DB.prepare(
+              `SELECT fingerprint FROM farm_ledger
+                WHERE user_id = ? AND game_id = ? AND idempotency_key = ?`,
+            ).bind(user.id, gameId, idemKey)
+              .first<{ fingerprint: string | null }>();
+          } catch (e) {
+            if (isMissingTable(e)) {
+              return reply(fail(503,
+                "Server farm is not available yet (migration 0016 pending)"));
+            }
+            throw e;
+          }
+          if (prior) {
+            if (prior.fingerprint && prior.fingerprint !== fingerprint) {
+              return reply(json({ ok: false,
+                error: "Idempotency key already used with a different payload",
+                code: "idempotency_conflict" }, 409));
+            }
+            return reply(json({ ...farmView(state, farmRow.version),
+              replayed: true, delta: 0, balanceAfter: state.balance }));
+          }
+        }
+        const result = applyFarmAction(state, config, action, serverNowMs);
+        if (!result.ok) {
+          const status = result.code === "idempotency_conflict" ? 409
+            : result.code === "invalid_config" ? 422
+            : ["invalid_action", "unknown_plot", "unknown_crop"]
+                .includes(result.code) ? 400
+            : 409;
+          return reply(json({ ok: false, error: result.reason,
+            code: result.code,
+            ...(result.readyAtMs !== undefined
+              ? { readyAtMs: result.readyAtMs } : {}) }, status));
+        }
+        if (result.replayed) {
+          return reply(json({ ...farmView(state, farmRow.version),
+            replayed: true, delta: 0, balanceAfter: state.balance }));
+        }
+        const nextStateJson = JSON.stringify(result.state);
+        const nextVersion = farmRow.version + 1;
+        let batchResults: { meta?: { changes?: number } }[];
+        try {
+          // Atomic: optimistic-version state update + ledger append.
+          // The ledger insert is conditional on THIS update having
+          // landed (version + exact state_json), so a lost race writes
+          // neither a state change nor a ledger row.
+          batchResults = await env.DB.batch([
+            env.DB.prepare(
+              `UPDATE farm_state
+                  SET balance = ?, level = ?, state_json = ?,
+                      version = ?, updated_at = datetime('now')
+                WHERE user_id = ? AND game_id = ? AND version = ?`,
+            ).bind(result.state.balance, result.state.level, nextStateJson,
+              nextVersion, user.id, gameId, farmRow.version),
+            env.DB.prepare(
+              `INSERT INTO farm_ledger
+                 (id, user_id, game_id, idempotency_key, action, plot_id,
+                  crop_id, quantity, delta, balance_after, fingerprint)
+               SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                WHERE EXISTS (SELECT 1 FROM farm_state
+                               WHERE user_id = ? AND game_id = ?
+                                 AND version = ? AND state_json = ?)`,
+            ).bind(newId(), user.id, gameId, result.event.idempotencyKey,
+              result.event.action, result.event.plotId,
+              result.event.cropId, result.event.quantity, result.delta,
+              result.balanceAfter, fingerprint,
+              user.id, gameId, nextVersion, nextStateJson),
+          ]) as { meta?: { changes?: number } }[];
+        } catch (e) {
+          if (isMissingTable(e)) {
+            return reply(fail(503,
+              "Server farm is not available yet (migration 0016 pending)"));
+          }
+          if (/UNIQUE/i.test(String(e))) {
+            return reply(json({ ok: false,
+              error: "Idempotency key already used",
+              code: "idempotency_conflict" }, 409));
+          }
+          throw e;
+        }
+        if ((batchResults[0]?.meta?.changes ?? 0) !== 1
+          || (batchResults[1]?.meta?.changes ?? 0) !== 1) {
+          return reply(json({ ok: false,
+            error: "Farm state changed concurrently; reload and retry",
+            code: "version_conflict" }, 409));
+        }
+        return reply(json({ ...farmView(result.state, nextVersion),
+          replayed: false, delta: result.delta,
+          balanceAfter: result.balanceAfter, event: result.event }));
+      }
+
+      // ---- Notifications inbox (migration 0017, in-app only) ----------
+      // GET  /api/notifications?limit&offset
+      // GET  /api/notifications/unread-count
+      // POST /api/notifications/:id/read
+      // POST /api/notifications/read-all
+      // Own rows only. Pre-migration: reads degrade to empty/0 with
+      // unavailable: true; writes answer 503. No push provider exists.
+      if (path === "/api/notifications" || path.startsWith("/api/notifications/")) {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const unavailable = { unavailable: true,
+          error: "Notifications are not available yet (migration 0017 pending)" };
+        if (path === "/api/notifications" && req.method === "GET") {
+          const page = parsePagination(
+            url.searchParams.get("limit"), url.searchParams.get("offset"));
+          if (!page.ok) return reply(fail(400, page.reason));
+          try {
+            const { results } = await env.DB.prepare(
+              `SELECT * FROM notifications WHERE user_id = ?
+                ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+            ).bind(user.id, page.limit, page.offset)
+              .all<NotificationRow>();
+            const counts = await env.DB.prepare(
+              `SELECT COUNT(*) AS total,
+                      COALESCE(SUM(CASE WHEN is_read = 0 THEN 1 ELSE 0 END), 0)
+                        AS unread
+                 FROM notifications WHERE user_id = ?`,
+            ).bind(user.id).first<{ total: number; unread: number }>();
+            return reply(json({ ok: true,
+              notifications: (results ?? []).map(publicNotification),
+              limit: page.limit, offset: page.offset,
+              total: counts?.total ?? 0,
+              unreadCount: counts?.unread ?? 0 }));
+          } catch (e) {
+            if (!isMissingTable(e)) throw e;
+            return reply(json({ ok: true, notifications: [],
+              limit: page.limit, offset: page.offset,
+              total: 0, unreadCount: 0, ...unavailable }));
+          }
+        }
+        if (path === "/api/notifications/unread-count" && req.method === "GET") {
+          try {
+            const row = await env.DB.prepare(
+              `SELECT COUNT(*) AS n FROM notifications
+                WHERE user_id = ? AND is_read = 0`,
+            ).bind(user.id).first<{ n: number }>();
+            return reply(json({ ok: true, unreadCount: row?.n ?? 0 }));
+          } catch (e) {
+            if (!isMissingTable(e)) throw e;
+            return reply(json({ ok: true, unreadCount: 0, ...unavailable }));
+          }
+        }
+        if (path === "/api/notifications/read-all" && req.method === "POST") {
+          try {
+            const r = await env.DB.prepare(
+              `UPDATE notifications
+                  SET is_read = 1, read_at = datetime('now')
+                WHERE user_id = ? AND is_read = 0`,
+            ).bind(user.id).run();
+            return reply(json({ ok: true,
+              markedRead: r.meta?.changes ?? 0, unreadCount: 0 }));
+          } catch (e) {
+            if (!isMissingTable(e)) throw e;
+            return reply(json({ ok: false, ...unavailable }, 503));
+          }
+        }
+        const notifReadMatch =
+          /^\/api\/notifications\/([^/]+)\/read$/.exec(path);
+        if (notifReadMatch && req.method === "POST") {
+          try {
+            const r = await env.DB.prepare(
+              `UPDATE notifications
+                  SET is_read = 1,
+                      read_at = COALESCE(read_at, datetime('now'))
+                WHERE id = ? AND user_id = ?`,
+            ).bind(notifReadMatch[1], user.id).run();
+            if (!r.meta?.changes) {
+              return reply(fail(404, "Notification not found"));
+            }
+            const row = await env.DB.prepare(
+              `SELECT COUNT(*) AS n FROM notifications
+                WHERE user_id = ? AND is_read = 0`,
+            ).bind(user.id).first<{ n: number }>();
+            return reply(json({ ok: true, id: notifReadMatch[1],
+              isRead: true, unreadCount: row?.n ?? 0 }));
+          } catch (e) {
+            if (!isMissingTable(e)) throw e;
+            return reply(json({ ok: false, ...unavailable }, 503));
+          }
+        }
+        return reply(fail(404, "Not found"));
+      }
+
+      // ---- Developer binary assets (migration 0017 + R2 PACKAGES) -----
+      // POST /api/developer/games/:id/assets
+      //   JSON { name, contentType?, dataBase64 } — decoded cap 2MB,
+      //   larger = 413 (no multipart/presigned flow yet).
+      // GET  /api/developer/games/:id/assets?limit&offset -> {assets:[...]}
+      // Owner only. Bytes -> R2 assets/<gameId>/<sha256>-<basename>;
+      // metadata -> game_assets. No R2 binding / pre-migration: upload
+      // 503; list degrades to empty pre-migration.
+      const assetsMatch =
+        /^\/api\/developer\/games\/([^/]+)\/assets$/.exec(path);
+      if (assetsMatch && (req.method === "GET" || req.method === "POST")) {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        if (user.developer_enabled !== 1) {
+          return reply(fail(403, "Enable developer access first"));
+        }
+        const game = await env.DB.prepare("SELECT * FROM games WHERE id = ?")
+          .bind(assetsMatch[1]).first<GameRow>();
+        if (!game) return reply(fail(404, "Game not found"));
+        if (game.developer_id !== user.id) {
+          return reply(fail(403, "You can only manage assets for your own games"));
+        }
+        if (req.method === "GET") {
+          const page = parsePagination(
+            url.searchParams.get("limit"), url.searchParams.get("offset"),
+            50, 200);
+          if (!page.ok) return reply(fail(400, page.reason));
+          try {
+            const { results } = await env.DB.prepare(
+              `SELECT * FROM game_assets WHERE game_id = ?
+                ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+            ).bind(game.id, page.limit, page.offset).all<GameAssetRow>();
+            return reply(json({ ok: true,
+              assets: (results ?? []).map(publicAsset),
+              limit: page.limit, offset: page.offset }));
+          } catch (e) {
+            if (!isMissingTable(e)) throw e;
+            return reply(json({ ok: true, assets: [],
+              limit: page.limit, offset: page.offset, unavailable: true,
+              error: "Assets are not available yet (migration 0017 pending)" }));
+          }
+        }
+        // POST upload. Validate everything before touching R2/DB.
+        const b = await body(req);
+        const decoded = decodeBase64Asset(b.dataBase64, MAX_ASSET_BYTES);
+        if (!decoded.ok) return reply(fail(decoded.status, decoded.reason));
+        const valid = validateAssetUpload({
+          name: b.name, contentType: b.contentType, bytes: decoded.bytes,
+        });
+        if (!valid.ok) return reply(fail(valid.status, valid.reason));
+        if (!env.PACKAGES) {
+          return reply(fail(503,
+            "Asset storage is not configured (R2 PACKAGES binding missing)"));
+        }
+        const sha256 = await assetSha256(decoded.bytes);
+        let existing: GameAssetRow | null;
+        try {
+          existing = await env.DB.prepare(
+            `SELECT * FROM game_assets
+              WHERE game_id = ? AND sha256 = ? AND name = ?`,
+          ).bind(game.id, sha256, valid.name).first<GameAssetRow>();
+        } catch (e) {
+          if (!isMissingTable(e)) throw e;
+          return reply(fail(503,
+            "Assets are not available yet (migration 0017 pending)"));
+        }
+        if (existing) {
+          return reply(json({ ok: true, asset: publicAsset(existing),
+            deduplicated: true }));
+        }
+        const r2Key = assetR2Key(game.id, sha256, valid.basename);
+        try {
+          await env.PACKAGES.put(r2Key, decoded.bytes, {
+            httpMetadata: { contentType: valid.contentType },
+            customMetadata: { gameId: game.id, sha256, name: valid.name },
+          });
+        } catch (e) {
+          console.error("R2 asset put failed", e);
+          return reply(fail(503, "Asset storage write failed; try again"));
+        }
+        const assetId = newId();
+        try {
+          await env.DB.prepare(
+            `INSERT INTO game_assets
+               (id, game_id, developer_id, name, kind, content_type,
+                size_bytes, sha256, r2_key)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ).bind(assetId, game.id, user.id, valid.name, valid.kind,
+            valid.contentType, valid.sizeBytes, sha256, r2Key).run();
+        } catch (e) {
+          if (/UNIQUE/i.test(String(e))) {
+            const raced = await env.DB.prepare(
+              `SELECT * FROM game_assets
+                WHERE game_id = ? AND sha256 = ? AND name = ?`,
+            ).bind(game.id, sha256, valid.name).first<GameAssetRow>();
+            if (raced) {
+              return reply(json({ ok: true, asset: publicAsset(raced),
+                deduplicated: true }));
+            }
+          }
+          throw e;
+        }
+        const created = await env.DB.prepare(
+          "SELECT * FROM game_assets WHERE id = ?",
+        ).bind(assetId).first<GameAssetRow>();
+        return reply(json({ ok: true,
+          asset: created ? publicAsset(created) : {
+            id: assetId, gameId: game.id, name: valid.name,
+            kind: valid.kind, contentType: valid.contentType,
+            sizeBytes: valid.sizeBytes, sha256, r2Key, createdAt: null,
+          },
+          deduplicated: false }, 201));
+      }
+
       // ---- Website: game detail, reports, releases, profiles -----------
       const gameDetailMatch = /^\/api\/games\/([^/]+)$/.exec(path);
       if (gameDetailMatch && req.method === "GET") {
@@ -2585,12 +3080,22 @@ export default {
                  updated_at = datetime('now')
                WHERE requester_id = ? AND addressee_id = ?`,
             ).bind(target.id, user.id).run();
+            await createNotification(env, {
+              userId: target.id, actorId: user.id, type: "friend_accepted",
+              title: `${user.username} accepted your friend request`,
+              data: { fromUserId: user.id },
+            });
             return reply(json({ ok: true, status: "accepted" }));
           }
           await env.DB.prepare(
             `INSERT INTO friend_links (requester_id, addressee_id, status)
              VALUES (?, ?, 'pending')`,
           ).bind(user.id, target.id).run();
+          await createNotification(env, {
+            userId: target.id, actorId: user.id, type: "friend_request",
+            title: `${user.username} sent you a friend request`,
+            data: { fromUserId: user.id },
+          });
           return reply(json({ ok: true, status: "pending" }));
         }
         if (path === "/api/friends/respond" && req.method === "POST") {
@@ -2604,6 +3109,11 @@ export default {
                  AND status = 'pending'`,
             ).bind(other, user.id).run();
             if (!r.meta?.changes) return reply(fail(404, "No pending request"));
+            await createNotification(env, {
+              userId: other, actorId: user.id, type: "friend_accepted",
+              title: `${user.username} accepted your friend request`,
+              data: { fromUserId: user.id },
+            });
             return reply(json({ ok: true, status: "accepted" }));
           }
           await env.DB.prepare(
@@ -2910,6 +3420,13 @@ export default {
              VALUES (?, ?, ?, ?, ?, 'pending', ?)`,
           ).bind(inviteId, gameId, me.lobby_id, user.id, target.id,
             now + 10 * 60_000).run();
+          await createNotification(env, {
+            userId: target.id, actorId: user.id, type: "room_invite",
+            title: `${user.username} invited you to play`,
+            body: "Open your room invites to join before it expires.",
+            data: { fromUserId: user.id, gameId, lobbyId: me.lobby_id,
+              inviteId },
+          });
           return reply(json({ ok: true, inviteId, invited: target.username }));
         }
         if (action === "invite-status" && req.method === "GET") {
@@ -3122,6 +3639,13 @@ export default {
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'dropped', ?, ?)`,
           ).bind(id, gameId, me.lobby_id, user.id, toUserId, kind, cropId,
             mutation, x, target.y, z, now, expiresAt).run();
+          await createNotification(env, {
+            userId: toUserId, actorId: user.id, type: "gift_received",
+            title: `${user.username} sent you a gift`,
+            body: "Walk to the gift in the lobby to collect it.",
+            data: { fromUserId: user.id, gameId, giftId: id,
+              item: { kind, cropId, mutation } },
+          });
           return reply(json({ ok: true, gift: {
             id, fromUserId: user.id, from: user.username,
             toUserId, item: { kind, cropId, mutation },

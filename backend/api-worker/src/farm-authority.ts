@@ -6,10 +6,10 @@
  * Coins. This module is the authoritative replacement core: a pure,
  * deterministic transition function the Worker can run against state it
  * loaded from D1 (`farm_state`, migration 0016), appending every accepted
- * action to `farm_ledger`. It does NOT replace the existing save flow —
- * nothing calls it yet; wiring it behind an endpoint (load state ->
- * applyFarmAction -> persist state + ledger row in one batch) is the
- * follow-up, and the client save stays as-is until then.
+ * action to `farm_ledger`. Wired behind GET/POST
+ * /api/player/games/:id/farm/(state|action) in index.ts (load state ->
+ * applyFarmAction -> persist state + ledger row in one batch). It does
+ * NOT replace the existing save flow — the client save stays as-is.
  *
  * Authority rules enforced here:
  *  - Prices, growth times and yields come only from the server-side
@@ -446,5 +446,158 @@ export function applyFarmAction(
       quantity: eventQuantity,
       idempotencyKey: key,
     },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Published-scene config extraction (endpoint wiring).
+// Config comes ONLY from the published scene's farming block — never from
+// the client. Scene plot/crop ids may be strings or integers (scene
+// validator allows both); they are normalised to strings here, so clients
+// must send the string form in actions.
+// Multiplayer lands: a scene may replicate the farm template across
+// `land` 0..N-1 (FarmVerse: 6 lands x 60 plots). Per-user authoritative
+// state is the player's OWN farm, so only the lowest-numbered land's
+// plots are taken as the canonical template; other lands are other
+// players' copies. Locked plots (locked: true, bought later with plot
+// groups in the client save flow) are excluded — this state machine has
+// no plot-purchase action, so including them would make them free.
+// Plot purchase / land-slot assignment remain client-save concerns until
+// a later increment models them server-side.
+// ---------------------------------------------------------------------------
+
+export interface ExtractedFarmConfig {
+  config: FarmConfig;
+  currencyName: string;
+}
+
+export type FarmConfigExtraction =
+  | { ok: true; extracted: ExtractedFarmConfig }
+  | { ok: false; code: "farming_disabled" | "invalid_config"; reason: string };
+
+const sceneId = (v: unknown): string | null =>
+  (typeof v === "string" && v.length >= 1 && v.length <= 64) ? v
+    : (typeof v === "number" && Number.isInteger(v)) ? String(v)
+    : null;
+
+/** Extract a FarmConfig from a published scene (object or scene_json). */
+export function extractFarmConfig(scene: unknown): FarmConfigExtraction {
+  let root: unknown = scene;
+  if (typeof scene === "string") {
+    try { root = JSON.parse(scene); } catch {
+      return { ok: false, code: "invalid_config",
+        reason: "published scene is not valid JSON" };
+    }
+  }
+  const farming = isRecord(root) ? root.farming : undefined;
+  if (!isRecord(farming) || farming.enabled !== true) {
+    return { ok: false, code: "farming_disabled",
+      reason: "Farming is not enabled for this game" };
+  }
+  if (!Array.isArray(farming.plots) || !Array.isArray(farming.crops)) {
+    return { ok: false, code: "invalid_config",
+      reason: "scene.farming.plots and scene.farming.crops must be arrays" };
+  }
+  const plots = farming.plots.filter(isRecord);
+  const lands = plots
+    .map((p) => p.land)
+    .filter((l): l is number => typeof l === "number" && Number.isInteger(l));
+  const templateLand = lands.length ? Math.min(...lands) : null;
+  const plotIds: string[] = [];
+  for (const p of plots) {
+    if (templateLand !== null && p.land !== templateLand) continue;
+    if (p.locked === true) continue;
+    const id = sceneId(p.id);
+    if (id === null) {
+      return { ok: false, code: "invalid_config",
+        reason: "scene.farming.plots[].id must be a string or integer id" };
+    }
+    plotIds.push(id);
+  }
+  if (plotIds.length === 0) {
+    return { ok: false, code: "invalid_config",
+      reason: "scene.farming has no unlocked starter plots" };
+  }
+  const crops: FarmCropDef[] = [];
+  for (const raw of farming.crops) {
+    if (!isRecord(raw)) {
+      return { ok: false, code: "invalid_config",
+        reason: "scene.farming.crops[] must be objects" };
+    }
+    const id = sceneId(raw.id);
+    if (id === null) {
+      return { ok: false, code: "invalid_config",
+        reason: "scene.farming.crops[].id must be a string or integer id" };
+    }
+    crops.push({
+      id,
+      seedPrice: raw.seedPrice as number,
+      sellPrice: raw.sellPrice as number,
+      growthSec: raw.growthSec as number,
+      yield: raw.yield as number,
+      ...(raw.unlockLevel !== undefined
+        ? { unlockLevel: raw.unlockLevel as number } : {}),
+    });
+  }
+  const config: FarmConfig = {
+    crops,
+    plotIds,
+    startingCoins: farming.startingCoins as number,
+  };
+  const problems = validateFarmConfig(config);
+  if (problems.length) {
+    return { ok: false, code: "invalid_config", reason: problems[0] };
+  }
+  return {
+    ok: true,
+    extracted: {
+      config,
+      currencyName: typeof farming.currencyName === "string"
+        && farming.currencyName.length >= 1
+        && farming.currencyName.length <= 32
+        ? farming.currencyName : "Coins",
+    },
+  };
+}
+
+/**
+ * Canonical fingerprint of an action's honoured intent fields — the same
+ * value applyFarmAction stores in state.processed and the endpoint stores
+ * in farm_ledger.fingerprint. Null when the action is not fingerprintable.
+ */
+export function farmActionFingerprint(action: unknown): string | null {
+  if (!isRecord(action)
+    || !["plant", "water", "harvest", "sell"].includes(action.type as string)) {
+    return null;
+  }
+  const intent: Record<string, unknown> = { type: action.type };
+  if (action.type === "sell") {
+    intent.cropId = action.cropId;
+    intent.quantity = action.quantity;
+  } else {
+    intent.plotId = action.plotId;
+    if (action.type === "plant") intent.cropId = action.cropId;
+  }
+  try { return canonicalStringify(intent); } catch { return null; }
+}
+
+/**
+ * Client-safe state view: processed idempotency fingerprints are never
+ * exposed; every config plot is present (missing = empty, e.g. after a
+ * scene update added plots) with derived server-time status.
+ */
+export function publicFarmState(
+  state: FarmState, config: FarmConfig, serverNowMs: number,
+) {
+  const plots: Record<string, unknown> = {};
+  for (const plotId of config.plotIds) {
+    const plot = state.plots[plotId] ?? { status: "empty" as const };
+    plots[plotId] = { ...plot, ...farmPlotStatus(plot, serverNowMs) };
+  }
+  return {
+    balance: state.balance,
+    level: state.level,
+    inventory: { ...state.inventory },
+    plots,
   };
 }
