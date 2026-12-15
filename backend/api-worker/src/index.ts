@@ -446,7 +446,7 @@ function validateSceneRules(rules: unknown): string | null {
  * findProtectedField, so crop fields must not use protected names
  * (speed, jump, gravity, controls, hud, ...).
  */
-export const MAX_FARMING_PLOTS = 200;
+export const MAX_FARMING_PLOTS = 500;
 export const MAX_FARMING_CROPS = 50;
 function validateSceneFarming(farming: unknown): string | null {
   if (farming === undefined) return null;
@@ -508,6 +508,17 @@ function validateSceneFarming(farming: unknown): string | null {
       && (typeof raw.land !== "number" || !Number.isInteger(raw.land)
         || raw.land < 0 || raw.land > PLATFORM.maxPlayersPerRoom - 1)) {
       return `${at}.land must be an integer between 0 and ${PLATFORM.maxPlayersPerRoom - 1}`;
+    }
+    if (raw.group !== undefined
+      && (typeof raw.group !== "number" || !Number.isInteger(raw.group)
+        || raw.group < 0 || raw.group > 20)) {
+      return `${at}.group must be an integer between 0 and 20`;
+    }
+    if (raw.groupPrice !== undefined
+      && (typeof raw.groupPrice !== "number"
+        || !Number.isInteger(raw.groupPrice)
+        || raw.groupPrice < 0 || raw.groupPrice > 1000000000)) {
+      return `${at}.groupPrice must be an integer between 0 and 1000000000`;
     }
     if (raw.localId !== undefined && !idOk(raw.localId)) {
       return `${at}.localId must be a string of 1-64 characters`;
