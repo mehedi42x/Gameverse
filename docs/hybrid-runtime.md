@@ -63,11 +63,15 @@ The website stays account/developer/publishing only — no web gameplay.
                                       └──────────────────────┘   not live yet
 ```
 
-Package delivery today goes through the API Worker (the scene payload is
-served from D1 via the download URL in the manifest). The manifest already
-carries a `downloadUrl`, so moving package bytes to R2 later is a
-server-side change behind the same contract — the app does not care where
-the URL points. See limitations: **R2 is not wired up yet.**
+Package delivery goes through the API Worker download URL in the
+manifest. Behind that contract the payload is stored in **R2**
+(binding `PACKAGES`, bucket `gameverse-packages`, key
+`games/<gameId>/<version>/package.json`): deploy/publish/rollback write
+it, download serves from R2 and lazily backfills on a miss, and every
+path falls back to the D1 `scene_json` when the binding/bucket is absent
+— the Worker never breaks without R2. Downloads support HTTP `Range`
+(206/`Content-Range`, 416 on unsatisfiable) from both R2 and D1, which
+powers the app's pause/resume download manager.
 
 ## Package manifest schema
 
@@ -234,6 +238,17 @@ economy APIs are unchanged; see `docs/api-reference.md`.
 - **Version gating:** `minimumRuntimeVersion` lets the platform refuse
   packages that need a newer runtime instead of crashing or mis-running.
 
+## Cloud saves
+
+`GET /api/player/games/:id/save` → `{ save, version, updatedAt }`
+(`save: null, version: 0` when none). `PUT` with
+`{ save: {...}, baseVersion: n }` → `{ version: n+1 }`, or `409
+{ currentVersion }` when another device saved first; saves over 64KB get
+`413`. The app writes progress locally at each checkpoint, syncs when
+signed in + online, queues while offline, and on launch restores the
+newer of local/cloud (checkpoint, time, falls). Restart/Play-again and
+finishing clear progress. Saves never contain economy data.
+
 ## Phases / status
 
 | Piece | Status |
@@ -245,19 +260,23 @@ economy APIs are unchanged; see `docs/api-reference.md`.
 | Android: Capacitor Filesystem versioned storage + `current` pointer | Implemented in code |
 | Android: `localStorage` fallback store | Implemented (dev/browser only) |
 | Offline play of downloaded offline-supported games | Implemented in code, not device-tested |
-| R2-backed package delivery | **Not done** — API Worker serves the scene payload; `downloadUrl` abstraction is R2-ready |
+| R2-backed package delivery | Implemented in code — binding `PACKAGES`/bucket `gameverse-packages`, deploy/publish/rollback write, download serves R2 with lazy backfill + D1 fallback; bucket creation + live verify are the owner's deploy step |
 | Binary assets (models/textures/audio) in packages | **Not done** — scene JSON only, `assets: []` |
 | Developer scripts in a real sandbox | **Not done** — scripts are not executed |
 | Server-authoritative multiplayer (50/room) + proximity voice live | **Not done** — logic exists, not live |
-| Background/resumable downloads | **Not done** |
+| Pause/resume downloads | Implemented in code — partial bytes kept in memory, Resume/Retry sends `Range: bytes=<received>-`; not persistent across app kill, no background service |
+| Cloud saves | Implemented in code — migration 0007 `player_game_saves`, GET/PUT `/api/player/games/:id/save` (64KB cap, optimistic `baseVersion`, 409 conflict), app local-first checkpoint save + offline queue + newer-wins merge on launch |
+| FPS meter + auto quality | Implemented in code — settings popup shows live FPS; optional auto-drop High→Low after sustained <28 FPS |
 | Device testing of the full flow | **Not done** — awaiting rebuilt APK + on-device feedback |
 
 ## Honest limitations
 
-- **No R2 yet.** Packages are delivered by the API Worker from the stored
-  scene payload. This works for scene JSON but will not scale to large
-  binary packages; the `downloadUrl` field is the seam where R2 will slot
-  in, but that migration has not happened.
+- **R2 bucket must exist before it is used.** Code + wrangler binding
+  (`PACKAGES` → `gameverse-packages`) are in place and every path falls
+  back to D1 `scene_json` if the binding/bucket is missing, but live R2
+  delivery is only real once the owner creates the bucket and redeploys.
+  Package payloads are still scene JSON, so this does not yet prove
+  large-binary delivery.
 - **Package = scene JSON only.** No models, textures, audio, or script
   assets are packaged, downloaded, or loaded. `assets` in the manifest is
   currently always empty.
@@ -267,8 +286,10 @@ economy APIs are unchanged; see `docs/api-reference.md`.
 - **Multiplayer and voice are not live.** Room Durable Object and
   proximity-voice logic exist and are unit-tested, but there is no live
   50-player room or WebRTC audio in the app today.
-- **No background download service.** Downloads happen in the foreground
-  in-app; there is no resume after the app is killed.
+- **No background download service.** Pause/resume/retry work in-app
+  (partial bytes in memory + HTTP Range), but downloads happen in the
+  foreground; killing the app loses the partial and there is no
+  WorkManager-style background download.
 - **`localStorage` fallback size limits.** The browser fallback store is
   capped at a few MB total and can be evicted by the browser. It is a
   development convenience, not a supported player store.
