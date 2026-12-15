@@ -1,10 +1,10 @@
 # GAMEVERSE MIGRATION PROGRESS
 
 001-024 COMPLETED (audit+foundation, docs/CMake/CI/policy)
-025-050 IN PROGRESS (C++ core skeleton; renderer/animation/audio pending)
+025-050 IN PROGRESS (C++ core+software renderer+LOD/culling/batching/particles; GPU renderer/audio pending)
 051-066 IN PROGRESS (SDK header ABI; full APIs pending)
 067-080 IN PROGRESS (transition validator/VM; WASM runtime selection pending)
-081-087 NOT STARTED (visual scripting)
+081-087 IN PROGRESS (visual IR + Studio graph; node canvas pending)
 088-101 IN PROGRESS (Kotlin scaffold; current APK preserved)
 102-120 IN PROGRESS (Studio live TS; C++ editor pending)
 121-130 COMPLETED/IN PROGRESS (website live TS)
