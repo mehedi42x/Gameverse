@@ -5136,7 +5136,7 @@ function drawBoards(mvp){
     /* Name on BOTH faces, clear of the panel surface (no z-fight,
        no floating quad): front, then back with right reversed. */
     [1, -1].forEach(function(side){
-      var off = Math.max(0.16, o.sz * 0.3 + 0.07) * side;
+      var off = Math.max(0.22, o.sz * 0.3 + 0.12) * side; // clear of cream plate
       var cx = o.x + fx * off, cz = o.z + fz * off;
       var qx = rx * side, qz = rz * side;
       var quad = new Float32Array([
@@ -5267,7 +5267,7 @@ function initGL(){
   glBuf = gl.createBuffer();
   initBoardGL(shader);
   gl.enable(gl.DEPTH_TEST);
-  gl.depthFunc(gl.LEQUAL);
+  gl.depthFunc(gl.LESS); // equal-depth redraws never overwrite (no blink)
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 }
@@ -5628,7 +5628,7 @@ function drawObject(o){
       [-1,1].forEach(function(sd){                                        // windows
         oBox(sd*sx*0.30, wallY + wallH*0.12, sz/2 + 0.03, sx*0.22, wallH*0.34, 0.07,
              fixedCol("#7dd3fc"));
-        oBox(sd*sx*0.30, wallY + wallH*0.12, sz/2 + 0.07, sx*0.24, 0.05, 0.04,
+        oBox(sd*sx*0.30, wallY + wallH*0.12, sz/2 + 0.11, sx*0.24, 0.05, 0.04,
              fixedCol("#ffffff"));
       });
       break; }
@@ -5686,23 +5686,23 @@ function drawObject(o){
     case "plot": { // soil bed: brown box, wood border, furrow rows
       oBox(0, 0, 0, sx, sy, sz, objCol(o, "#7a4a21"));
       var edge = fixedCol("#5b3a1a");
-      oBox(0, sy*0.32, sz/2 - 0.07, sx, sy*0.55, 0.14, edge);
-      oBox(0, sy*0.32, -sz/2 + 0.07, sx, sy*0.55, 0.14, edge);
-      oBox(sx/2 - 0.07, sy*0.32, 0, 0.14, sy*0.55, sz, edge);
-      oBox(-sx/2 + 0.07, sy*0.32, 0, 0.14, sy*0.55, sz, edge);
+      oBox(0, sy*0.32, sz/2 - 0.05, sx + 0.06, sy*0.55, 0.18, edge);
+      oBox(0, sy*0.32, -sz/2 + 0.05, sx + 0.06, sy*0.55, 0.18, edge);
+      oBox(sx/2 - 0.05, sy*0.32, 0, 0.18, sy*0.55, sz + 0.06, edge);
+      oBox(-sx/2 + 0.05, sy*0.32, 0, 0.18, sy*0.55, sz + 0.06, edge);
       for (i = -1; i <= 1; i++)
-        oBox(0, sy/2 + 0.015, i * sz * 0.28, sx * 0.86, 0.05, sz * 0.13,
+        oBox(0, sy/2 + 0.03, i * sz * 0.28, sx * 0.86, 0.06, sz * 0.13,
              fixedCol("#5f3a1c"));                              // furrows
       break; }
     case "shop": { // STORE: open storefront, counter, shelves, awning
       var wall = objCol(o, "#fef3c7"), trim = fixedCol("#166534");
       var floorY = -sy/2;
-      oBox(0, floorY + 0.06, 0, sx*1.04, 0.12, sz*1.04,
+      oBox(0, floorY + 0.10, 0, sx*1.04, 0.14, sz*1.04,
            fixedCol("#d6a35c"));                              // shop floor
       // Back + side walls only: the front is fully open (storefront).
-      oBox(0, floorY + sy*0.36, -sz/2 + 0.15, sx, sy*0.72, 0.3, wall);
+      oBox(0, floorY + sy*0.36, -sz/2 + 0.15, sx - 0.56, sy*0.72, 0.3, wall);
       [-1,1].forEach(function(sd){
-        oBox(sd*(sx/2 - 0.15), floorY + sy*0.36, 0, 0.3, sy*0.72, sz, wall);
+        oBox(sd*(sx/2 - 0.15), floorY + sy*0.36, 0, 0.3, sy*0.72, sz - 0.06, wall);
         oBox(sd*(sx/2 - 0.15), floorY + sy*0.36, sz/2 - 0.15,
              0.34, sy*0.72, 0.34, trim);                      // front posts
       });
@@ -5710,16 +5710,16 @@ function drawObject(o){
       oBox(0, floorY + sy*0.76, 0, sx*1.08, sy*0.09, sz*1.08, trim);
       oBox(0, floorY + sy*0.86, sz/2 - 0.1, sx*1.08, sy*0.14, 0.22, trim);
       // Big STORE sign board on the parapet (text via prompt: "STORE").
-      oBox(0, floorY + sy*0.88, sz/2 - 0.08, sx*0.78, sy*0.24, 0.12,
+      oBox(0, floorY + sy*0.88, sz/2 + 0.06, sx*0.78, sy*0.24, 0.12,
            fixedCol("#fef9c3"));
-      oBox(0, floorY + sy*0.88, sz/2 - 0.01, sx*0.52, sy*0.09, 0.04,
+      oBox(0, floorY + sy*0.88, sz/2 + 0.15, sx*0.52, sy*0.09, 0.04,
            fixedCol("#166534"));
-      oBox(0, floorY + sy*0.88, sz/2 - 0.01, sx*0.30, sy*0.045, 0.04,
+      oBox(0, floorY + sy*0.88, sz/2 + 0.15, sx*0.30, sy*0.045, 0.04,
            fixedCol("#65a30d"));
       // Small striped awning high above the open front (far above head).
       for (i = 0; i < 8; i++)
         oBox(-sx*0.40 + i*sx*0.115, floorY + sy*0.82, sz/2 - sz*0.05,
-             sx*0.118, 0.06, sz*0.10,
+             sx*0.110, 0.06, sz*0.10,
              fixedCol(i % 2 ? "#ffffff" : "#22c55e"), 0.32);
       // Counter across the front (keeper stands behind it).
       oBox(0, floorY + sy*0.20, sz/2 - sz*0.16, sx*0.88, sy*0.34, 0.55,
@@ -5738,10 +5738,10 @@ function drawObject(o){
       // Shelves on the back wall with jars/bags.
       for (var sh = 0; sh < 3; sh++) {
         var shelfY = floorY + sy*(0.28 + sh*0.17);
-        oBox(0, shelfY, -sz/2 + 0.55, sx*0.84, 0.08, 0.5,
+        oBox(0, shelfY, -sz/2 + 0.62, sx*0.84, 0.08, 0.5,
              fixedCol("#92400e"));
         for (i = 0; i < 6; i++)
-          oBox(-sx*0.36 + i*sx*0.145, shelfY + 0.24, -sz/2 + 0.55,
+          oBox(-sx*0.36 + i*sx*0.145, shelfY + 0.24, -sz/2 + 0.62,
                0.36, 0.4, 0.36,
                fixedCol(bagCols[(i + sh) % bagCols.length]));
       }
@@ -5749,28 +5749,28 @@ function drawObject(o){
     case "market": { // SELL STORE: square shop room, open front
       var wall2 = objCol(o, "#ffedd5"), trim2 = fixedCol("#b45309");
       var floorY2 = -sy/2;
-      oBox(0, floorY2 + 0.06, 0, sx*1.04, 0.12, sz*1.04,
+      oBox(0, floorY2 + 0.10, 0, sx*1.04, 0.14, sz*1.04,
            fixedCol("#d6a35c"));                              // shop floor
       // Back + side walls only: front fully open like a real shop.
-      oBox(0, floorY2 + sy*0.36, -sz/2 + 0.15, sx, sy*0.72, 0.3, wall2);
+      oBox(0, floorY2 + sy*0.36, -sz/2 + 0.15, sx - 0.56, sy*0.72, 0.3, wall2);
       [-1,1].forEach(function(sd){
-        oBox(sd*(sx/2 - 0.15), floorY2 + sy*0.36, 0, 0.3, sy*0.72, sz, wall2);
+        oBox(sd*(sx/2 - 0.15), floorY2 + sy*0.36, 0, 0.3, sy*0.72, sz - 0.06, wall2);
         oBox(sd*(sx/2 - 0.15), floorY2 + sy*0.36, sz/2 - 0.15,
              0.34, sy*0.72, 0.34, trim2);                     // front posts
       });
       // Flat roof + parapet + sign.
       oBox(0, floorY2 + sy*0.76, 0, sx*1.08, sy*0.09, sz*1.08, trim2);
       oBox(0, floorY2 + sy*0.86, sz/2 - 0.1, sx*1.08, sy*0.14, 0.22, trim2);
-      oBox(0, floorY2 + sy*0.88, sz/2 - 0.08, sx*0.78, sy*0.24, 0.12,
+      oBox(0, floorY2 + sy*0.88, sz/2 + 0.06, sx*0.78, sy*0.24, 0.12,
            fixedCol("#fef9c3"));
-      oBox(0, floorY2 + sy*0.88, sz/2 - 0.01, sx*0.52, sy*0.09, 0.04,
+      oBox(0, floorY2 + sy*0.88, sz/2 + 0.15, sx*0.52, sy*0.09, 0.04,
            fixedCol("#b45309"));
-      oBox(0, floorY2 + sy*0.88, sz/2 - 0.01, sx*0.30, sy*0.045, 0.04,
+      oBox(0, floorY2 + sy*0.88, sz/2 + 0.15, sx*0.30, sy*0.045, 0.04,
            fixedCol("#dc2626"));
       // Small awning high above the open front.
       for (i = 0; i < 8; i++)
         oBox(-sx*0.40 + i*sx*0.115, floorY2 + sy*0.82, sz/2 - sz*0.05,
-             sx*0.118, 0.06, sz*0.10,
+             sx*0.110, 0.06, sz*0.10,
              fixedCol(i % 2 ? "#ffffff" : "#dc2626"), 0.32);
       // Solid counter across the front; keeper behind it, interior visible.
       oBox(0, floorY2 + sy*0.20, sz/2 - sz*0.16, sx*0.88, sy*0.34, 0.55,
@@ -5788,10 +5788,10 @@ function drawObject(o){
       // Shelves on the back wall, visible through the open front.
       for (var sh2 = 0; sh2 < 3; sh2++) {
         var shelfY2 = floorY2 + sy*(0.28 + sh2*0.17);
-        oBox(0, shelfY2, -sz/2 + 0.55, sx*0.84, 0.08, 0.5,
+        oBox(0, shelfY2, -sz/2 + 0.62, sx*0.84, 0.08, 0.5,
              fixedCol("#92400e"));
         for (i = 0; i < 6; i++)
-          oBox(-sx*0.36 + i*sx*0.145, shelfY2 + 0.24, -sz/2 + 0.55,
+          oBox(-sx*0.36 + i*sx*0.145, shelfY2 + 0.24, -sz/2 + 0.62,
                0.36, 0.4, 0.36,
                fixedCol(fruit[(i + sh2) % fruit.length]));
       }
@@ -6068,11 +6068,11 @@ function drawFarm(){
     var pk = plotSize / 4; // crop/soil scale follows plot size
     if (!farmPlotUnlocked(farmState, farmCfg, p.id)) {
       // Locked land: pale untilled soil, crossed planks, price sign.
-      pushBox(p.x, topY + 0.035, p.z, plotSize * 0.88, 0.07, plotSize * 0.88,
+      pushBox(p.x, topY + 0.05, p.z, plotSize * 0.88, 0.10, plotSize * 0.88,
         hexCol("#a8a29e", 1), 0, 0);
-      pushBox(p.x, topY + 0.16, p.z, plotSize * 0.8, 0.09, 0.34 * pk + 0.1,
+      pushBox(p.x, topY + 0.20, p.z, plotSize * 0.8, 0.09, 0.34 * pk + 0.1,
         hexCol("#78716c", 1), 0.7, 0);
-      pushBox(p.x, topY + 0.16, p.z, plotSize * 0.8, 0.09, 0.34 * pk + 0.1,
+      pushBox(p.x, topY + 0.20, p.z, plotSize * 0.8, 0.09, 0.34 * pk + 0.1,
         hexCol("#78716c", 1), -0.7, 0);
       CT = { x:p.x, y:topY, z:p.z, yaw:0, cos:1, sin:0, sx:1, sy:1 };
       oCyl(0.55, 0.45, 0.55, 0.05, 0.05, 0.9, fixedCol("#7c4a21"));
@@ -6087,9 +6087,9 @@ function drawFarm(){
     var soil = ps.state === "empty" ? "#96682f"
       : ps.state === "prepared" ? "#6b4423"
       : ps.watered ? "#452a12" : "#7a4a21";
-    pushBox(p.x, topY + 0.035, p.z, plotSize * 0.88, 0.07, plotSize * 0.88, hexCol(soil, 1), 0, 0);
+    pushBox(p.x, topY + 0.05, p.z, plotSize * 0.88, 0.10, plotSize * 0.88, hexCol(soil, 1), 0, 0);
     if (ps.state !== "empty") for (i = -1; i <= 1; i++)
-      pushBox(p.x, topY + 0.085, p.z + i * 0.95 * pk, plotSize * 0.78, 0.04, 0.4 * pk + 0.08,
+      pushBox(p.x, topY + 0.125, p.z + i * 0.95 * pk, plotSize * 0.78, 0.05, 0.4 * pk + 0.08,
         hexCol(ps.watered ? "#33200e" : "#5f3a1c", 1), 0, 0); // furrows
     if (ps.state !== "planted") return;
     var crop = farmCrop(farmCfg, ps.cropId);
@@ -6499,9 +6499,12 @@ function drawFarmCached(){
   if (!farmCache.count) return 0;
   if (Math.hypot(farmCache.cx - game.x, farmCache.cz - game.z)
       > drawDist() + farmCache.radius) return 0;
+  gl.enable(gl.POLYGON_OFFSET_FILL);
+  gl.polygonOffset(-2, -2); // soil/crop overlay wins depth vs static plot
   gl.bindBuffer(gl.ARRAY_BUFFER, farmCache.buf);
   bindAttribs();
   gl.drawArrays(gl.TRIANGLES, 0, farmCache.count);
+  gl.disable(gl.POLYGON_OFFSET_FILL);
   return Math.round(farmCache.count / 3);
 }
 function drawCharacter(remote){
@@ -6862,10 +6865,10 @@ function drawInner(dt){
     : drawDist());
   // Tight depth range (near 0.2, far just past fog) = far better depth
   // precision, which is what stops distant Z-fighting/flicker.
-  var farPlane = skyInfo.noFog ? 420
-    : Math.max(160, Math.min(420, fogFar + 50));
+  var farPlane = skyInfo.noFog ? 360
+    : Math.max(140, Math.min(400, fogFar + 45));
   var mvp = mat4Mul(
-    perspective(1.15, cv.width / Math.max(1, cv.height), 0.2, farPlane),
+    perspective(1.15, cv.width / Math.max(1, cv.height), 0.35, farPlane),
     lookAt([cam.x, cam.y, cam.z], [cam.lx, cam.ly, cam.lz], [0, 1, 0]));
   updateNameplates(mvp);
   gl.useProgram(glProg);
@@ -6885,7 +6888,7 @@ function drawInner(dt){
   if (cache) {
     var planes = frustumPlanes(mvp), range = drawDist(), drawn = 0;
     gl.enable(gl.POLYGON_OFFSET_FILL);
-    gl.polygonOffset(1, 1); // static sits a hair behind dynamic decals
+    gl.polygonOffset(2, 2); // static sits behind dynamic overlays
     for (var ci = 0; ci < cache.chunks.length; ci++) {
       var c = cache.chunks[ci];
       var _cdx = c.cx - game.x, _cdz = c.cz - game.z, _cr = range + c.radius;
