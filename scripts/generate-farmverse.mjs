@@ -5,7 +5,7 @@
  * developer account. Deterministic (seeded PRNG for flowers only;
  * everything else is fixed layout). NO level data is built into the app.
  *
- * Layout v2.2 MULTIPLAYER (units ~metres, ground top y=0):
+ * Layout v2.3 MULTIPLAYER (units ~metres, ground top y=0):
  *   - One long central road; 6 lands, 3 on each side of the road.
  *     Lobby max 6 players, one land (slot 0-5) per player, 36 small
  *     plots per land: first 12 open, then groups of 12 unlock by
@@ -97,6 +97,10 @@ const platforms = [
   // segmented so road platforms never overlap.
   { x: 0, y: -0.96, z: 0.5, w: 6, d: 95, h: 1, color: "#b08968", texture: "checker" },
   { x: 0, y: -0.96, z: -52, w: 36, d: 10, h: 1, color: "#a97c50", texture: "checker" },
+  // Thin middle path in each land: gate -> plots, plots both sides.
+  // Layered over the land tint pad (top y=0.05), walkable, no objects.
+  ...lands.map((l) => ({ x: l.side * 15.55, y: -0.95, z: l.cz, w: 21.9, d: 2.6, h: 1,
+    color: "#c9a876", texture: "checker" })),
 ];
 
 // --- Objects --------------------------------------------------------------
@@ -124,25 +128,31 @@ const SHOP_POINT = { x: -10, y: 0, z: -49.7 };
 const MARKET_POINT = { x: 10, y: 0, z: -49.7 };
 const SPAWN = { x: 0, y: 0, z: 50 };
 
-// 6 lands x 36 small plots (same 1.6 size). First 12 open; plots
-// 13-24 and 25-36 unlock as groups of 12 for one group price.
-// Plot localId (plot-1..36) is the save key, so a player's farm
+// 6 lands x 48 small plots (same 1.6 size), split both sides of the
+// thin middle path: 24 north + 24 south (8 columns x 3 rows each).
+// First 12 open (nearest the gate, both sides); then groups of 12
+// unlock together (1500 / 5000 / 12000). Plot localId (plot-1..48,
+// numbered group by group) is the save key, so a player's farm
 // (incl. unlocked groups) moves with them between lobbies/slots.
-const GROUP_PRICES = [0, 1500, 5000];
+const GROUP_PRICES = [0, 1500, 5000, 12000];
 const plots = [];
 for (const land of lands) {
-  for (let row = 0; row < 6; row++) {
-    for (let col = 0; col < 6; col++) {
-      const n = row * 6 + col + 1;
-      const group = Math.floor((n - 1) / 12);
-      const x = land.side * 18 + (col - 2.5) * 2.2;
-      const z = land.cz + (row - 2.5) * 2.2;
-      const id = `land${land.slot}-plot-${n}`;
-      plots.push({ id, localId: `plot-${n}`, land: land.slot,
-        x, y: 0, z, locked: group > 0, price: GROUP_PRICES[group],
-        group, groupPrice: GROUP_PRICES[group] });
-      add({ id, type: "plot", x, y: 0.15, z, sx: 1.6, sy: 0.3, sz: 1.6,
-        color: group ? "#8a6a42" : "#7a4a21", texture: "none", solid: false });
+  let n = 0;
+  for (let group = 0; group < 4; group++) {
+    for (const col of [group * 2, group * 2 + 1]) {
+      for (const sideZ of [-1, 1]) {
+        for (let row = 0; row < 3; row++) {
+          n++;
+          const x = land.side * (9.3 + col * 2.2);
+          const z = land.cz + sideZ * (2.2 + row * 2.2);
+          const id = `land${land.slot}-plot-${n}`;
+          plots.push({ id, localId: `plot-${n}`, land: land.slot,
+            x: r2(x), y: 0, z: r2(z), locked: group > 0, price: GROUP_PRICES[group],
+            group, groupPrice: GROUP_PRICES[group] });
+          add({ id, type: "plot", x: r2(x), y: 0.15, z: r2(z), sx: 1.6, sy: 0.3, sz: 1.6,
+            color: group ? "#8a6a42" : "#7a4a21", texture: "none", solid: false });
+        }
+      }
     }
   }
   // Owner board at the front of the land, facing the road. The app
@@ -227,6 +237,8 @@ const blocked = (x, z) =>
   || (z < -46 && Math.abs(x) < 19)
   || flowerPts.some((q) => Math.hypot(x - q[0], z - q[1]) < 1.6)
   || plots.some((p) => Math.hypot(x - p.x, z - p.z) < 1.8)
+  || lands.some((l) => Math.sign(x) === l.side && Math.abs(x) > 4
+      && Math.abs(x) < 27 && Math.abs(z - l.cz) < 2)
   || objects.some((o) => { if (o.y - o.sy / 2 >= 2) return false;
       const rot = Math.abs(((o.rotY || 0) % 180 + 180) % 180) === 90;
       return Math.abs(x - o.x) < (rot ? o.sz : o.sx) / 2 + 0.9
@@ -264,7 +276,7 @@ const scene = {
     ownerName: "Mehedi",
     currencyName: "Farm Coins",
     startingCoins: 500,
-    multiplayer: { enabled: true, maxPlayers: 6, lands: 6, plotsPerLand: 36 },
+    multiplayer: { enabled: true, maxPlayers: 6, lands: 6, plotsPerLand: 48 },
     lands: lands.map((l) => ({ slot: l.slot, x: l.cx, z: l.cz, boardId: l.boardId })),
     plots,
     shop: SHOP_POINT,
@@ -282,13 +294,13 @@ for (const [label, p] of [["spawn", SPAWN], ["shop", SHOP_POINT],
   const hit = solidAt(p.x, p.z);
   if (hit.length) throw new Error(`${label} at ${p.x},${p.z} is inside solid ${hit[0].id}`);
 }
-if (plots.length !== 216) throw new Error(`expected 216 plots, got ${plots.length}`);
+if (plots.length !== 288) throw new Error(`expected 288 plots, got ${plots.length}`);
 if (plots.filter((p) => !p.locked).length !== 72)
   throw new Error("first 12 plots per land open (72), rest group-locked");
 for (let slot = 0; slot < 6; slot++) {
   const lp = plots.filter((p) => p.land === slot);
-  if (lp.length !== 36) throw new Error(`land ${slot} must have 36 plots`);
-  if (new Set(lp.map((p) => p.localId)).size !== 36)
+  if (lp.length !== 48) throw new Error(`land ${slot} must have 48 plots`);
+  if (new Set(lp.map((p) => p.localId)).size !== 48)
     throw new Error(`land ${slot} localIds not unique`);
   if (!objects.some((o) => o.id === `board-land-${slot}` && o.type === "sign"))
     throw new Error(`missing owner board land ${slot}`);
@@ -311,11 +323,24 @@ for (let slot = 0; slot < 6; slot++) {
       throw new Error(`land ${slot} missing solid ${part}`);
   if (objects.filter((o) => o.id.startsWith(`land${slot}-vine-`)).length < 20)
     throw new Error(`land ${slot} fence needs vines`);
-  for (const g of [0, 1, 2]) {
+  for (const g of [0, 1, 2, 3]) {
     const gp = plots.filter((p) => p.land === slot && p.group === g);
     if (gp.length !== 12) throw new Error(`land ${slot} group ${g} must be 12`);
     if (gp.some((p) => p.locked !== (g > 0) || p.groupPrice !== GROUP_PRICES[g]))
       throw new Error(`land ${slot} group ${g} lock/price wrong`);
+  }
+}
+for (const land of lands) {
+  const lp = plots.filter((p) => p.land === land.slot);
+  if (lp.filter((p) => p.z < land.cz).length !== 24
+      || lp.filter((p) => p.z > land.cz).length !== 24)
+    throw new Error(`land ${land.slot} plots must split 24/24 both sides of path`);
+  if (lp.some((p) => Math.abs(p.z - land.cz) < 1.4))
+    throw new Error(`land ${land.slot} plot sits on the middle path`);
+  // Walk the whole middle path gate -> far end: no solid blocks it.
+  for (let d = 4.6; d <= 26.4; d += 0.7) {
+    const hit = solidAt(land.side * d, land.cz);
+    if (hit.length) throw new Error(`land ${land.slot} path blocked at x=${land.side * d} by ${hit[0].id}`);
   }
 }
 for (const id of ["shop", "market"]) {
@@ -353,6 +378,7 @@ for (let i = 0; i < objects.length; i++) for (let j = i + 1; j < objects.length;
 if (overlaps.length) throw new Error("unintended overlaps: " + overlaps.join(", "));
 for (let i = 1; i < platforms.length; i++) for (let j = i + 1; j < platforms.length; j++) {
   const a = platforms[i], b = platforms[j];
+  if (a.d === 2.6 || b.d === 2.6) continue; // middle path layers over land tint
   if (Math.abs(a.x - b.x) < (a.w + b.w) / 2 - 0.01
       && Math.abs(a.z - b.z) < (a.d + b.d) / 2 - 0.01)
     throw new Error(`platforms ${i}/${j} overlap`);
@@ -362,8 +388,8 @@ const out = join(dirname(fileURLToPath(import.meta.url)), "..",
   "games", "farmverse", "scene.json");
 writeFileSync(out, JSON.stringify(scene, null, 1) + "\n");
 console.log(JSON.stringify({
-  game: "FarmVerse", version: "2.2.0", multiplayer: true,
-  lands: 6, plotsPerLand: 36, plots: plots.length, crops: CROPS.length,
+  game: "FarmVerse", version: "2.3.0", multiplayer: true,
+  lands: 6, plotsPerLand: 48, plots: plots.length, crops: CROPS.length,
   objects: objects.length, platforms: platforms.length, flowers,
   spawn: SPAWN, shop: SHOP_POINT, market: MARKET_POINT,
   bounds: scene.bounds, unintendedOverlaps: overlaps.length,
