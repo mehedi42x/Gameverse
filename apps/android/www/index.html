@@ -487,6 +487,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
   <button class="setBtn ghost" id="restartBtn">↻ Restart</button>
   <div class="setRow"><span>Camera sensitivity<small>Drag speed for camera</small></span><input type="range" id="camSens" min="0.4" max="2" step="0.1" /></div>
   <div class="setRow"><span>Camera zoom<small>100% is the default distance · settings only</small></span><span style="display:flex;align-items:center;gap:8px"><input type="range" id="zoomRange" min="50" max="200" step="5" /><b id="zoomVal" style="min-width:44px;text-align:right">100%</b></span></div>
+  <div class="setRow"><span>Camera follow<small>Smoothly move behind your run direction</small></span><button class="setSwitch" id="autoCamToggle" aria-label="Toggle camera follow"></button></div>
   <div class="setRow"><span>Invert camera<small>Reverse drag direction</small></span><button class="setSwitch" id="invertToggle" aria-label="Toggle invert camera"></button></div>
   <div class="setRow"><span>Music<small>Background music</small></span><button class="setSwitch" id="musicToggle" aria-label="Toggle music"></button></div>
   <div class="setRow"><span>Sound effects<small>Jump and game sounds</small></span><button class="setSwitch" id="soundToggle" aria-label="Toggle sound effects"></button></div>
@@ -1773,6 +1774,7 @@ function syncGameSettingsUI(){
   var zr = $("zoomRange"); if (zr) zr.value = gameSettings.zoomPct;
   var zv = $("zoomVal"); if (zv) zv.textContent = gameSettings.zoomPct + "%";
   $("invertToggle").classList.toggle("on", !!gameSettings.invert);
+  $("autoCamToggle").classList.toggle("on", gameSettings.autoCam !== false);
   $("musicToggle").classList.toggle("on", !!gameSettings.music);
   $("soundToggle").classList.toggle("on", !!gameSettings.sound);
   $("qualitySel").value = gameSettings.quality;
@@ -1839,7 +1841,7 @@ on("profilerToggle", function(){
   gameSettings.profiler = !gameSettings.profiler;
   saveGameSettings(); syncGameSettingsUI();
 });
-[["invertToggle","invert"],["musicToggle","music"],["soundToggle","sound"]].forEach(function(pair){
+[["invertToggle","invert"],["musicToggle","music"],["soundToggle","sound"],["autoCamToggle","autoCam"]].forEach(function(pair){
   $(pair[0]).onclick = function(){
     gameSettings[pair[1]] = !gameSettings[pair[1]];
     saveGameSettings(); syncGameSettingsUI();
@@ -1864,7 +1866,7 @@ var joy = { x:0, y:0, active:false };
 var cam = { yaw:0, pitch:0.32, dist:9.5, x:0, y:0, z:0, init:false };
 var P = { walk:6.2, sprint:9, grav:22, jump:8.6, half:0.35, height:1.8 };
 var frameDt = 0.016, popupOpen = false;
-var gameSettings = { sens:1, music:true, sound:true, quality:"high", invert:false, autoQuality:true, zoomPct:100, profiler:false };
+var gameSettings = { sens:1, music:true, sound:true, quality:"high", invert:false, autoQuality:true, zoomPct:100, profiler:false, autoCam:true };
 try { var _gs = JSON.parse(localStorage.getItem("gv_game_settings") || "{}");
   for (var _k in gameSettings) if (_gs[_k] !== undefined) gameSettings[_k] = _gs[_k]; } catch(e) {}
 function saveGameSettings(){ try { localStorage.setItem("gv_game_settings", JSON.stringify(gameSettings)); } catch(e) {} }
@@ -2001,7 +2003,17 @@ function gvNormObj(o, i){
     sx:clampS(o.sx, d[0]), sy:clampS(o.sy, d[1]), sz:clampS(o.sz, d[2]),
     rotY:gvNum(o.rotY, 0) * Math.PI / 180, // contract: degrees
     color:(o.color != null ? o.color : null), texture:o.texture || "none",
-    solid:!!o.solid, animation:anim, logic:logic,
+    /* Hard/solid by default: player must never enter inside an
+       object or wall. Structural types are solid even if a scene
+       says otherwise; only collectibles, soil plots and tiny
+       decorative flowers/grass (<=0.7) are walk-through. */
+    solid: (["house","shop","market","barn","tree","rock","door",
+             "sign","npc","enemy"].indexOf(type) >= 0)
+      || (o.solid != null ? !!o.solid
+          : !(["coin","star","plot"].indexOf(type) >= 0
+              || (clampS(o.sx, d[0]) <= 0.7 && clampS(o.sy, d[1]) <= 0.7
+                  && clampS(o.sz, d[2]) <= 0.7))),
+    animation:anim, logic:logic,
     _collected:false, _inside:false, _pos:null, _rot:0, _prevPos:null,
     _delta:{x:0,y:0,z:0} };
 }
@@ -2138,7 +2150,8 @@ function farmNormConfig(raw, objects){
       localId:String(p.localId != null ? p.localId : id),
       land:(typeof p.land === "number" && isFinite(p.land)) ? Math.floor(p.land) : null,
       x:gvNum(p.x, 0), y:gvNum(p.y, 0), z:gvNum(p.z, 0),
-      locked:!!p.locked, price:farmCount(p.price) });
+      locked:!!p.locked, price:farmCount(p.price),
+      group:farmCount(p.group), groupPrice:farmCount(p.groupPrice) });
   });
   if (!plots.length) objs.forEach(function(o){
     if (o.type !== "plot" || seen[o.id]) return; seen[o.id] = true;
@@ -2278,11 +2291,23 @@ function farmBuyPlot(st, cfg, id){
   var pl = cfg ? cfg.plots.filter(function(q){ return q.id === String(id); })[0] : null;
   if (!pl) return { ok:false, code:"no_plot" };
   if (farmPlotUnlocked(st, cfg, id)) return { ok:false, code:"already_unlocked" };
-  if (st.coins < pl.price) return { ok:false, code:"no_coins", price:pl.price };
-  st.coins -= pl.price;
+  /* Group unlock: plots sharing land+group (12 at a time) open
+     together for one group price. Old single-plot scenes keep
+     working: no groupPrice means buy just this plot. */
+  var price = pl.groupPrice > 0 ? pl.groupPrice : pl.price;
+  if (st.coins < price) return { ok:false, code:"no_coins", price:price };
+  st.coins -= price;
   if (!Array.isArray(st.unlockedPlots)) st.unlockedPlots = [];
-  st.unlockedPlots.push(pl.id);
-  return { ok:true, price:pl.price };
+  var opened = 0;
+  cfg.plots.forEach(function(q){
+    var sameGroup = pl.groupPrice > 0 && q.land === pl.land
+      && q.group === pl.group;
+    if ((sameGroup || q.id === pl.id)
+        && st.unlockedPlots.indexOf(q.id) < 0) {
+      st.unlockedPlots.push(q.id); opened++;
+    }
+  });
+  return { ok:true, price:price, opened:opened };
 }
 function farmPlotState(st, id){
   return (st && st.plots && st.plots[id]) || farmEmptyPlot();
@@ -3065,7 +3090,8 @@ function farmPromptLabel(near, now){
   if (near.kind === "market") return gvIcon("basket") + " SELL STORE";
   if (!farmPlotUnlocked(farmState, farmCfg, near.id)) {
     var pl = farmCfg.plots.filter(function(q){ return q.id === near.id; })[0];
-    return gvIcon("coin") + " Buy Plot · " + (pl ? pl.price : 0);
+    return gvIcon("coin") + " Unlock " + (pl && pl.groupPrice > 0 ? "12 plots" : "plot")
+      + " · " + (pl ? (pl.groupPrice || pl.price) : 0);
   }
   var ps = farmPlotState(farmState, near.id);
   if (ps.state === "empty") return gvIcon("hoe") + " Prepare Soil";
@@ -3144,7 +3170,8 @@ function farmInteract(){
   var now = Date.now(), ps = farmPlotState(farmState, near.id), r, tmsg;
   if (!farmPlotUnlocked(farmState, farmCfg, near.id)) {
     r = farmBuyPlot(farmState, farmCfg, near.id);
-  if (r.ok) { toast("Plot unlocked! -"+ r.price + ""); farmAfterAction(); }
+  if (r.ok) { toast((r.opened > 1 ? r.opened + " plots unlocked! " : "Plot unlocked! ")
+      + "-" + r.price); farmAfterAction(); }
   else toast("Need "+ r.price + "coins for this plot");
     return;
   }
@@ -3972,6 +3999,16 @@ function step(dt){
     while (dy > Math.PI) dy -= Math.PI * 2;
     while (dy < -Math.PI) dy += Math.PI * 2;
     game.yaw += dy * Math.min(1, dt * 12);
+    /* Camera auto-align: smoothly swing behind the movement
+       direction (sideways/backward runs included) unless the
+       player is dragging the camera or turned follow off. */
+    if (gameSettings.autoCam !== false && !cam.dragging && mag > 0.25) {
+      var cd = targetYaw - cam.yaw;
+      while (cd > Math.PI) cd -= Math.PI * 2;
+      while (cd < -Math.PI) cd += Math.PI * 2;
+      if (Math.abs(cd) > 0.04)
+        cam.yaw += cd * Math.min(1, dt * 1.9);
+    }
   }
   game.vx = mx * speed + game.kbX; game.vz = mz * speed + game.kbZ;
   var kbDecay = Math.exp(-6 * dt); game.kbX *= kbDecay; game.kbZ *= kbDecay;
@@ -4815,16 +4852,16 @@ function drawObject(o){
       oBox(0, floorY + sy*0.76, 0, sx*1.08, sy*0.09, sz*1.08, trim);
       oBox(0, floorY + sy*0.86, sz/2 - 0.1, sx*1.08, sy*0.14, 0.22, trim);
       // Big STORE sign board on the parapet (text via prompt: "STORE").
-      oBox(0, floorY + sy*0.88, sz/2 + 0.06, sx*0.78, sy*0.24, 0.12,
+      oBox(0, floorY + sy*0.88, sz/2 - 0.08, sx*0.78, sy*0.24, 0.12,
            fixedCol("#fef9c3"));
-      oBox(0, floorY + sy*0.88, sz/2 + 0.14, sx*0.52, sy*0.09, 0.04,
+      oBox(0, floorY + sy*0.88, sz/2 - 0.01, sx*0.52, sy*0.09, 0.04,
            fixedCol("#166534"));
-      oBox(0, floorY + sy*0.88, sz/2 + 0.14, sx*0.30, sy*0.045, 0.04,
+      oBox(0, floorY + sy*0.88, sz/2 - 0.01, sx*0.30, sy*0.045, 0.04,
            fixedCol("#65a30d"));
       // Striped awning over the open front.
       for (i = 0; i < 8; i++)
-        oBox(-sx*0.46 + i*sx*0.132, floorY + sy*0.66, sz/2 + sz*0.14,
-             sx*0.135, 0.07, sz*0.36,
+        oBox(-sx*0.46 + i*sx*0.132, floorY + sy*0.79, sz/2 - sz*0.08,
+             sx*0.135, 0.07, sz*0.16,
              fixedCol(i % 2 ? "#ffffff" : "#22c55e"), 0.45);
       // Counter across the front (keeper stands behind it).
       oBox(0, floorY + sy*0.20, sz/2 - sz*0.16, sx*0.88, sy*0.34, 0.55,
@@ -4852,21 +4889,21 @@ function drawObject(o){
       }
       // Display plants in pots flanking the entrance.
       [-1,1].forEach(function(sd){
-        var px = sd*sx*0.42, pz = sz/2 + 0.55;
+        var px = sd*sx*0.42, pz = sz/2 - 0.55;
         oCyl(px, floorY + 0.3, pz, 0.42, 0.42, 0.6, fixedCol("#b45309"));
         oSph(px, floorY + 1.05, pz, 0.55, 0.6, 0.55,
              fixedCol("#22c55e"), 11);
         oSph(px, floorY + 1.5, pz, 0.2, 0.2, 0.2,
              fixedCol(sd < 0 ? "#ec4899" : "#facc15"), 9);    // flower
         // Crates of produce beside the pots.
-        oBox(sd*sx*0.30, floorY + 0.3, sz/2 + 0.5, 0.75, 0.6, 0.75,
+        oBox(sd*sx*0.30, floorY + 0.3, sz/2 - 0.5, 0.75, 0.6, 0.75,
              fixedCol("#a16207"));
-        oSph(sd*sx*0.30, floorY + 0.72, sz/2 + 0.5, 0.3, 0.18, 0.3,
+        oSph(sd*sx*0.30, floorY + 0.72, sz/2 - 0.5, 0.3, 0.18, 0.3,
              fixedCol(sd < 0 ? "#f59e0b" : "#84cc16"), 9);
       });
       // Hanging lanterns under the awning.
       [-0.3, 0, 0.3].forEach(function(fx){
-        oSph(fx*sx, floorY + sy*0.58, sz/2 + sz*0.2, 0.14, 0.17, 0.14,
+        oSph(fx*sx, floorY + sy*0.70, sz/2 - sz*0.10, 0.14, 0.17, 0.14,
              fixedCol("#fde68a"), 9);
       });
       break; }
@@ -4905,16 +4942,16 @@ function drawObject(o){
       // Striped canopy + big SELL STORE sign board.
       for (i = 0; i < 8; i++)
         oBox(-sx*0.47 + i*sx*0.135, sy/2 - sy*0.08, 0, sx*0.14, 0.08,
-             sz*1.22, fixedCol(i % 2 ? "#ffffff" : "#dc2626"), 0.14);
-      oBox(0, sy/2 - sy*0.26, sz*0.52, sx*0.72, sy*0.22, 0.1,
+             sz*0.98, fixedCol(i % 2 ? "#ffffff" : "#dc2626"), 0.14);
+      oBox(0, sy/2 - sy*0.26, sz*0.46, sx*0.72, sy*0.22, 0.1,
            fixedCol("#fef9c3"));
-      oBox(0, sy/2 - sy*0.26, sz*0.52 + 0.07, sx*0.5, sy*0.08, 0.04,
+      oBox(0, sy/2 - sy*0.26, sz*0.46 + 0.07, sx*0.5, sy*0.08, 0.04,
            fixedCol("#b45309"));
       // Display plants at the sides.
       [-1,1].forEach(function(sd){
-        oCyl(sd*sx*0.44, -sy/2 + 0.3, sz*0.52, 0.4, 0.4, 0.6,
+        oCyl(sd*sx*0.44, -sy/2 + 0.3, sz*0.40, 0.4, 0.4, 0.6,
              fixedCol("#b45309"));
-        oSph(sd*sx*0.44, -sy/2 + 1.0, sz*0.52, 0.5, 0.55, 0.5,
+        oSph(sd*sx*0.44, -sy/2 + 1.0, sz*0.40, 0.5, 0.55, 0.5,
              fixedCol("#22c55e"), 11);
       });
       break; }
@@ -6109,7 +6146,7 @@ window.addEventListener("pagehide", saveProgressNow);
   cv.addEventListener("pointerdown", function(e){
     if (popupOpen || dragId !== null) return;
     try { cv.setPointerCapture(e.pointerId); } catch(err) {}
-    dragId = e.pointerId; lastX = e.clientX; lastY = e.clientY;
+    dragId = e.pointerId; cam.dragging = true; lastX = e.clientX; lastY = e.clientY;
   });
   cv.addEventListener("pointermove", function(e){
     if (e.pointerId !== dragId) return;
@@ -6121,7 +6158,7 @@ window.addEventListener("pagehide", saveProgressNow);
   });
   ["pointerup","pointercancel"].forEach(function(ev){
     cv.addEventListener(ev, function(e){
-      if (e.pointerId === dragId) dragId = null;
+      if (e.pointerId === dragId) { dragId = null; cam.dragging = false; }
     });
   });
 })();
