@@ -17,13 +17,21 @@ export interface ApiGame {
   status: string; current_version?: string | null;
 }
 
+// Session token in localStorage + Bearer header: the API is on a different
+// site (workers.dev) than the website (pages.dev), so cross-site cookies
+// are blocked by browsers and cannot carry the session.
+const TOKEN_KEY = "gv_token";
+export const getToken = () => localStorage.getItem(TOKEN_KEY);
+const setToken = (t: string | null) => t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY);
+
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getToken();
   const res = await fetch(`${API}${path}`, {
     ...init,
-    credentials: "include",
-    headers: { "content-type": "application/json", ...(init.headers ?? {}) },
+    headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(init.headers ?? {}) },
   });
-  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string } & T;
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; token?: string } & T;
+  if (data.token) setToken(data.token);
   if (!res.ok || data.ok === false) throw new Error(data.error ?? `Request failed (${res.status})`);
   return data;
 }
@@ -34,7 +42,7 @@ export const api = {
     call<{ user: ApiUser }>("/api/auth/register", { method: "POST", body: JSON.stringify({ email, username, password }) }),
   login: (email: string, password: string) =>
     call<{ user: ApiUser }>("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
-  logout: () => call("/api/auth/logout", { method: "POST", body: "{}" }),
+  logout: async () => { try { return await call("/api/auth/logout", { method: "POST", body: "{}" }); } finally { setToken(null); } },
   enableDeveloper: () => call("/api/me/developer", { method: "POST", body: "{}" }),
   setCharacter: (characterType: "boy" | "girl") =>
     call("/api/me/character", { method: "POST", body: JSON.stringify({ characterType }) }),
