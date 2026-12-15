@@ -359,9 +359,149 @@ export default {
         const user = await currentUser(req, env);
         if (!user) return reply(fail(401, "Not signed in"));
         const { results } = await env.DB.prepare(
-          "SELECT * FROM games WHERE developer_id = ? ORDER BY updated_at DESC",
+          `SELECT g.*, v.version AS current_version FROM games g
+           LEFT JOIN game_versions v ON v.id = g.current_version_id
+           WHERE g.developer_id = ? ORDER BY g.updated_at DESC`,
         ).bind(user.id).all();
         return reply(json({ ok: true, games: results }));
+      }
+
+      // ---- Published-game management (owner only) -------------------------
+      const manageMatch = /^\/api\/developer\/games\/([^/]+)(?:\/(unpublish|republish))?$/.exec(path);
+      if (manageMatch && ((req.method === "PATCH" || req.method === "DELETE") && !manageMatch[2]
+          || req.method === "POST" && manageMatch[2])) {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        if (user.developer_enabled !== 1) return reply(fail(403, "Enable developer access first"));
+        const game = await env.DB.prepare("SELECT * FROM games WHERE id = ?")
+          .bind(manageMatch[1]).first<GameRow & Record<string, unknown>>();
+        if (!game) return reply(fail(404, "Game not found"));
+        if (game.developer_id !== user.id) {
+          return reply(fail(403, "You can only manage your own games"));
+        }
+        const fetchGame = () => env.DB.prepare(
+          `SELECT g.*, v.version AS current_version FROM games g
+           LEFT JOIN game_versions v ON v.id = g.current_version_id WHERE g.id = ?`,
+        ).bind(game.id).first();
+
+        if (req.method === "PATCH") {
+          const b = await body(req);
+          const sets: string[] = []; const vals: unknown[] = [];
+          if (b.title !== undefined) {
+            if (typeof b.title !== "string" || b.title.trim().length < 3 || b.title.trim().length > 80) {
+              return reply(fail(400, "Title must be 3-80 characters"));
+            }
+            sets.push("title = ?"); vals.push(b.title.trim());
+          }
+          if (b.description !== undefined) {
+            if (typeof b.description !== "string" || b.description.length > 2000) {
+              return reply(fail(400, "Description must be at most 2000 characters"));
+            }
+            sets.push("description = ?"); vals.push(b.description);
+          }
+          if (b.category !== undefined) {
+            const categories = ["adventure", "obby", "roleplay", "racing", "tycoon",
+              "horror", "simulator", "puzzle", "sports", "other"];
+            if (typeof b.category !== "string" || !categories.includes(b.category)) {
+              return reply(fail(400, `Category must be one of: ${categories.join(", ")}`));
+            }
+            sets.push("category = ?"); vals.push(b.category);
+          }
+          if (b.maxPlayers !== undefined) {
+            if (typeof b.maxPlayers !== "number" || !Number.isInteger(b.maxPlayers)
+                || b.maxPlayers < 1 || b.maxPlayers > PLATFORM.maxPlayersPerRoom) {
+              return reply(fail(400, `maxPlayers must be 1-${PLATFORM.maxPlayersPerRoom}`));
+            }
+            sets.push("max_players = ?"); vals.push(b.maxPlayers);
+          }
+          if (b.thumbnailUrl !== undefined) {
+            if (b.thumbnailUrl === null || b.thumbnailUrl === "") {
+              sets.push("thumbnail_url = ?"); vals.push(null);
+            } else if (typeof b.thumbnailUrl === "string" && b.thumbnailUrl.length <= 2048
+                && /^https:\/\/[^\s]+$/.test(b.thumbnailUrl)) {
+              sets.push("thumbnail_url = ?"); vals.push(b.thumbnailUrl);
+            } else {
+              return reply(fail(400, "thumbnailUrl must be an https URL or empty"));
+            }
+          }
+          if (!sets.length) return reply(fail(400, "Nothing to update"));
+          await env.DB.prepare(
+            `UPDATE games SET ${sets.join(", ")}, updated_at = datetime('now') WHERE id = ?`,
+          ).bind(...vals, game.id).run();
+          return reply(json({ ok: true, game: await fetchGame() }));
+        }
+
+        if (manageMatch[2] === "unpublish") {
+          if (game.status === "taken_down") {
+            return reply(fail(403, "This game was taken down by moderation"));
+          }
+          // Keep current_version_id so republish restores the same version.
+          await env.DB.prepare(
+            "UPDATE games SET status = 'draft', updated_at = datetime('now') WHERE id = ?",
+          ).bind(game.id).run();
+          return reply(json({ ok: true, game: await fetchGame() }));
+        }
+
+        if (manageMatch[2] === "republish") {
+          if (game.status === "taken_down") {
+            return reply(fail(403, "This game was taken down by moderation"));
+          }
+          if (game.status === "published") {
+            return reply(json({ ok: true, game: await fetchGame() }));
+          }
+          if (!game.current_version_id) {
+            return reply(fail(409,
+              "No published version yet — deploy a version and publish it first"));
+          }
+          const version = await env.DB.prepare(
+            "SELECT id, game_id, version, status FROM game_versions WHERE id = ?",
+          ).bind(game.current_version_id)
+            .first<{ id: string; game_id: string; version: string; status: string }>();
+          if (!version || version.game_id !== game.id
+              || (version.status !== "published" && version.status !== "superseded")) {
+            return reply(fail(409,
+              "No published version yet — deploy a version and publish it first"));
+          }
+          await env.DB.batch([
+            env.DB.prepare(
+              "UPDATE game_versions SET status = 'superseded' WHERE game_id = ? AND status = 'published' AND id != ?",
+            ).bind(game.id, version.id),
+            env.DB.prepare(
+              "UPDATE game_versions SET status = 'published', published_at = datetime('now') WHERE id = ?",
+            ).bind(version.id),
+            env.DB.prepare(
+              "UPDATE games SET status = 'published', updated_at = datetime('now') WHERE id = ?",
+            ).bind(game.id),
+          ]);
+          return reply(json({ ok: true, game: await fetchGame() }));
+        }
+
+        // DELETE: economy ledger/history must never be deleted. Tables with
+        // non-cascade game_id FKs (game_coin_ledger, game_purchase_orders,
+        // developer_earnings_ledger, economy_fraud_flags, game_sessions) and
+        // non-zero player coin wallets block deletion — unpublish instead.
+        const blockers = await env.DB.prepare(
+          `SELECT
+             (SELECT COUNT(*) FROM game_coin_ledger WHERE game_id = ?) +
+             (SELECT COUNT(*) FROM game_purchase_orders WHERE game_id = ?) +
+             (SELECT COUNT(*) FROM developer_earnings_ledger WHERE game_id = ?) +
+             (SELECT COUNT(*) FROM economy_fraud_flags WHERE game_id = ?) +
+             (SELECT COUNT(*) FROM game_sessions WHERE game_id = ?) +
+             (SELECT COUNT(*) FROM game_wallets WHERE game_id = ? AND balance != 0)
+             AS n`,
+        ).bind(game.id, game.id, game.id, game.id, game.id, game.id)
+          .first<{ n: number }>();
+        if ((blockers?.n ?? 0) > 0) {
+          return reply(fail(409,
+            "This game has economy/player history that must be kept, so it cannot be deleted. Unpublish it instead to hide it from players."));
+        }
+        // Remaining references cascade (versions, assets, settings, packages,
+        // shop items, library); delete versions explicitly too for safety.
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM game_versions WHERE game_id = ?").bind(game.id),
+          env.DB.prepare("DELETE FROM games WHERE id = ?").bind(game.id),
+        ]);
+        return reply(json({ ok: true, deleted: game.id }));
       }
 
 
