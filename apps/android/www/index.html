@@ -109,6 +109,7 @@ input:focus{border-color:var(--vio)}
 .hudIconBtn svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 5px rgba(0,0,0,.55))}
 #chatBtn{left:calc(10px + env(safe-area-inset-left))}
 #micBtn{left:calc(56px + env(safe-area-inset-left))}
+#inviteBtn{left:calc(102px + env(safe-area-inset-left))}
 #micBtn.joining{border-color:#facc15;animation:gvPulse 1s ease-in-out infinite}
 #micBtn .micSlash{display:none}
 #micBtn.muted{opacity:.75}
@@ -393,8 +394,8 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
  <h1>Friends</h1>
  <div class="search" style="margin-top:16px"><input id="friendSearch" placeholder="Search friends…" /></div>
  <div class="tabs" id="friendTabs"></div>
- <div class="card"><div class="empty"><div class="big"><img class="gvIcon xl" src="assets/icons/friends.png" alt="" /></div><b style="color:#fff">No friends yet</b><br/>Friend requests and playing together are coming soon.</div></div>
- <button class="btn outline" id="addFriendBtn">＋ Add Friend (coming soon)</button>
+ <div id="friendsBody"><div class="card"><div class="empty">Loading friends…</div></div></div>
+ <button class="btn outline" id="addFriendBtn">＋ Add Friend</button>
 </section>
 
 <section id="profileScreen" class="screen">
@@ -463,6 +464,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 <section id="gameScreen" class="screen">
  <button class="hudIconBtn" id="chatBtn" aria-label="Open chat"><img src="assets/icons/chat.png" alt="" /><span id="chatDot"></span></button>
  <button class="hudIconBtn muted" id="micBtn" aria-label="Proximity voice chat"><img src="assets/icons/mic.png" alt="" /></button>
+ <button class="hudIconBtn" id="inviteBtn" aria-label="Invite friends"><img src="assets/icons/friends.png" alt="" /></button>
  <div id="voiceStatus"></div>
  <div id="hudCenter"><span id="hudTime">0.0s</span><span class="sep">|</span><span id="hudCp">Checkpoint 0/0</span><span id="hudScoreWrap" style="display:none"><span class="sep">|</span> <span id="hudScore"></span></span><span id="hudLivesWrap" style="display:none"><span class="sep">|</span> <span id="hudLives"></span></span></div>
  <button class="hudIconBtn" id="gameSettingsBtn" aria-label="Open settings"><img src="assets/icons/settings.png" alt="" /></button>
@@ -528,6 +530,20 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 <script>
 /* Splash failsafe: even if main init throws, never stay on loading. */
 window.__gvBooted=false;
+/* Crash guard: a new/malformed game must never silently close the app.
+   Errors are captured here from the very first script; the main script
+   installs __gvCrashHandler to toast + return safely to the game page. */
+window.__gvEarlyErrors=[];
+window.addEventListener("error",function(ev){
+  var msg=(ev&&ev.message)||"Unknown error";
+  if(window.__gvCrashHandler){ try{window.__gvCrashHandler(msg);}catch(e){} }
+  else window.__gvEarlyErrors.push(msg);
+});
+window.addEventListener("unhandledrejection",function(ev){
+  var r=ev&&ev.reason, msg=(r&&r.message)||String(r||"Unknown error");
+  if(window.__gvCrashHandler){ try{window.__gvCrashHandler(msg,true);}catch(e){} }
+  else window.__gvEarlyErrors.push(msg);
+});
 setTimeout(function(){
   if(window.__gvBooted) return;
   var sp=document.getElementById("splashScreen");
@@ -556,6 +572,37 @@ function gvIcon(name,cls){ return '<img class="gvIcon' + (cls ? " " + cls : "") 
 function toast(msg){ var t=$("toast"); if(!t) return; t.textContent=msg; t.style.display="block";
   t.classList.remove("show"); void t.offsetWidth; t.classList.add("show");
   clearTimeout(t._h); t._h=setTimeout(function(){t.style.display="none";t.classList.remove("show");},3200); }
+var lastDetailsGameId = "", launchingGame = false, crashHandling = false;
+function launchFailure(stage, err, gameInfo){
+  if (crashHandling) return false;
+  crashHandling = true; launchingGame = false;
+  var msg = (err && err.message) ? err.message : String(err || "unknown error");
+  try { console.error("[GameVerse] launch failed at " + stage + ":", err); } catch(e) {}
+  try { cancelAnimationFrame(raf); } catch(e) {}
+  try { hideResourceLoading(); } catch(e) {}
+  try { if (typeof voiceLeave === "function") voiceLeave(); } catch(e) {}
+  try { if (typeof lobbyLeave === "function") lobbyLeave(); } catch(e) {}
+  try { closePopups(); } catch(e) {}
+  game = null; // stop frame loop cleanly; scene kept for diagnostics
+  var gid = (gameInfo && gameInfo.id) || (currentGame && currentGame.id)
+    || lastDetailsGameId;
+  try {
+    if (gid && state.games.some(function(x){ return x.id === gid; })) {
+      openDetails(gid); // safe return to the game's page (portrait)
+    } else show("homeScreen");
+  } catch(e) { try { show("homeScreen"); } catch(e2) {} }
+  toast("Game could not open (" + stage + "): " + msg);
+  crashHandling = false;
+  return false;
+}
+window.__gvCrashHandler = function(msg, isRejection){
+  var inGame = launchingGame || state.currentScreen === "gameScreen";
+  if (!inGame) {
+    if (!isRejection) toast("Something went wrong: " + msg);
+    return;
+  }
+  launchFailure("runtime", new Error(msg));
+};
 function setOrientation(mode){
   // App screens portrait; gameplay landscape (user requirement).
   var target = mode === "landscape" ? "landscape" : "portrait";
@@ -583,6 +630,7 @@ function show(id){
   if (id === "myGamesScreen") renderMyGames();
   if (id === "studioScreen") loadStudio();
   if (id === "discoverScreen") renderDiscover();
+  if (id === "friendsScreen") renderFriends();
 }
 function req(base, path, opts){
   opts = opts || {};
@@ -726,6 +774,7 @@ function screenshotsFor(g){
 function openDetails(id){
   var g = state.games.filter(function(x){ return x.id === id; })[0];
   if (!g) return;
+  lastDetailsGameId = id;
   var fav = favorites().indexOf(id) >= 0;
   var best = localStorage.getItem("gv_best_" + id);
   $("detailsBody").innerHTML =
@@ -744,6 +793,11 @@ function openDetails(id){
    '<span class="chip" id="onlineChip">' + gameOnlineText(g) + '</span>' +
    (g.current_version ? '<span class="chip">v' + esc(g.current_version) + '</span>' : '') + '</div>' +
    '<button class="btn playGameBtn" data-id="' + esc(g.id) + '">▶ Play</button>' +
+   ((g.max_players || 1) > 1
+     ? '<div style="display:flex;gap:10px;margin-top:10px">' +
+       '<button class="btn outline" id="privateRoomBtn" style="flex:1">Create private room</button>' +
+       '<button class="btn outline" id="joinCodeBtn" style="flex:1">Join with code</button></div>'
+     : '') +
    '<h2>Screenshots</h2><div class="hscroll">' +
    screenshotsFor(g).map(function(src, i){
      return '<div class="shotCard"><div class="t" style="--g:' + GRADS[i%GRADS.length] + '">' +
@@ -757,6 +811,21 @@ function openDetails(id){
   };
   $("shareBtn").onclick = function(){ shareGame(g); };
   $("ratingBtn").onclick = function(){ openRatingPopup(g); };
+  if ($("privateRoomBtn")) $("privateRoomBtn").onclick = function(){
+    if (!state.token) { toast("Log in to create a private room"); show("loginScreen"); return; }
+    pendingRoom = { mode:"private", gameId:id }; playGame(id);
+  };
+  if ($("joinCodeBtn")) $("joinCodeBtn").onclick = function(){
+    openModal('<h2>Join private room</h2><p class="muted">Enter the room code your friend shared.</p>' +
+      '<div class="search" style="margin:14px 0"><input id="roomCodeInput" placeholder="Room code" maxlength="12" style="text-transform:uppercase" /></div>' +
+      '<button class="btn" id="roomCodeGo">Join room</button>');
+    $("roomCodeGo").onclick = function(){
+      var code = ($("roomCodeInput").value || "").trim().toUpperCase();
+      if (!code) { toast("Enter a room code"); return; }
+      closeModal(); pendingRoom = { mode:"code", gameId:id, code:code };
+      playGame(id);
+    };
+  };
   bindCards($("detailsBody")); show("detailsScreen");
   // Fill offline/version from manifest only if the list payload lacked it
   // (older backend); never adds duplicate chips.
@@ -1042,7 +1111,10 @@ function cancelDownload(gameId){
 function installedRegistry(){
   try { return JSON.parse(localStorage.getItem("gv_installed") || "{}"); } catch(e){ return {}; }
 }
-function saveRegistry(reg){ localStorage.setItem("gv_installed", JSON.stringify(reg)); }
+function saveRegistry(reg){
+  try { localStorage.setItem("gv_installed", JSON.stringify(reg)); return true; }
+  catch(e){ return false; } // quota: caller decides, never crash launch
+}
 function fmtBytes(n){
   n = Number(n) || 0;
   if (n < 1024) return n + " B";
@@ -1133,8 +1205,15 @@ function startUpdate(gameId){
   fetchManifest(gameId).then(function(m){ return directDownloadAndPlay(g, m, { update: true }); })
   .catch(function(e){ hideResourceLoading(); toast("Could not check update: " + e.message); });
 }
+var MAX_PACKAGE_BYTES = 25 * 1024 * 1024; // hard cap: no OOM from a huge package
 function downloadAndInstall(g, manifest, onProgress){
   if (activeDownloads[g.id]) return Promise.reject(new Error("Download already in progress."));
+  if (!manifest || typeof manifest.downloadUrl !== "string" || !manifest.downloadUrl
+      || !manifest.packageVersion)
+    return Promise.reject(new Error("Game package info is incomplete. The developer needs to publish it again."));
+  if (Number(manifest.packageSize) > MAX_PACKAGE_BYTES)
+    return Promise.reject(new Error("Game package is too large for this device ("
+      + fmtBytes(manifest.packageSize) + ")."));
   if (manifest.minimumRuntimeVersion && manifest.minimumRuntimeVersion > RUNTIME_VERSION) {
     return Promise.reject(new Error("This game needs a newer GameVerse app (runtime " +
       manifest.minimumRuntimeVersion + "). Please update the app."));
@@ -1193,6 +1272,10 @@ function downloadAndInstall(g, manifest, onProgress){
       return reader.read().then(function(r){
         if (r.done) return;
         part.chunks.push(r.value); part.received += r.value.length;
+        if (part.received > MAX_PACKAGE_BYTES) {
+          if (ctrl) ctrl.abort();
+          throw new Error("Game package is too large for this device.");
+        }
         onProgress(total ? part.received / total * 100 : null,
           "Downloading… " + fmtBytes(part.received) + (total ? " / " + fmtBytes(total) : ""));
         return pump();
@@ -1214,9 +1297,9 @@ function downloadAndInstall(g, manifest, onProgress){
         delete partialDownloads[g.id];
         throw new Error("Downloaded package is corrupted.");
       }
-      if (!scene || (!(scene.platforms || []).length && !(scene.objects || []).length && !(scene.farming && scene.farming.enabled))) {
+      try { gvNormalizeScene(scene); } catch(e) {
         delete partialDownloads[g.id];
-        throw new Error("Downloaded package has no playable scene.");
+        throw new Error(e.message || "Downloaded package has no playable scene.");
       }
       onProgress(100, "Installing…");
       var tmpVersion = manifest.packageVersion + ".tmp";
@@ -1240,7 +1323,8 @@ function downloadAndInstall(g, manifest, onProgress){
             lastPlayedAt: prev ? prev.lastPlayedAt : null,
             previousVersion: prev && prev.version !== manifest.packageVersion
               ? prev.version : (prev ? prev.previousVersion : null) };
-          saveRegistry(reg);
+          if (!saveRegistry(reg))
+            throw new Error("Not enough storage to install this game. Free some space and try again.");
           if (state.token) {
             api("/api/games/" + encodeURIComponent(g.id) + "/install-record",
               { method: "POST", body: { version: manifest.packageVersion,
@@ -1357,21 +1441,26 @@ function launchInstalled(gameId){
     return Promise.resolve(true); // handled — do not fall through to download
   }
   return readPkg(gameId, inst.version).then(function(text){
-    var scene = JSON.parse(text);
-    if (!scene || (!(scene.platforms || []).length && !(scene.objects || []).length && !(scene.farming && scene.farming.enabled))) {
+    if (!text || text.length > MAX_PACKAGE_BYTES)
       throw new Error("installed package is corrupted");
-    }
+    var scene = JSON.parse(text);
+    gvNormalizeScene(scene); // defaults/caps; throws only if unplayable
     var reg = installedRegistry();
     if (reg[gameId]) { reg[gameId].lastPlayedAt = new Date().toISOString(); saveRegistry(reg); }
-    var p = played(); if (p.indexOf(gameId) < 0) { p.push(gameId); localStorage.setItem("gv_played", JSON.stringify(p)); }
+    try { var p = played(); if (p.indexOf(gameId) < 0) { p.push(gameId);
+      localStorage.setItem("gv_played", JSON.stringify(p)); } } catch(e) {}
     return loadSaveForLaunch(gameId).then(function(save){
       pendingSaveApply = save;
+      // startGame handles its own failures (toast + back to game page)
+      // and returns false; that is HANDLED — returning true here stops
+      // playGame from re-downloading the same crashing package in a loop.
       startGame({ id: gameId, title: inst.title, version: inst.version }, scene);
       return true;
     });
-  }).catch(function(){
-    // Corrupted/missing payload: offer clean re-download, keep registry honest.
-  toast("Installed package could not be loaded — please download it again.");
+  }).catch(function(e){
+    // Corrupted/missing payload only: clean re-download, registry honest.
+    toast("Installed package could not be loaded (" + (e && e.message || "corrupted")
+      + ") — downloading it again.");
     return false;
   });
 }
@@ -1403,6 +1492,7 @@ function clearPkgCache(){
 }
 function playGame(gameId, btn){
  if (activeDownloads[gameId]) { toast("This game is already downloading…"); return; }
+  lastDetailsGameId = gameId;
   var inst = installedRegistry()[gameId];
   if (inst) {
     if (btn) btn.disabled = true;
@@ -1501,13 +1591,174 @@ $("logoutBtn").onclick = function(){
 ["charGirl","charGirl2"].forEach(function(id){ $(id).onclick = function(){ chooseCharacter("girl"); }; });
 $("searchInput").oninput = renderDiscover;
 $("buyGvBtn").onclick = buyGv; $("buyGvTop").onclick = buyGv;
-$("addFriendBtn").onclick = function(){ toast("Friends are coming soon."); };
+$("addFriendBtn").onclick = function(){ $("friendSearch").focus(); toast("Search a username to add a friend"); };
+$("friendSearch").oninput = function(){ clearTimeout(friendSearchTimer); friendSearchTimer = setTimeout(searchFriends, 350); };
 $("openStudioBtn").onclick = function(){ window.open(WEBSITE + "/developer", "_blank"); };
-$("friendTabs").innerHTML = '<button class="chip on">Online (0)</button><button class="chip">Offline (0)</button>';
+$("friendTabs").innerHTML = '<button class="chip on">Friends</button>';
 $("invTabs").innerHTML = ["All","Items","Rewards"].map(function(t,i){
   return '<button class="chip' + (i===0?" on":"") + '">' + t + '</button>'; }).join("");
 Array.prototype.forEach.call($("invTabs").querySelectorAll(".chip"), function(el){
   el.onclick = function(){ Array.prototype.forEach.call($("invTabs").querySelectorAll(".chip"), function(c){ c.classList.remove("on"); }); el.classList.add("on"); }; });
+/* ---- Friends + private rooms ---- */
+function friendRow(f, actions){
+  return '<div class="row"><span class="ic"><img class="gvIcon lg" src="assets/icons/profile.png" alt="" /></span>' +
+    '<span class="tt"><b>' + esc(f.username) + '</b><span class="small">' +
+    (f.inGame ? "Playing " + esc(f.inGame.title) : f.online ? "Online" : "Offline") +
+    '</span></span>' + actions + '</div>';
+}
+function renderFriends(){
+  var box = $("friendsBody"); if (!box) return;
+  if (!state.token) {
+    box.innerHTML = '<div class="card"><div class="empty"><b style="color:#fff">Log in to add friends</b><br/>Friends, private rooms and invites need an account.</div></div>';
+    return;
+  }
+  api("/api/friends").then(function(d){
+    $("friendTabs").innerHTML =
+      '<button class="chip on">Friends (' + d.friends.length + ')</button>' +
+      '<button class="chip">Requests (' + d.incoming.length + ')</button>';
+    var html = "";
+    if (d.incoming.length) {
+      html += '<h2>Friend requests</h2><div class="card" style="padding:6px 18px">' +
+        d.incoming.map(function(f){ return friendRow(f,
+          '<button class="btn smallBtn" data-accept="' + esc(f.id) + '">Accept</button>' +
+          '<button class="btn outline smallBtn" data-decline="' + esc(f.id) + '">Decline</button>');
+        }).join("") + '</div>';
+    }
+    html += '<h2>Friends</h2>';
+    html += d.friends.length
+      ? '<div class="card" style="padding:6px 18px">' + d.friends.map(function(f){
+          return friendRow(f,
+            '<button class="btn outline smallBtn" data-remove="' + esc(f.id) + '">Remove</button>');
+        }).join("") + '</div>'
+      : '<div class="card"><div class="empty"><b style="color:#fff">No friends yet</b><br/>Search a username above to add friends.</div></div>';
+    if (d.outgoing.length)
+      html += '<p class="small">Sent: ' + d.outgoing.map(function(f){
+        return esc(f.username); }).join(", ") + '</p>';
+    box.innerHTML = html;
+    var bind = function(attr, fn){
+      Array.prototype.forEach.call(box.querySelectorAll("[" + attr + "]"),
+        function(el){ el.onclick = function(){ fn(el.getAttribute(attr)); }; });
+    };
+    bind("data-accept", function(id){
+      api("/api/friends/respond", { method:"POST",
+        body:{ userId:id, action:"accept" } })
+        .then(function(){ toast("Friend added"); renderFriends(); })
+        .catch(function(e){ toast(e.message); });
+    });
+    bind("data-decline", function(id){
+      api("/api/friends/respond", { method:"POST",
+        body:{ userId:id, action:"decline" } }).then(renderFriends);
+    });
+    bind("data-remove", function(id){
+      api("/api/friends/remove", { method:"POST", body:{ userId:id } })
+        .then(renderFriends);
+    });
+  }).catch(function(e){
+    box.innerHTML = '<div class="card"><div class="empty">' + esc(e.message) + '</div></div>';
+  });
+}
+var friendSearchTimer = 0;
+function searchFriends(){
+  var q = ($("friendSearch").value || "").trim();
+  var box = $("friendsBody");
+  if (q.length < 2) { renderFriends(); return; }
+  api("/api/users/search?q=" + encodeURIComponent(q)).then(function(d){
+    box.innerHTML = '<h2>Players</h2>' + (d.users.length
+      ? '<div class="card" style="padding:6px 18px">' + d.users.map(function(u){
+          var act = u.relation === "friends" ? '<span class="small">Friends</span>'
+            : u.relation === "outgoing" ? '<span class="small">Sent</span>'
+            : u.relation === "incoming"
+              ? '<button class="btn smallBtn" data-accept2="' + esc(u.id) + '">Accept</button>'
+            : u.relation === "blocked" ? '<span class="small">Blocked</span>'
+            : '<button class="btn smallBtn" data-add="' + esc(u.username) + '">Add</button>';
+          return friendRow(u, act);
+        }).join("") + '</div>'
+      : '<div class="card"><div class="empty">No players found.</div></div>');
+    Array.prototype.forEach.call(box.querySelectorAll("[data-add]"), function(el){
+      el.onclick = function(){
+        api("/api/friends/request", { method:"POST",
+          body:{ username: el.getAttribute("data-add") } })
+          .then(function(){ toast("Friend request sent"); searchFriends(); })
+          .catch(function(e){ toast(e.message); });
+      };
+    });
+    Array.prototype.forEach.call(box.querySelectorAll("[data-accept2]"), function(el){
+      el.onclick = function(){
+        api("/api/friends/respond", { method:"POST",
+          body:{ userId: el.getAttribute("data-accept2"), action:"accept" } })
+          .then(function(){ toast("Friend added"); renderFriends(); });
+      };
+    });
+  }).catch(function(e){ toast(e.message); });
+}
+function openInviteFriends(){
+  if (!state.token) { toast("Log in to invite friends"); return; }
+  if (!currentGame) return;
+  var showList = function(){
+    api("/api/friends").then(function(d){
+      openModal('<h2>Invite friends</h2><p class="muted">Private room code: <b>' +
+        esc(lobby.inviteCode || "—") + '</b></p>' +
+        (d.friends.length ? d.friends.map(function(f){
+          return '<div class="row"><span class="tt"><b>' + esc(f.username) +
+            '</b><span class="small">' + (f.online ? "Online" : "Offline") +
+            '</span></span><button class="btn smallBtn" data-invite="' +
+            esc(f.username) + '">Invite</button></div>';
+        }).join("") : '<p class="muted">No friends yet — add friends from the Friends tab.</p>') +
+        '<button class="btn outline" id="inviteCloseBtn" style="margin-top:14px">Close</button>');
+      $("inviteCloseBtn").onclick = closeModal;
+      Array.prototype.forEach.call(
+        $("modalSheet").querySelectorAll("[data-invite]"), function(el){
+          el.onclick = function(){
+            api("/api/games/" + encodeURIComponent(currentGame.id) + "/lobby/invite",
+              { method:"POST", body:{ username: el.getAttribute("data-invite") } })
+              .then(function(){ toast("Invite sent to "
+                + el.getAttribute("data-invite")); })
+              .catch(function(e){ toast(e.message); });
+          };
+        });
+    }).catch(function(e){ toast(e.message); });
+  };
+  if (lobby.isPrivate) { showList(); return; }
+  /* Convert to a private room first so only invited friends join. */
+  api("/api/games/" + encodeURIComponent(currentGame.id) + "/lobby/private",
+    { method:"POST", body:lobbyPayload() })
+  .then(function(d){
+    lobbyApplyState(d, false);
+    if (d.wsUrl) { netDisconnect(); netConnect(d.wsUrl); }
+    toast("Private room created — code " + (d.inviteCode || ""));
+    showList();
+  }).catch(function(e){ toast(e.message); });
+}
+var invitePollTimer = 0, shownInvites = {};
+function pollRoomInvites(){
+  if (!state.token || state.currentScreen === "gameScreen") return;
+  api("/api/room-invites").then(function(d){
+    var inv = (d.invites || []).filter(function(i){
+      return !shownInvites[i.id]; })[0];
+    if (!inv) return;
+    shownInvites[inv.id] = true;
+    openModal('<h2>Room invite</h2><p class="muted"><b>' + esc(inv.from) +
+      '</b> invited you to play <b>' + esc(inv.gameTitle) +
+      '</b> in a private room.</p>' +
+      '<button class="btn" id="inviteAcceptBtn" style="margin-top:16px">Join room</button>' +
+      '<button class="btn outline" id="inviteDeclineBtn" style="margin-top:10px">Decline</button>');
+    $("inviteAcceptBtn").onclick = function(){
+      closeModal();
+      api("/api/room-invites/" + encodeURIComponent(inv.id) + "/accept",
+        { method:"POST", body:{} }).then(function(r){
+          pendingRoom = { mode:"invite", gameId:r.gameId, lobbyId:r.lobbyId };
+          playGame(r.gameId);
+        }).catch(function(e){ toast(e.message); });
+    };
+    $("inviteDeclineBtn").onclick = function(){
+      closeModal();
+      api("/api/room-invites/" + encodeURIComponent(inv.id) + "/decline",
+        { method:"POST", body:{} }).catch(function(){});
+    };
+  }).catch(function(){});
+}
+setInterval(pollRoomInvites, 15000);
+
 /* ---- Clean HUD: chat popup (top-left) + settings popup (top-right) ---- */
 var chatSeen = false;
 function addChatMsg(html){
@@ -1555,6 +1806,7 @@ function closePopups(){
   popupOpen = false;
 }
 $("chatBtn").onclick = function(){ openPopup("chatPopup"); };
+if ($("inviteBtn")) $("inviteBtn").onclick = openInviteFriends;
 $("gameSettingsBtn").onclick = function(){ openPopup("settingsPopup"); };
 $("chatClose").onclick = closePopups;
 $("settingsClose").onclick = closePopups;
@@ -1737,10 +1989,16 @@ function gvNormObj(o, i){
   var logic = (o.logic && typeof o.logic === "object") ? o.logic : null;
   if (!logic && (o.message || o.text))
     logic = { onTouch:"message", message:String(o.message || o.text) };
+  if (anim) anim = { kind:String(anim.kind || "none").toLowerCase(),
+    axis:String(anim.axis || "x").toLowerCase(),
+    distance:Math.max(-100, Math.min(100, gvNum(anim.distance, 0))),
+    speed:Math.max(0, Math.min(360, gvNum(anim.speed, 0))),
+    _patrol:!!anim._patrol };
+  var clampC = function(v){ return Math.max(-20000, Math.min(20000, gvNum(v, 0))); };
+  var clampS = function(v, dv){ return Math.max(0.02, Math.min(500, gvNum(v, dv))); };
   return { id: o.id != null ? String(o.id) : "obj" + i, type:type,
-    x:gvNum(o.x,0), y:gvNum(o.y,0), z:gvNum(o.z,0),
-    sx:Math.max(0.02, gvNum(o.sx, d[0])), sy:Math.max(0.02, gvNum(o.sy, d[1])),
-    sz:Math.max(0.02, gvNum(o.sz, d[2])),
+    x:clampC(o.x), y:clampC(o.y), z:clampC(o.z),
+    sx:clampS(o.sx, d[0]), sy:clampS(o.sy, d[1]), sz:clampS(o.sz, d[2]),
     rotY:gvNum(o.rotY, 0) * Math.PI / 180, // contract: degrees
     color:(o.color != null ? o.color : null), texture:o.texture || "none",
     solid:!!o.solid, animation:anim, logic:logic,
@@ -1872,7 +2130,7 @@ function farmNormConfig(raw, objects){
     return null;
   }
   var seen = {}, plots = [];
-  (Array.isArray(raw.plots) ? raw.plots : []).forEach(function(p, i){
+  (Array.isArray(raw.plots) ? raw.plots.slice(0, 500) : []).forEach(function(p, i){
     p = (p && typeof p === "object") ? p : {};
     var id = String(p.id != null ? p.id : "plot" + i);
     if (seen[id]) return; seen[id] = true;
@@ -1888,7 +2146,7 @@ function farmNormConfig(raw, objects){
   });
   seen = {};
   var crops = [];
-  (Array.isArray(raw.crops) ? raw.crops : []).forEach(function(c, i){
+  (Array.isArray(raw.crops) ? raw.crops.slice(0, 200) : []).forEach(function(c, i){
     c = (c && typeof c === "object") ? c : {};
     var id = String(c.id != null ? c.id : "crop" + i);
     if (seen[id]) return; seen[id] = true;
@@ -1909,7 +2167,7 @@ function farmNormConfig(raw, objects){
   return { enabled:true,
     multiplayer: !!(mp && mp.enabled),
     maxPlayers: mp ? Math.max(1, Math.min(50, farmCount(mp.maxPlayers) || 1)) : 1, // developer-set lobby size 1-50
-    lands: (Array.isArray(raw.lands) ? raw.lands : []).map(function(l, i){
+    lands: (Array.isArray(raw.lands) ? raw.lands.slice(0, 50) : []).map(function(l, i){
       l = (l && typeof l === "object") ? l : {};
       return { slot:(typeof l.slot === "number" ? Math.floor(l.slot) : i),
         x:gvNum(l.x, 0), z:gvNum(l.z, 0),
@@ -2183,6 +2441,50 @@ if (typeof window !== "undefined") window.__farmTest = {
   toggleHeld:farmToggleHeld, heldItem:farmHeldItem,
   ownedSeeds:farmOwnedSeeds, crop:farmCrop, plotState:farmPlotState };
 function sceneObjects(){ return scene._objs || []; }
+/* Scene defaults/caps for NEW developer games: missing or malformed
+   fields must degrade to safe defaults, never throw/NaN/OOM the app.
+   Throws only when there is genuinely nothing playable. */
+function gvPoint(v, dx, dy, dz){
+  v = (v && typeof v === "object") ? v : {};
+  var c = function(n, d){ n = Number(n);
+    return isFinite(n) ? Math.max(-20000, Math.min(20000, n)) : d; };
+  return { x:c(v.x, dx), y:c(v.y, dy), z:c(v.z, dz) };
+}
+function gvNormalizeScene(s){
+  if (!s || typeof s !== "object" || Array.isArray(s))
+    throw new Error("Game scene is empty or corrupted.");
+  if (s.format && s.format !== "3d")
+    throw new Error("This game uses an old 2D scene. The developer needs to deploy a 3D version.");
+  s.format = "3d";
+  var size = function(v, d){ v = Number(v);
+    return isFinite(v) ? Math.max(0.02, Math.min(500, v)) : d; };
+  s.platforms = (Array.isArray(s.platforms) ? s.platforms.slice(0, 5000) : [])
+    .map(function(p){
+      p = (p && typeof p === "object") ? p : {};
+      var pt = gvPoint(p, 0, -1, 0);
+      return { x:pt.x, y:pt.y, z:pt.z, w:size(p.w, 4), d:size(p.d, 4),
+        h:size(p.h, 1), color:(p.color != null ? p.color : null),
+        texture:p.texture || "none" };
+    });
+  s.objects = Array.isArray(s.objects) ? s.objects.slice(0, 2000) : [];
+  s.checkpoints = (Array.isArray(s.checkpoints)
+    ? s.checkpoints.slice(0, 500) : []).map(function(c){ return gvPoint(c, 0, 1, 0); });
+  s.triggers = Array.isArray(s.triggers) ? s.triggers.slice(0, 500) : [];
+  s.spawn = gvPoint(s.spawn, 0, 2, 0);
+  if (s.finish && typeof s.finish === "object") {
+    var fp = gvPoint(s.finish, 0, 0, 0);
+    s.finish = { x:fp.x, y:fp.y, z:fp.z, w:size(s.finish.w, 4),
+      d:size(s.finish.d, 4), h:size(s.finish.h, 4) };
+  } else s.finish = null;
+  var voidY = Number(s.voidY);
+  s.voidY = isFinite(voidY) ? Math.max(-10000, Math.min(10000, voidY)) : -100;
+  if (s.voidY >= s.spawn.y) s.voidY = s.spawn.y - 50;
+  if (s.farming && typeof s.farming !== "object") delete s.farming;
+  if (!s.platforms.length && !s.objects.length
+      && !(s.farming && s.farming.enabled))
+    throw new Error("Game scene has nothing playable (no platforms or objects).");
+  return s;
+}
 function prepareSceneRuntime(){ // (re)build v4 runtime state; safe on restart
   // ENGINE-CONTROLLED CONTROLS: joystick, jump, camera, chat/settings and
   // HUD belong to the platform. Any scene fields trying to alter them
@@ -2190,8 +2492,9 @@ function prepareSceneRuntime(){ // (re)build v4 runtime state; safe on restart
   ["controls","hud","joystick","buttons","input","camera","zoom"]
     .forEach(function(k){ try { delete scene[k]; } catch(e) {} });
   scene.platforms = Array.isArray(scene.platforms) ? scene.platforms : [];
-  scene._cps = (Array.isArray(scene.checkpoints) ? scene.checkpoints : []).slice();
-  if (!scene.spawn) scene.spawn = { x:0, y:2, z:0 };
+  scene._cps = (Array.isArray(scene.checkpoints) ? scene.checkpoints : [])
+    .map(function(c){ return gvPoint(c, 0, 1, 0); });
+  scene.spawn = gvPoint(scene.spawn, 0, 2, 0);
   scene._objs = (Array.isArray(scene.objects) ? scene.objects : []).map(gvNormObj);
   scene._triggers = (Array.isArray(scene.triggers) ? scene.triggers : []).map(function(t){
     t = (t && typeof t === "object") ? t : {};
@@ -2292,7 +2595,8 @@ var farmPanelMode = null, farmSeedPlotId = null, farmSyncTimer = 0;
 /* Multiplayer lobby (6 players, one land each). Voice room = lobbyId.
    Remote members render as Boy/Girl (no floating names: the owner's
    name is written on the land board only). */
-var lobby = { joined:false, lobbyId:null, slot:0, members:{}, timers:[],
+var pendingRoom = null; /* {mode:private|code|invite, gameId, code, lobbyId} */
+var lobby = { joined:false, lobbyId:null, slot:0, members:{}, timers:[], isPrivate:false, inviteCode:null,
               gameId:null, guest:false };
 function farmApplyLandSlot(){
   if (!farmCfg) return;
@@ -2311,9 +2615,15 @@ function lobbyLandFront(slot){
 function lobbyApplyState(d, first){
   if (!d || !d.lobbyId) return;
   var prevSlot = lobby.slot, prevLobby = lobby.lobbyId;
-  lobby.joined = true; lobby.lobbyId = d.lobbyId; lobby.slot = d.slot;
+  lobby.joined = true; lobby.lobbyId = d.lobbyId;
+  lobby.isPrivate = !!d.isPrivate; lobby.inviteCode = d.inviteCode || lobby.inviteCode;
+  lobby.slot = isFinite(Number(d.slot)) ? Math.max(0, Math.floor(Number(d.slot))) : 0;
   var seen = {};
-  (d.members || []).forEach(function(m){
+  (Array.isArray(d.members) ? d.members.slice(0, 50) : []).forEach(function(m){
+    if (!m || m.userId == null) return;
+    m = { userId:String(m.userId), username:m.username, slot:m.slot,
+      character:m.character, x:gvNum(m.x, 0), y:gvNum(m.y, 0),
+      z:gvNum(m.z, 0), rot:gvNum(m.rot, 0) };
     seen[m.userId] = true;
     var r = lobby.members[m.userId];
     if (!r) r = lobby.members[m.userId] = { rx:m.x, ry:m.y, rz:m.z,
@@ -2433,6 +2743,7 @@ function netConnect(wsUrl){
       netOnSnapshot(ev.data); return;
     }
     var d; try { d = JSON.parse(ev.data); } catch (e) { return; }
+    if (!d || typeof d !== "object") return;
     if (d.type === "correction" && game) {
       net.corrections++;
       net.correctionTarget = { x:d.x, y:d.y, z:d.z };
@@ -2493,13 +2804,25 @@ function lobbyJoin(){
     return;
   }
   lobby.guest = false;
-  api("/api/games/" + encodeURIComponent(currentGame.id) + "/lobby/join",
-    { method:"POST", body:lobbyPayload() })
+  var pr = (pendingRoom && pendingRoom.gameId === currentGame.id)
+    ? pendingRoom : null;
+  pendingRoom = null;
+  var joinPath = "/api/games/" + encodeURIComponent(currentGame.id)
+    + (pr && pr.mode === "private" ? "/lobby/private" : "/lobby/join");
+  var joinBody = lobbyPayload();
+  if (pr && pr.mode === "code") joinBody.code = pr.code;
+  if (pr && pr.mode === "invite") joinBody.lobbyId = pr.lobbyId;
+  api(joinPath, { method:"POST", body:joinBody })
   .then(function(d){
     lobbyApplyState(d, true);
     if (d.wsUrl) netConnect(d.wsUrl);
-    toast("Lobby joined — " + (d.members || []).length + "/6 players, your land is ready");
-  }).catch(function(){ toast("Multiplayer lobby unavailable — playing on your land"); });
+    if (d.isPrivate) toast("Private room ready — code " + (d.inviteCode || "")
+      + ". Invite friends with the friends button.");
+    else toast("Lobby joined — " + (d.members || []).length
+      + "/" + (d.capacity || 6) + " players, your land is ready");
+  }).catch(function(e){
+    toast((e && e.message) || "Multiplayer lobby unavailable — playing on your land");
+  });
   var hbTick = 0;
   lobby.timers.push(setInterval(function(){
     if (!lobby.joined || !currentGame || lobby.gameId !== currentGame.id) return;
@@ -3140,15 +3463,16 @@ function stepObjectLogic(){
 }
 
 function newGame(){
-  return { x:scene.spawn.x, y:scene.spawn.y, z:scene.spawn.z, vx:0, vy:0, vz:0,
+  var sp = gvPoint(scene && scene.spawn, 0, 2, 0);
+  return { x:sp.x, y:sp.y, z:sp.z, vx:0, vy:0, vz:0,
     yaw:0, grounded:false, coyote:0, jumpBuf:0, cp:-1, time:0, falls:0,
-    won:false, lost:false, started:false, animT:0, speed2d:0, groundY:scene.spawn.y,
+    won:false, lost:false, started:false, animT:0, speed2d:0, groundY:sp.y,
     score:0, collected:0, lives:3, maxLives:null, invuln:0, animClock:0,
     kbX:0, kbZ:0, teleCd:0, groundObj:null, showScore:false, showLives:false };
 }
 function respawn(){
   var cps = checkpoints();
-  var at = game.cp >= 0 && cps[game.cp] ? cps[game.cp] : scene.spawn;
+  var at = gvPoint(game.cp >= 0 && cps[game.cp] ? cps[game.cp] : scene.spawn, 0, 2, 0);
   game.x = at.x; game.y = at.y + 0.05; game.z = at.z;
   game.vx = 0; game.vy = 0; game.vz = 0; game.groundY = at.y;
   // Face the next checkpoint (or finish) so the player sees the way on.
@@ -3515,55 +3839,68 @@ on("micBtn", function(){
 });
 
 function startGame(gameInfo, sceneData){
-  if (gameInfo && sceneData) {
-    if (sceneData.format !== "3d") {
-      alert("This game uses an old 2D scene. The developer needs to deploy a 3D (format \"3d\") version.");
-      return;
+  var stage = "scene";
+  launchingGame = true;
+  try {
+    if (gameInfo && sceneData) {
+      gvNormalizeScene(sceneData); // defaults/caps BEFORE anything reads it
+      currentGame = gameInfo; scene = sceneData;
+      scene._voidY = scene.voidY;
     }
-    currentGame = gameInfo; scene = sceneData;
-    scene._cps = (scene.checkpoints || []).slice();
-    scene._voidY = typeof scene.voidY === "number" ? scene.voidY : -100;
-  }
-  if (!scene) return;
-  if (!gl) { alert("WebGL is not available on this device."); return; }
-  game = newGame(); prepareSceneRuntime(); respawn();
-  var launchFarm = null;
-  if (gameInfo && sceneData) {
-    var sv = pendingSaveApply; pendingSaveApply = null;
-    launchFarm = sv && sv.farm ? sv.farm : null;
-    if (sv && typeof sv.checkpoint === "number" && sv.checkpoint >= 0 &&
-        sv.checkpoint < checkpoints().length) {
-      game.cp = sv.checkpoint;
-      game.time = Number(sv.time) || 0;
-      game.falls = Number(sv.falls) || 0;
-      game.started = game.time > 0;
-      respawn();
-   toast("Progress restored — checkpoint "+ (game.cp + 1) + "");
+    if (!scene) { launchingGame = false; return false; }
+    if (!gl) throw new Error("WebGL is not available on this device.");
+    stage = "world";
+    game = newGame(); prepareSceneRuntime(); respawn();
+    var launchFarm = null;
+    if (gameInfo && sceneData) {
+      var sv = pendingSaveApply; pendingSaveApply = null;
+      launchFarm = sv && sv.farm ? sv.farm : null;
+      if (sv && typeof sv.checkpoint === "number" && sv.checkpoint >= 0 &&
+          sv.checkpoint < checkpoints().length) {
+        game.cp = sv.checkpoint;
+        game.time = Number(sv.time) || 0;
+        game.falls = Number(sv.falls) || 0;
+        game.started = game.time > 0;
+        respawn();
+        toast("Progress restored — checkpoint " + (game.cp + 1));
+      }
+    } else if (currentGame) {
+      // Restart / Play again: fresh run, clear saved progress.
+      // Farm state is persistent progress, not run progress: keep it.
+      var old = localSave(currentGame.id) || {};
+      var keepFarm = (farmCfg && farmState) ? farmState : old.farm;
+      var restartSave = { checkpoint: -1, time: 0, falls: 0,
+        gameVersion: currentGame.version || "",
+        updatedAt: new Date().toISOString(), cloudVersion: old.cloudVersion || 0 };
+      if (keepFarm) restartSave.farm = keepFarm;
+      writeLocalSave(currentGame.id, restartSave);
+      syncSave(currentGame.id);
     }
-  } else if (currentGame) {
-    // Restart / Play again: fresh run, clear saved progress.
-    // Farm state is persistent progress, not run progress: keep it.
-    var old = localSave(currentGame.id) || {};
-    var keepFarm = (farmCfg && farmState) ? farmState : old.farm;
-    var restartSave = { checkpoint: -1, time: 0, falls: 0,
-      gameVersion: currentGame.version || "",
-      updatedAt: new Date().toISOString(), cloudVersion: old.cloudVersion || 0 };
-    if (keepFarm) restartSave.farm = keepFarm;
-    writeLocalSave(currentGame.id, restartSave);
-    syncSave(currentGame.id);
+    stage = "farming";
+    farmInit(launchFarm, !!(gameInfo && sceneData));
+    if (gameInfo && sceneData) {
+      // Multiplayer is non-fatal: a lobby failure must not kill the game.
+      try { lobbyJoin(); }
+      catch(e) { toast("Multiplayer unavailable — playing solo"); }
+    }
+    stage = "graphics";
+    $("winOverlay").style.display = "none";
+    $("winTitle").innerHTML = gvIcon("trophy") + " Finished!";
+    $("againBtn").textContent = "Play again";
+    closePopups();
+    setOrientation("landscape");
+    show("gameScreen"); resize(); initGL();
+    try { voiceOnEnterGame(); } catch(e) {}
+    setTimeout(resize, 350); setTimeout(resize, 800);
+    perfStats.cpuMs = 0; perfStats.drawMs = 0; perfStats.physMs = 0;
+    perfStats.frameMs = 0; perfStats.fps = 0;
+    cancelAnimationFrame(raf); lastTs = 0;
+    raf = requestAnimationFrame(frame);
+    launchingGame = false;
+    return true;
+  } catch(e) {
+    return launchFailure(stage, e, gameInfo);
   }
-  farmInit(launchFarm, !!(gameInfo && sceneData));
-  if (gameInfo && sceneData) lobbyJoin();
-  $("winOverlay").style.display = "none";
-  $("winTitle").innerHTML = gvIcon("trophy") + " Finished!"; $("againBtn").textContent = "Play again";
-  closePopups();
-  setOrientation("landscape");
-  show("gameScreen"); resize(); initGL(); voiceOnEnterGame();
-  setTimeout(resize, 350); setTimeout(resize, 800);
-  perfStats.cpuMs = 0; perfStats.drawMs = 0; perfStats.physMs = 0;
-  perfStats.frameMs = 0; perfStats.fps = 0;
-  cancelAnimationFrame(raf); lastTs = 0;
-  raf = requestAnimationFrame(frame);
 }
 function stopGame(){
   if (game && game.cp >= 0 && !game.won && !game.lost) recordProgress();
@@ -3843,6 +4180,15 @@ function updateProfilerOverlay(){
 var boardProg = null, boardLoc = {}, boardBuf = null, boardTexCache = {};
 function boardTexture(name){
   if (boardTexCache[name]) return boardTexCache[name];
+  try { return boardTextureMake(name); }
+  catch(e) { return null; } // board text is cosmetic; never crash gameplay
+}
+function boardTextureMake(name){
+  var names = Object.keys(boardTexCache);
+  if (names.length >= 24) { // cap GPU textures from many owner names
+    try { gl.deleteTexture(boardTexCache[names[0]]); } catch(e) {}
+    delete boardTexCache[names[0]];
+  }
   var cv2 = document.createElement("canvas");
   cv2.width = 512; cv2.height = 256;
   var c = cv2.getContext("2d");
@@ -3914,7 +4260,9 @@ function drawBoards(mvp){
       cx - rx*hw, cy - hh, cz - rz*hw, 0, 1,
       cx + rx*hw, cy + hh, cz + rz*hw, 1, 0,
       cx - rx*hw, cy + hh, cz - rz*hw, 0, 0 ]);
-    gl.bindTexture(gl.TEXTURE_2D, boardTexture(name));
+    var bTex = boardTexture(name);
+    if (!bTex) return;
+    gl.bindTexture(gl.TEXTURE_2D, bTex);
     gl.bindBuffer(gl.ARRAY_BUFFER, boardBuf);
     gl.bufferData(gl.ARRAY_BUFFER, quad, gl.DYNAMIC_DRAW);
     gl.vertexAttribPointer(boardLoc.pos, 3, gl.FLOAT, false, 20, 0);
@@ -4060,9 +4408,16 @@ var lodScale = 1; // 1 = full detail (nearby); lower only for far dynamic object
 /* Dynamic geometry writer: preallocated typed array, zero per-frame
    allocation (vs ~160k Array.push calls/frame for the hero alone). */
 var dynMode = false, dynData = new Float32Array(1 << 19), dynN = 0;
+var DYN_MAX_FLOATS = 1500000; // ~62k tris/frame hard cap: degrade, never OOM
 function dynGrow(need){
-  var nd = new Float32Array(Math.max(dynData.length * 2, need));
+  if (need > DYN_MAX_FLOATS) return false;
+  var nd = new Float32Array(Math.min(DYN_MAX_FLOATS,
+    Math.max(dynData.length * 2, need)));
   nd.set(dynData); dynData = nd;
+  return true;
+}
+function dynEnsure(n){
+  return dynN + n <= dynData.length || dynGrow(dynN + n);
 }
 function lodSeg(seg){ return Math.max(6, Math.round(seg * lodScale)); }
 // Axis-aligned (optionally yawed/pitched around a pivot) shaded box.
@@ -4097,7 +4452,7 @@ function pushBox(cx, cy, cz, sx, sy, sz, color, yaw, pitch, pivotY){
     for (var vi = 0; vi < 6; vi++) {
       var idx = _boxFaces[fi*4 + _boxOrder[vi]] * 3;
       if (dynMode) {
-        if (dynN + 8 > dynData.length) dynGrow(dynN + 8);
+        if (!dynEnsure(8)) continue;
         dynData[dynN++] = _boxPts[idx]; dynData[dynN++] = _boxPts[idx+1];
         dynData[dynN++] = _boxPts[idx+2]; dynData[dynN++] = r;
         dynData[dynN++] = g; dynData[dynN++] = b; dynData[dynN++] = a;
@@ -4135,7 +4490,7 @@ function pushTriS(ax, ay, az, bx, by, bz, cx, cy, cz, color){
   var r = Math.min(1, color[0]*sh), g = Math.min(1, color[1]*sh),
       b = Math.min(1, color[2]*sh), a = color[3];
   if (dynMode) {
-    if (dynN + 24 > dynData.length) dynGrow(dynN + 24);
+    if (!dynEnsure(24)) return;
     dynData[dynN++]=ax; dynData[dynN++]=ay; dynData[dynN++]=az;
     dynData[dynN++]=r; dynData[dynN++]=g; dynData[dynN++]=b;
     dynData[dynN++]=a; dynData[dynN++]=curTex;
@@ -4661,6 +5016,7 @@ function buildStaticCache(){
     (staticCache.groups || []).forEach(function(g){
       if (g.buf) gl.deleteBuffer(g.buf); }); }
   var CELL = 32, map = {}, chunks = [];
+  var STATIC_MAX_FLOATS = 3000000, staticFloats = 0, staticTruncated = false;
   function chunkFor(x, z){
     var k = Math.floor(x / CELL) + "," + Math.floor(z / CELL);
     if (!map[k]) { map[k] = { data:[], minX:1e9, maxX:-1e9, minY:1e9,
@@ -4669,7 +5025,12 @@ function buildStaticCache(){
     return map[k];
   }
   function addItem(x, y, z, hx, hy, hz, gen){
+    if (staticTruncated) return;
     verts.length = 0; gen();
+    if (staticFloats + verts.length > STATIC_MAX_FLOATS) {
+      staticTruncated = true; verts.length = 0; return; // skip rest, stay alive
+    }
+    staticFloats += verts.length;
     var c = chunkFor(x, z);
     for (var i = 0; i < verts.length; i++) c.data.push(verts[i]);
     if (x - hx < c.minX) c.minX = x - hx; if (x + hx > c.maxX) c.maxX = x + hx;
@@ -4724,6 +5085,10 @@ function buildStaticCache(){
     o._pos = { x:o.x, y:o.y, z:o.z, rotY:o.rotY }; // base pose geometry
     verts.length = 0; drawObject(o);
     o._pos = savedPos;
+    if (staticFloats + verts.length > STATIC_MAX_FLOATS) {
+      staticTruncated = true; o._grouped = false; return;
+    }
+    staticFloats += verts.length;
     for (var i = 0; i < verts.length; i++) g.data.push(verts[i]);
     g.minX = Math.min(g.minX, o.x - o.sx); g.maxX = Math.max(g.maxX, o.x + o.sx);
     g.minY = Math.min(g.minY, o.y - o.sy); g.maxY = Math.max(g.maxY, o.y + o.sy);
@@ -4750,6 +5115,8 @@ function buildStaticCache(){
     c.data = null; // GPU copy only; frees JS heap
   });
   verts.length = 0;
+  if (staticTruncated)
+    setTimeout(function(){ toast("Very large scene — some objects were skipped so the game can run safely."); }, 600);
   staticCache = { key:key, chunks:chunks, tris:totalTris, groups:groupList };
   renderStats.buildMs = Math.round(((window.performance && performance.now)
     ? performance.now() : Date.now()) - t0);
@@ -5225,6 +5592,8 @@ function drawFarmCached(){
     verts.length = 0;
     drawFarm();
     dynMode = wasDyn;
+    if (verts.length > DYN_MAX_FLOATS)
+      verts.length = Math.floor(DYN_MAX_FLOATS / 24) * 24;
     var data = new Float32Array(verts);
     verts.length = 0;
     for (var i = 0; i < saved.length; i++) verts.push(saved[i]);
@@ -5594,6 +5963,11 @@ function applyAdapt(level){
   resize();
 }
 function frame(ts){
+  if (!game) return;
+  try { frameInner(ts); }
+  catch(e) { launchFailure("render", e); } // toast + back to game page, no freeze/close
+}
+function frameInner(ts){
   if (!game) return;
   var frameT0 = (window.performance && performance.now) ? performance.now() : Date.now();
   var rawDt = lastTs ? (ts - lastTs) / 1000 : 0.016;
