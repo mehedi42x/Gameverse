@@ -8076,24 +8076,34 @@ function initGL(){
     + "uniform vec3 uCamPos; uniform vec3 uSkyTop; uniform float uDetail;"
     + "float hash(vec3 p){ vec3 q = fract(p * vec3(0.1031,0.1030,0.0973));"
     + " q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }"
+    + "float vnoise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p);"
+    + " f = f*f*(3.0-2.0*f);"
+    + " return mix(mix(hash(vec3(i,1.0)), hash(vec3(i+vec2(1,0),1.0)), f.x),"
+    + " mix(hash(vec3(i+vec2(0,1),1.0)), hash(vec3(i+vec2(1,1),1.0)), f.x), f.y); }"
     + "void main(){ vec3 col = vCol.rgb; vec3 baseCol = col; float alpha = vCol.a; float id = vTex;"
     + " if (id > 0.5 && id < 1.5) {" // grass: soft meadow patches, no stripes
     + "   float patch = 0.5 + 0.5 * sin(vPos.x*0.32 + vPos.z*0.27)"
     + "                         * sin(vPos.z*0.29 - vPos.x*0.23);"
-    + "   float blade = hash(floor(vPos*7.0));"
-    + "   col = mix(col*0.88, col*1.14 + vec3(0.03,0.06,0.0), patch)"
-    + "         * (0.95 + 0.09*blade); }"
+    + "   float blade = hash(floor(vPos*14.0));"
+    + "   float detail = vnoise(vPos.xz*6.0);"
+    + "   col = mix(col*0.84, col*1.16 + vec3(0.03,0.07,0.0), patch)"
+    + "         * (0.90 + 0.10*blade + 0.14*detail); }"
     + " else if (id > 1.5 && id < 2.5) {"
     + "   float row = floor(vPos.y*2.0);"
     + "   float u = (vPos.x + vPos.z) * 1.2 + mod(row, 2.0) * 0.5;"
     + "   float mortar = max(step(fract(u), 0.07), step(fract(vPos.y*2.0), 0.12));"
-    + "   col = mix(col * 1.06, vec3(0.86,0.81,0.76), mortar * 0.85); }"
+    + "   float grain = vnoise(vec2(u*4.0, vPos.y*7.0));"
+    + "   col = mix(col * (0.96 + 0.12*grain), vec3(0.86,0.81,0.76), mortar * 0.85); }"
     + " else if (id > 2.5 && id < 3.5) {" // wood: gentle grain
-    + "   float g = 0.5 + 0.5 * sin((vPos.x+vPos.z)*7.0 + sin(vPos.y*2.0)*1.2);"
-    + "   col *= 0.87 + 0.22 * g; }"
+    + "   float plank = step(fract(vPos.y*1.6), 0.045);"
+    + "   float g = 0.5 + 0.5 * sin((vPos.x+vPos.z)*16.0"
+    + "        + vnoise(vPos.xz*2.0 + vPos.y)*5.0);"
+    + "   col *= (0.84 + 0.26 * g) * (1.0 - plank*0.28); }"
     + " else if (id > 3.5 && id < 4.5) {"
     + "   vec3 cell = floor(vPos * 1.4);"
-    + "   col = mix(col, vec3(0.55), 0.35) * (0.72 + 0.5 * hash(cell)); }"
+    + "   float crack = smoothstep(0.46, 0.5, abs(vnoise(vPos.xz*2.2 + vPos.y)-0.5));"
+    + "   col = mix(col, vec3(0.55), 0.35) * (0.72 + 0.5 * hash(cell))"
+    + "         * (0.82 + 0.18*crack); }"
     + " else if (id > 4.5 && id < 5.5) {"
     + "   float band = step(fract(vPos.y*2.5), 0.1);"
     + "   col = mix(col, vec3(0.75,0.8,0.88), 0.3) * (1.0 - band*0.35); }"
@@ -8106,11 +8116,12 @@ function initGL(){
     + "   col = mix(vec3(0.4,0.04,0.0), vec3(1.0,0.52,0.04), clamp(0.5+0.42*n,0.0,1.0));"
     + "   col += vec3(0.55,0.35,0.0) * step(0.92, 0.5+0.42*n); }"
     + " else if (id > 7.5 && id < 8.5) {" // checker = warm speckled dirt road
-    + "   float sp = hash(floor(vPos*3.0));"
+    + "   float sp = hash(floor(vPos*9.0));"
+    + "   float pebble = vnoise(vPos.xz*8.0);"
     + "   float blotch = 0.5 + 0.5 * sin(vPos.x*0.45 + vPos.z*0.4)"
     + "                          * sin(vPos.z*0.5 - vPos.x*0.35);"
     + "   col = mix(col*0.92, col*1.10 + vec3(0.05,0.03,0.0), blotch)"
-    + "         * (0.90 + 0.18*sp); }"
+    + "         * (0.86 + 0.14*sp + 0.16*pebble); }"
     // Mip-like fade: procedural pattern contrast eases off with depth
     // (and with screen-space derivative when available) so distant
     // textures stop shimmering/flickering instead of aliasing.
@@ -8300,7 +8311,7 @@ function setCT(x, y, z, yaw, sx, sy, lieT){
 function poseYZ(y, z){
   var t = CT.lieT || 0;
   if (!t) return [y, z];
-  return [y + (0.34 + z * 0.85 - y) * t, z + (0.1 - y - z) * t];
+  return [y + (0.36 - z * 0.85 - y) * t, z + (-0.10 + y - z) * t];
 }
 function cPt(q){
   var lx = q[0] * CT.sx, lz = q[2] * CT.sx;
@@ -8353,13 +8364,76 @@ function pushTriS(ax, ay, az, bx, by, bz, cx, cy, cz, color){
 function pushTriW(a, b, c, color){
   pushTriS(a[0],a[1],a[2], b[0],b[1],b[2], c[0],c[1],c[2], color);
 }
+/* Smooth (per-vertex) baked shading for round character geometry:
+   same vertex format/triangle count as flat shading, but spheres,
+   limbs and cloth no longer show hard facets. Normal is supplied in
+   character-local space and rotated by yaw / lie pose for the light. */
+function shadeNormal(nx, ny, nz){
+  var lt = CT.lieT || 0;
+  if (lt) {
+    var oy = ny, oz = nz;
+    ny = (1 - lt) * oy - 0.85 * lt * oz;
+    nz = lt * oy + (1 - lt) * oz;
+  }
+  var wx = -nx * CT.cos + nz * CT.sin;
+  var wz = nx * CT.sin + nz * CT.cos;
+  var nl = Math.sqrt(wx*wx + ny*ny + wz*wz) || 1;
+  var d = (wx*LIGHT[0] + ny*LIGHT[1] + wz*LIGHT[2]) / nl;
+  if (d < 0) d = 0;
+  var sh = 0.50 + 0.58 * d + 0.05 * (ny / nl);
+  return sh < 0.42 ? 0.42 : sh > 1.08 ? 1.08 : sh;
+}
+function pushTriShade(ax, ay, az, bx, by, bz, cx, cy, cz, color, sa, sb, sc){
+  var a = color[3];
+  var ar = Math.min(1, color[0]*sa), ag = Math.min(1, color[1]*sa), ab = Math.min(1, color[2]*sa);
+  var br = Math.min(1, color[0]*sb), bg = Math.min(1, color[1]*sb), bb = Math.min(1, color[2]*sb);
+  var cr = Math.min(1, color[0]*sc), cg = Math.min(1, color[1]*sc), cb = Math.min(1, color[2]*sc);
+  if (dynMode) {
+    if (dynN + 24 > dynData.length && !dynGrow(dynN + 24)) return;
+    dynData[dynN++]=ax; dynData[dynN++]=ay; dynData[dynN++]=az;
+    dynData[dynN++]=ar; dynData[dynN++]=ag; dynData[dynN++]=ab;
+    dynData[dynN++]=a; dynData[dynN++]=curTex;
+    dynData[dynN++]=bx; dynData[dynN++]=by; dynData[dynN++]=bz;
+    dynData[dynN++]=br; dynData[dynN++]=bg; dynData[dynN++]=bb;
+    dynData[dynN++]=a; dynData[dynN++]=curTex;
+    dynData[dynN++]=cx; dynData[dynN++]=cy; dynData[dynN++]=cz;
+    dynData[dynN++]=cr; dynData[dynN++]=cg; dynData[dynN++]=cb;
+    dynData[dynN++]=a; dynData[dynN++]=curTex;
+  } else if (buildN + 24 <= buildData.length || buildEnsure(24)) {
+    buildData[buildN++]=ax; buildData[buildN++]=ay; buildData[buildN++]=az;
+    buildData[buildN++]=ar; buildData[buildN++]=ag; buildData[buildN++]=ab;
+    buildData[buildN++]=a; buildData[buildN++]=curTex;
+    buildData[buildN++]=bx; buildData[buildN++]=by; buildData[buildN++]=bz;
+    buildData[buildN++]=br; buildData[buildN++]=bg; buildData[buildN++]=bb;
+    buildData[buildN++]=a; buildData[buildN++]=curTex;
+    buildData[buildN++]=cx; buildData[buildN++]=cy; buildData[buildN++]=cz;
+    buildData[buildN++]=cr; buildData[buildN++]=cg; buildData[buildN++]=cb;
+    buildData[buildN++]=a; buildData[buildN++]=curTex;
+  }
+}
+function triLocalShade(ax,ay,az, bx,by,bz, cx,cy,cz, color, sa, sb, sc){
+  if (CT.lieT) {
+    var lt = CT.lieT, ty;
+    ty = ay + (0.36 - az * 0.85 - ay) * lt; az = az + (-0.10 + ay - az) * lt; ay = ty;
+    ty = by + (0.36 - bz * 0.85 - by) * lt; bz = bz + (-0.10 + by - bz) * lt; by = ty;
+    ty = cy + (0.36 - cz * 0.85 - cy) * lt; cz = cz + (-0.10 + cy - cz) * lt; cy = ty;
+  }
+  var lax = ax*CT.sx, laz = az*CT.sx, lbx = bx*CT.sx, lbz = bz*CT.sx,
+      lcx = cx*CT.sx, lcz = cz*CT.sx;
+  pushTriShade(CT.x + (-lax*CT.cos + laz*CT.sin), CT.y + ay*CT.sy,
+             CT.z + (lax*CT.sin + laz*CT.cos),
+           CT.x + (-lbx*CT.cos + lbz*CT.sin), CT.y + by*CT.sy,
+             CT.z + (lbx*CT.sin + lbz*CT.cos),
+           CT.x + (-lcx*CT.cos + lcz*CT.sin), CT.y + cy*CT.sy,
+             CT.z + (lcx*CT.sin + lcz*CT.cos), color, sa, sb, sc);
+}
 function triLocal(ax,ay,az, bx,by,bz, cx,cy,cz, color){
   // local -> world via CT, scalar (lie pose folds Y/Z first)
   if (CT.lieT) {
     var lt = CT.lieT, ty;
-    ty = ay + (0.34 + az * 0.85 - ay) * lt; az = az + (0.1 - ay - az) * lt; ay = ty;
-    ty = by + (0.34 + bz * 0.85 - by) * lt; bz = bz + (0.1 - by - bz) * lt; by = ty;
-    ty = cy + (0.34 + cz * 0.85 - cy) * lt; cz = cz + (0.1 - cy - cz) * lt; cy = ty;
+    ty = ay + (0.36 - az * 0.85 - ay) * lt; az = az + (-0.10 + ay - az) * lt; ay = ty;
+    ty = by + (0.36 - bz * 0.85 - by) * lt; bz = bz + (-0.10 + by - bz) * lt; by = ty;
+    ty = cy + (0.36 - cz * 0.85 - cy) * lt; cz = cz + (-0.10 + cy - cz) * lt; cy = ty;
   }
   var lax = ax*CT.sx, laz = az*CT.sx, lbx = bx*CT.sx, lbz = bz*CT.sx,
       lcx = cx*CT.sx, lcz = cz*CT.sx;
@@ -8395,6 +8469,7 @@ function trigTable(seg){
 }
 /* Reused ring point buffers (world space) for sphere/cylinder. */
 var _ringA = new Float64Array(3 * 160), _ringB = new Float64Array(3 * 160);
+var _ringSA = new Float64Array(160), _ringSB = new Float64Array(160);
 function localPtW(x, y, z, out, off){ // local -> world via CT, scalar
   if (CT.lieT) { var p = poseYZ(y, z); y = p[0]; z = p[1]; }
   var lx = x * CT.sx, lz = z * CT.sx;
@@ -8404,11 +8479,14 @@ function localPtW(x, y, z, out, off){ // local -> world via CT, scalar
 }
 function cSphere(c, r, color, seg){
   seg = lodSeg(seg || 12);
-  var rows = Math.max(5, Math.round(seg * 0.65));
+  var maxR = Math.max(r[0], r[1], r[2]);
+  if (maxR < 0.06) seg = Math.min(seg, 8);
+  else if (maxR < 0.11) seg = Math.min(seg, 10);
+  else if (maxR < 0.17) seg = Math.min(seg, 13);
+  var rows = Math.max(4, Math.round(seg * 0.52));
   var tt = trigTable(seg);
-  /* Ring points computed once and shared by adjacent quads (the old
-     builder transformed every corner 4x). Same vertices, same order,
-     same shading -- only less repeated math. */
+  /* Smooth-shaded ellipsoid: ring points + analytic normals are
+     computed once and shared by adjacent quads. */
   for (var i = 0; i < rows; i++) {
     var phi0 = Math.PI * i / rows, phi1 = Math.PI * (i + 1) / rows;
     var sp0 = Math.sin(phi0), cp0 = Math.cos(phi0);
@@ -8419,20 +8497,25 @@ function cSphere(c, r, color, seg){
                _ringA, j * 3);
       localPtW(c[0] + r[0] * sp1 * tt.s[j], y1, c[2] + r[2] * sp1 * tt.c[j],
                _ringB, j * 3);
+      _ringSA[j] = shadeNormal(sp0 * tt.s[j] / r[0], cp0 / r[1], sp0 * tt.c[j] / r[2]);
+      _ringSB[j] = shadeNormal(sp1 * tt.s[j] / r[0], cp1 / r[1], sp1 * tt.c[j] / r[2]);
     }
     for (var k = 0; k < seg; k++) {
       var a3 = k * 3, b3 = (k + 1) * 3;
-      pushTriS(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
+      pushTriShade(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
                _ringA[b3], _ringA[b3+1], _ringA[b3+2],
-               _ringB[b3], _ringB[b3+1], _ringB[b3+2], color);
-      pushTriS(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
+               _ringB[b3], _ringB[b3+1], _ringB[b3+2], color,
+               _ringSA[k], _ringSA[k+1], _ringSB[k+1]);
+      pushTriShade(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
                _ringB[b3], _ringB[b3+1], _ringB[b3+2],
-               _ringB[a3], _ringB[a3+1], _ringB[a3+2], color);
+               _ringB[a3], _ringB[a3+1], _ringB[a3+2], color,
+               _ringSA[k], _ringSB[k+1], _ringSB[k]);
     }
   }
 }
-function cSeg(a, b, r, color, seg){ // cylinder between local points
+function cSeg(a, b, r, color, seg){ // tapered cylinder between local points
   seg = lodSeg(seg || 10);
+  var r1 = Array.isArray(r) ? r[0] : r, r2 = Array.isArray(r) ? r[1] : r;
   var axx = b[0]-a[0], axy = b[1]-a[1], axz = b[2]-a[2];
   var al = Math.sqrt(axx*axx+axy*axy+axz*axz) || 1;
   axx/=al; axy/=al; axz/=al;
@@ -8442,25 +8525,83 @@ function cSeg(a, b, r, color, seg){ // cylinder between local points
   var vx = axy*uz-axz*uy, vy = axz*ux-axx*uz, vz = axx*uy-axy*ux;
   var tt = trigTable(seg);
   for (var j = 0; j <= seg; j++) {
-    var co = tt.c[j]*r, si = tt.s[j]*r;
+    var co = tt.c[j], si = tt.s[j];
     var ox = ux*co+vx*si, oy = uy*co+vy*si, oz = uz*co+vz*si;
-    localPtW(a[0]+ox, a[1]+oy, a[2]+oz, _ringA, j * 3);
-    localPtW(b[0]+ox, b[1]+oy, b[2]+oz, _ringB, j * 3);
+    localPtW(a[0]+ox*r1, a[1]+oy*r1, a[2]+oz*r1, _ringA, j * 3);
+    localPtW(b[0]+ox*r2, b[1]+oy*r2, b[2]+oz*r2, _ringB, j * 3);
+    _ringSA[j] = _ringSB[j] = shadeNormal(ox, oy, oz);
   }
   for (var k = 0; k < seg; k++) {
     var a3 = k * 3, b3 = (k + 1) * 3;
-    pushTriS(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
+    pushTriShade(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
              _ringA[b3], _ringA[b3+1], _ringA[b3+2],
-             _ringB[b3], _ringB[b3+1], _ringB[b3+2], color);
-    pushTriS(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
+             _ringB[b3], _ringB[b3+1], _ringB[b3+2], color,
+             _ringSA[k], _ringSA[k+1], _ringSB[k+1]);
+    pushTriShade(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
              _ringB[b3], _ringB[b3+1], _ringB[b3+2],
-             _ringB[a3], _ringB[a3+1], _ringB[a3+2], color);
+             _ringB[a3], _ringB[a3+1], _ringB[a3+2], color,
+             _ringSA[k], _ringSB[k+1], _ringSB[k]);
   }
 }
-function cCapsule(a, b, r, color){
-  cSeg(a, b, r, color, 8);
-  cSphere(a, [r,r,r], color, 8);
-  cSphere(b, [r,r,r], color, 8);
+function cCap(c, r, dir, u, v, color, flip){
+  var seg = lodSeg(8), rows = 3, tt = trigTable(seg);
+  for (var i = 0; i < rows; i++) {
+    var phi0 = Math.PI * 0.5 * i / rows, phi1 = Math.PI * 0.5 * (i + 1) / rows;
+    var cr0 = Math.cos(phi0), sr0 = Math.sin(phi0);
+    var cr1 = Math.cos(phi1), sr1 = Math.sin(phi1);
+    for (var j = 0; j <= seg; j++) {
+      var ox = u[0]*tt.c[j] + v[0]*tt.s[j];
+      var oy = u[1]*tt.c[j] + v[1]*tt.s[j];
+      var oz = u[2]*tt.c[j] + v[2]*tt.s[j];
+      localPtW(c[0] + (ox*cr0 + dir[0]*sr0)*r,
+               c[1] + (oy*cr0 + dir[1]*sr0)*r,
+               c[2] + (oz*cr0 + dir[2]*sr0)*r, _ringA, j*3);
+      localPtW(c[0] + (ox*cr1 + dir[0]*sr1)*r,
+               c[1] + (oy*cr1 + dir[1]*sr1)*r,
+               c[2] + (oz*cr1 + dir[2]*sr1)*r, _ringB, j*3);
+      _ringSA[j] = shadeNormal(ox*cr0 + dir[0]*sr0,
+                               oy*cr0 + dir[1]*sr0, oz*cr0 + dir[2]*sr0);
+      _ringSB[j] = shadeNormal(ox*cr1 + dir[0]*sr1,
+                               oy*cr1 + dir[1]*sr1, oz*cr1 + dir[2]*sr1);
+    }
+    for (var k = 0; k < seg; k++) {
+      var a3 = k*3, b3 = (k+1)*3;
+      if (!flip) {
+        pushTriShade(_ringA[a3],_ringA[a3+1],_ringA[a3+2],
+          _ringA[b3],_ringA[b3+1],_ringA[b3+2],
+          _ringB[b3],_ringB[b3+1],_ringB[b3+2], color,
+          _ringSA[k],_ringSA[k+1],_ringSB[k+1]);
+        pushTriShade(_ringA[a3],_ringA[a3+1],_ringA[a3+2],
+          _ringB[b3],_ringB[b3+1],_ringB[b3+2],
+          _ringB[a3],_ringB[a3+1],_ringB[a3+2], color,
+          _ringSA[k],_ringSB[k+1],_ringSB[k]);
+      } else {
+        pushTriShade(_ringA[a3],_ringA[a3+1],_ringA[a3+2],
+          _ringB[b3],_ringB[b3+1],_ringB[b3+2],
+          _ringA[b3],_ringA[b3+1],_ringA[b3+2], color,
+          _ringSA[k],_ringSB[k+1],_ringSA[k+1]);
+        pushTriShade(_ringA[a3],_ringA[a3+1],_ringA[a3+2],
+          _ringB[a3],_ringB[a3+1],_ringB[a3+2],
+          _ringB[b3],_ringB[b3+1],_ringB[b3+2], color,
+          _ringSA[k],_ringSB[k],_ringSB[k+1]);
+      }
+    }
+  }
+}
+function cCapsule(a, b, r, color, r2){
+  var rb = r2 == null ? r : r2;
+  cSeg(a, b, [r, rb], color, 8);
+  var ax = b[0]-a[0], ay = b[1]-a[1], az = b[2]-a[2];
+  var al = Math.sqrt(ax*ax+ay*ay+az*az) || 1; ax/=al; ay/=al; az/=al;
+  var rx = Math.abs(ay) > 0.9 ? 1 : 0, ry = Math.abs(ay) > 0.9 ? 0 : 1;
+  var ux = -az*ry, uy = az*rx, uz = ax*ry-ay*rx;
+  var ul = Math.sqrt(ux*ux+uy*uy+uz*uz) || 1; ux/=ul; uy/=ul; uz/=ul;
+  var vx = ay*uz-az*uy, vy = az*ux-ax*uz, vz = ax*uy-ay*ux;
+  cCap(a, r, [-ax,-ay,-az], [ux,uy,uz], [vx,vy,vz], color, true);
+  cCap(b, rb, [ax,ay,az], [ux,uy,uz], [vx,vy,vz], color, false);
+}
+function cSegTaper(a, b, r, color, r2){
+  cSeg(a, b, [r, r2 == null ? r : r2], color, 8);
 }
 function cCone(base, apex, r, color){ // cone from base center to apex point
   var seg = lodSeg(10);
@@ -8488,27 +8629,59 @@ function cCone(base, apex, r, color){ // cone from base center to apex point
   }
 }
 function cFrustum(cx, cz, yBot, yTop, rBot, rTop, color){ // elliptical skirt/torso
-  var seg = lodSeg(14), tt = trigTable(seg);
+  var seg = lodSeg(16), tt = trigTable(seg);
   for (var j = 0; j < seg; j++) {
-    quadLocal(cx + rBot[0]*tt.s[j],   yBot, cz + rBot[1]*tt.c[j],
+    var s0 = shadeNormal(tt.s[j] / rBot[0], 0.18, tt.c[j] / rBot[1]);
+    var s1 = shadeNormal(tt.s[j+1] / rBot[0], 0.18, tt.c[j+1] / rBot[1]);
+    triLocalShade(cx + rBot[0]*tt.s[j],   yBot, cz + rBot[1]*tt.c[j],
               cx + rBot[0]*tt.s[j+1], yBot, cz + rBot[1]*tt.c[j+1],
               cx + rTop[0]*tt.s[j+1], yTop, cz + rTop[1]*tt.c[j+1],
-              cx + rTop[0]*tt.s[j],   yTop, cz + rTop[1]*tt.c[j], color);
+              color, s0, s1, s1);
+    triLocalShade(cx + rBot[0]*tt.s[j],   yBot, cz + rBot[1]*tt.c[j],
+              cx + rTop[0]*tt.s[j+1], yTop, cz + rTop[1]*tt.c[j+1],
+              cx + rTop[0]*tt.s[j],   yTop, cz + rTop[1]*tt.c[j],
+              color, s0, s1, s0);
+    /* Flat cap discs replace a 190-tri flattened sphere. */
+    triLocal(cx, yTop, cz,
+             cx + rTop[0]*tt.s[j], yTop, cz + rTop[1]*tt.c[j],
+             cx + rTop[0]*tt.s[j+1], yTop, cz + rTop[1]*tt.c[j+1], color);
+    triLocal(cx, yBot, cz,
+             cx + rBot[0]*tt.s[j+1], yBot, cz + rBot[1]*tt.c[j+1],
+             cx + rBot[0]*tt.s[j], yBot, cz + rBot[1]*tt.c[j], color);
   }
-  cSphere([cx,yTop,cz], [rTop[0],0.05,rTop[1]], color, 12);
 }
-function cRing(c, R, tube, color, tilt){ // hairband / collar (beaded torus)
-  var n = 16;
-  for (var i = 0; i < n; i++) {
-    var t = Math.PI*2*i/n;
-    var lx = c[0] + R*Math.sin(t), lz = c[2] + R*0.94*Math.cos(t);
-    cSphere([lx, c[1] + (tilt||0)*Math.cos(t), lz], [tube,tube,tube], color, 6);
+function cRing(c, R, tube, color, tilt){ // hairband / collar / belt (torus)
+  var seg = lodSeg(14), minor = 5, tt = trigTable(seg), tm = trigTable(minor);
+  for (var i = 0; i < seg; i++) {
+    for (var pass = 0; pass < 2; pass++) {
+      var j = i + pass, out = pass ? _ringB : _ringA, shades = pass ? _ringSB : _ringSA;
+      var radX = tt.s[j], radZ = tt.c[j] * 0.94;
+      var cx = c[0] + R * radX, cz = c[2] + R * radZ;
+      var cy = c[1] + (tilt || 0) * tt.c[j];
+      for (var k = 0; k <= minor; k++) {
+        var cv = tm.c[k], sv = tm.s[k];
+        localPtW(cx + tube * cv * radX, cy + tube * sv,
+                 cz + tube * cv * radZ, out, k * 3);
+        shades[k] = shadeNormal(cv * radX, sv, cv * radZ);
+      }
+    }
+    for (var m = 0; m < minor; m++) {
+      var a3 = m * 3, b3 = (m + 1) * 3;
+      pushTriShade(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
+               _ringA[b3], _ringA[b3+1], _ringA[b3+2],
+               _ringB[b3], _ringB[b3+1], _ringB[b3+2], color,
+               _ringSA[m], _ringSA[m+1], _ringSB[m+1]);
+      pushTriShade(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
+               _ringB[b3], _ringB[b3+1], _ringB[b3+2],
+               _ringB[a3], _ringB[a3+1], _ringB[a3+2], color,
+               _ringSA[m], _ringSB[m+1], _ringSB[m]);
+    }
   }
 }
 function cBox(c, size, color, pitch){
   var w = cPt(c);
   pushBox(w[0], w[1], w[2], size[0]*CT.sx, size[1]*CT.sy, size[2]*CT.sx,
-          color, CT.yaw, (pitch || 0) - (Math.PI / 2) * (CT.lieT || 0), w[1]);
+          color, CT.yaw, (pitch || 0) + (Math.PI / 2) * (CT.lieT || 0), w[1]);
 }
 function joint(pivot, len, angle){ // limb endpoint, angle from hanging down
   return [pivot[0], pivot[1] - len*Math.cos(angle), pivot[2] + len*Math.sin(angle)];
@@ -8607,6 +8780,63 @@ function drawFigure(o, enemy){ // npc / enemy: simple cartoon figure (not Boy/Gi
          fixedCol("#f59e0b"), 9);                                        // cap button
   }
 }
+/* One enclosed shop room: four walls, flat roof, flush sign, central
+   doorway + two open windows in the front wall, counter and shelves
+   INSIDE the room. No veranda, porch, awning or front stall. */
+function drawStoreRoom(sx, sy, sz, wall, trim, accent, goods){
+  var floorY = -sy/2, wallTop = floorY + 3.25, frontZ = sz/2 - 0.15;
+  curTex = 3;
+  oBox(0, floorY + 0.07, 0, sx, 0.14, sz, fixedCol("#b07a45")); // floor
+  curTex = 2;
+  oBox(0, floorY + 1.625, -sz/2 + 0.15, sx, 3.25, 0.3, wall);   // back
+  [-1,1].forEach(function(sd){
+    oBox(sd*(sx/2 - 0.15), floorY + 1.625, 0, 0.3, 3.25, sz, wall);
+    /* Front wall around a window opening (x 1.55..2.65, y 1.25..2.35):
+       sill, header and outer pier; inner pier is the door jamb. */
+    oBox(sd*2.10, floorY + 0.625, frontZ, 2.20, 1.25, 0.3, wall);
+    oBox(sd*2.10, floorY + 2.80, frontZ, 2.20, 0.90, 0.3, wall);
+    oBox(sd*2.925, floorY + 1.80, frontZ, 0.55, 1.10, 0.3, wall);
+    oBox(sd*1.275, floorY + 1.80, frontZ, 0.55, 1.10, 0.3, wall);
+    /* Window frame + mullions, flush with the wall. */
+    oBox(sd*2.10, floorY + 2.35, frontZ + 0.16, 1.24, 0.09, 0.06, trim);
+    oBox(sd*2.10, floorY + 1.25, frontZ + 0.16, 1.24, 0.09, 0.06, trim);
+    oBox(sd*2.10, floorY + 1.80, frontZ + 0.16, 0.07, 1.10, 0.06, trim);
+    oBox(sd*2.10, floorY + 1.80, frontZ + 0.16, 1.10, 0.06, 0.06, trim);
+    oBox(sd*1.08, floorY + 1.25, frontZ + 0.17, 0.14, 2.50, 0.08, trim);
+  });
+  oBox(0, floorY + 2.875, frontZ, 2.30, 0.75, 0.3, wall);       // door lintel
+  oBox(0, floorY + 2.54, frontZ + 0.17, 2.30, 0.14, 0.08, trim);
+  curTex = 5;
+  oBox(0, wallTop + 0.12, 0, sx + 0.24, 0.24, sz + 0.24, trim); // flat roof
+  curTex = 0;
+  oBox(0, wallTop + 0.52, frontZ + 0.02, sx*0.72, 0.62, 0.14,
+       fixedCol("#fef9c3"));                                    // flush sign
+  oBox(0, wallTop + 0.58, frontZ + 0.11, sx*0.48, 0.20, 0.04, trim);
+  oBox(0, wallTop + 0.38, frontZ + 0.11, sx*0.30, 0.10, 0.04, accent);
+  /* Interior: counter inside the room, shelves on the back wall. */
+  curTex = 3;
+  oBox(0, floorY + 0.62, sz*0.18, sx*0.78, 1.10, 0.62, fixedCol("#7c4a21"));
+  oBox(0, floorY + 1.22, sz*0.18, sx*0.84, 0.10, 0.78, fixedCol("#c98d54"));
+  for (var gi = 0; gi < 5; gi++) {
+    var gx = -sx*0.30 + gi*sx*0.15;
+    oBox(gx, floorY + 1.48, sz*0.18, 0.40, 0.42, 0.34, fixedCol("#e7c98a"));
+    curTex = 0;
+    oSph(gx, floorY + 1.76, sz*0.18, 0.14, 0.12, 0.14,
+         fixedCol(goods[gi]), 9);
+    curTex = 3;
+  }
+  for (var sh = 0; sh < 3; sh++) {
+    var shelfY = floorY + 0.85 + sh*0.72;
+    oBox(0, shelfY, -sz/2 + 0.58, sx*0.82, 0.08, 0.48, fixedCol("#7c4a21"));
+    for (var si = 0; si < 6; si++) {
+      curTex = 0;
+      oBox(-sx*0.35 + si*sx*0.14, shelfY + 0.25, -sz/2 + 0.58,
+           0.36, 0.42, 0.36, fixedCol(goods[(si + sh) % goods.length]));
+    }
+    curTex = 3;
+  }
+  curTex = 0;
+}
 function drawObject(o){
   var pos = o._pos || gvAnimPos(o, game ? game.animClock : 0);
   setCT(pos.x, pos.y, pos.z, pos.rotY, 1, 1, 0);
@@ -8622,12 +8852,39 @@ function drawObject(o){
     case "cylinder": oCyl(0,0,0, sx/2, sz/2, sy, objCol(o,"#38bdf8")); break;
     case "cone": oCone(0,0,0, sx/2, sz/2, sy, objCol(o,"#f97316")); break;
     case "tree": {
-      oCyl(0, -sy*0.28, 0, sx*0.13, sz*0.13, sy*0.46, fixedCol("#7c4a21"));
+      /* Real young-tree proportions: tapered trunk (~55% of height),
+         root flare, 4 primary branches and layered leaf clusters.
+         Canopy width follows scene sx; trunk uses wood texture,
+         leaves use grass/leaf texture. Static merged geometry. */
+      var trunk = fixedCol("#6b4423"), barkD = fixedCol("#4a2f18");
+      curTex = 3;
+      cSegTaper([0,-sy/2,0], [0,-sy*0.02,0], sx*0.075, trunk, sx*0.045);
+      for (i = 0; i < 4; i++) {
+        var ra = i * Math.PI * 2 / 4 + 0.35;
+        cSegTaper([0,-sy/2+0.10,0],
+          [Math.sin(ra)*sx*0.20,-sy/2+0.02,Math.cos(ra)*sz*0.20],
+          sx*0.035, barkD, sx*0.014);                         // roots
+      }
+      var branchEnds = [[-0.34,0.28,0.10],[0.34,0.32,-0.08],
+                        [-0.18,0.42,-0.22],[0.20,0.46,0.20]];
+      branchEnds.forEach(function(b){
+        cSegTaper([0,-sy*0.04,0], [b[0]*sx,(b[1]-0.5)*sy,b[2]*sz],
+                  sx*0.038, trunk, sx*0.016);                 // branches
+      });
+      curTex = 1;
       main = objCol(o, "#22c55e");
-      oSph(0, sy*0.22, 0, sx*0.52, sy*0.34, sz*0.52, main, 13);
-      oSph(-sx*0.30, sy*0.05, sz*0.12, sx*0.34, sy*0.24, sz*0.34, objCol(o,"#22c55e",0.85), 11);
-      oSph(sx*0.30, sy*0.08, -sz*0.10, sx*0.36, sy*0.26, sz*0.36, objCol(o,"#22c55e",1.1), 11);
-      oCone(0, sy*0.38, 0, sx*0.30, sz*0.30, sy*0.30, objCol(o,"#16a34a",0.95));
+      oSph(0, sy*0.24, 0, sx*0.48, sy*0.27, sz*0.48, main, 12);
+      oSph(-sx*0.30, sy*0.10, sz*0.14, sx*0.32, sy*0.20, sz*0.32,
+           objCol(o,"#22c55e",0.82), 10);
+      oSph(sx*0.30, sy*0.14, -sz*0.12, sx*0.34, sy*0.22, sz*0.34,
+           objCol(o,"#22c55e",1.08), 10);
+      oSph(-sx*0.16, sy*0.38, -sz*0.18, sx*0.30, sy*0.19, sz*0.30,
+           objCol(o,"#16a34a",0.95), 10);
+      oSph(sx*0.18, sy*0.40, sz*0.16, sx*0.28, sy*0.18, sz*0.28,
+           objCol(o,"#65a30d",1.02), 10);
+      oSph(0, sy*0.46, 0, sx*0.27, sy*0.16, sz*0.27,
+           objCol(o,"#22c55e",1.12), 10);
+      curTex = 0;
       break; }
     case "house": {
       var wallH = sy*0.62, wallY = -sy/2 + wallH/2;
@@ -8709,107 +8966,15 @@ function drawObject(o){
         oBox(0, sy/2 + 0.03, i * sz * 0.28, sx * 0.86, 0.06, sz * 0.13,
              fixedCol("#5f3a1c"));                              // furrows
       break; }
-    case "shop": { // STORE: open storefront, counter, shelves, awning
-      var wall = objCol(o, "#fef3c7"), trim = fixedCol("#166534");
-      var floorY = -sy/2;
-      oBox(0, floorY + 0.10, 0, sx*1.04, 0.14, sz*1.04,
-           fixedCol("#d6a35c"));                              // shop floor
-      // Back + side walls only: the front is fully open (storefront).
-      oBox(0, floorY + sy*0.36, -sz/2 + 0.15, sx - 0.56, sy*0.72, 0.3, wall);
-      [-1,1].forEach(function(sd){
-        oBox(sd*(sx/2 - 0.15), floorY + sy*0.36, 0, 0.3, sy*0.72, sz - 0.06, wall);
-        oBox(sd*(sx/2 - 0.15), floorY + sy*0.36, sz/2 - 0.15,
-             0.34, sy*0.72, 0.34, trim);                      // front posts
-      });
-      // Flat roof + parapet (commercial, not a house roof).
-      oBox(0, floorY + sy*0.76, 0, sx*1.08, sy*0.09, sz*1.08, trim);
-      oBox(0, floorY + sy*0.86, sz/2 - 0.1, sx*1.08, sy*0.14, 0.22, trim);
-      // Big STORE sign board on the parapet (text via prompt: "STORE").
-      oBox(0, floorY + sy*0.88, sz/2 + 0.06, sx*0.78, sy*0.24, 0.12,
-           fixedCol("#fef9c3"));
-      oBox(0, floorY + sy*0.88, sz/2 + 0.15, sx*0.52, sy*0.09, 0.04,
-           fixedCol("#166534"));
-      oBox(0, floorY + sy*0.88, sz/2 + 0.15, sx*0.30, sy*0.045, 0.04,
-           fixedCol("#65a30d"));
-      // Small striped awning high above the open front (far above head).
-      for (i = 0; i < 8; i++)
-        oBox(-sx*0.40 + i*sx*0.115, floorY + sy*0.82, sz/2 - sz*0.05,
-             sx*0.110, 0.06, sz*0.10,
-             fixedCol(i % 2 ? "#ffffff" : "#22c55e"), 0.32);
-      // Counter across the front (keeper stands behind it).
-      oBox(0, floorY + sy*0.20, sz/2 - sz*0.16, sx*0.88, sy*0.34, 0.55,
-           fixedCol("#92400e"));
-      oBox(0, floorY + sy*0.39, sz/2 - sz*0.16, sx*0.94, 0.09, 0.75,
-           fixedCol("#d6a35c"));                              // counter top
-      // Seed bags + produce on the counter.
-      var bagCols = ["#f97316","#dc2626","#eab308","#ec4899","#84cc16"];
-      for (i = 0; i < 5; i++) {
-        var bx = -sx*0.34 + i*sx*0.17;
-        oBox(bx, floorY + sy*0.39 + 0.22, sz/2 - sz*0.16,
-             0.42, 0.44, 0.34, fixedCol("#e7c98a"));          // seed bag
-        oSph(bx, floorY + sy*0.39 + 0.5, sz/2 - sz*0.16,
-             0.15, 0.13, 0.15, fixedCol(bagCols[i]), 9);      // crop label
-      }
-      // Shelves on the back wall with jars/bags.
-      for (var sh = 0; sh < 3; sh++) {
-        var shelfY = floorY + sy*(0.28 + sh*0.17);
-        oBox(0, shelfY, -sz/2 + 0.62, sx*0.84, 0.08, 0.5,
-             fixedCol("#92400e"));
-        for (i = 0; i < 6; i++)
-          oBox(-sx*0.36 + i*sx*0.145, shelfY + 0.24, -sz/2 + 0.62,
-               0.36, 0.4, 0.36,
-               fixedCol(bagCols[(i + sh) % bagCols.length]));
-      }
+    case "shop": {
+      drawStoreRoom(sx, sy, sz, objCol(o, "#fef3c7"), fixedCol("#166534"),
+        fixedCol("#65a30d"),
+        ["#f97316","#dc2626","#eab308","#ec4899","#84cc16"]);
       break; }
-    case "market": { // SELL STORE: square shop room, open front
-      var wall2 = objCol(o, "#ffedd5"), trim2 = fixedCol("#b45309");
-      var floorY2 = -sy/2;
-      oBox(0, floorY2 + 0.10, 0, sx*1.04, 0.14, sz*1.04,
-           fixedCol("#d6a35c"));                              // shop floor
-      // Back + side walls only: front fully open like a real shop.
-      oBox(0, floorY2 + sy*0.36, -sz/2 + 0.15, sx - 0.56, sy*0.72, 0.3, wall2);
-      [-1,1].forEach(function(sd){
-        oBox(sd*(sx/2 - 0.15), floorY2 + sy*0.36, 0, 0.3, sy*0.72, sz - 0.06, wall2);
-        oBox(sd*(sx/2 - 0.15), floorY2 + sy*0.36, sz/2 - 0.15,
-             0.34, sy*0.72, 0.34, trim2);                     // front posts
-      });
-      // Flat roof + parapet + sign.
-      oBox(0, floorY2 + sy*0.76, 0, sx*1.08, sy*0.09, sz*1.08, trim2);
-      oBox(0, floorY2 + sy*0.86, sz/2 - 0.1, sx*1.08, sy*0.14, 0.22, trim2);
-      oBox(0, floorY2 + sy*0.88, sz/2 + 0.06, sx*0.78, sy*0.24, 0.12,
-           fixedCol("#fef9c3"));
-      oBox(0, floorY2 + sy*0.88, sz/2 + 0.15, sx*0.52, sy*0.09, 0.04,
-           fixedCol("#b45309"));
-      oBox(0, floorY2 + sy*0.88, sz/2 + 0.15, sx*0.30, sy*0.045, 0.04,
-           fixedCol("#dc2626"));
-      // Small awning high above the open front.
-      for (i = 0; i < 8; i++)
-        oBox(-sx*0.40 + i*sx*0.115, floorY2 + sy*0.82, sz/2 - sz*0.05,
-             sx*0.110, 0.06, sz*0.10,
-             fixedCol(i % 2 ? "#ffffff" : "#dc2626"), 0.32);
-      // Solid counter across the front; keeper behind it, interior visible.
-      oBox(0, floorY2 + sy*0.20, sz/2 - sz*0.16, sx*0.88, sy*0.34, 0.55,
-           fixedCol("#92400e"));
-      oBox(0, floorY2 + sy*0.39, sz/2 - sz*0.16, sx*0.94, 0.09, 0.75,
-           fixedCol("#d6a35c"));
-      var fruit = ["#ef4444", "#f59e0b", "#84cc16", "#ec4899", "#facc15"];
-      for (i = 0; i < 5; i++) {
-        var cx2 = -sx*0.34 + i*sx*0.17;
-        oBox(cx2, floorY2 + sy*0.39 + 0.22, sz/2 - sz*0.16,
-             0.42, 0.44, 0.34, fixedCol("#a16207"));          // crate on counter
-        oSph(cx2, floorY2 + sy*0.39 + 0.5, sz/2 - sz*0.16,
-             0.15, 0.13, 0.15, fixedCol(fruit[i]), 9);        // produce
-      }
-      // Shelves on the back wall, visible through the open front.
-      for (var sh2 = 0; sh2 < 3; sh2++) {
-        var shelfY2 = floorY2 + sy*(0.28 + sh2*0.17);
-        oBox(0, shelfY2, -sz/2 + 0.62, sx*0.84, 0.08, 0.5,
-             fixedCol("#92400e"));
-        for (i = 0; i < 6; i++)
-          oBox(-sx*0.36 + i*sx*0.145, shelfY2 + 0.24, -sz/2 + 0.62,
-               0.36, 0.4, 0.36,
-               fixedCol(fruit[(i + sh2) % fruit.length]));
-      }
+    case "market": {
+      drawStoreRoom(sx, sy, sz, objCol(o, "#ffedd5"), fixedCol("#b45309"),
+        fixedCol("#dc2626"),
+        ["#ef4444","#f59e0b","#84cc16","#ec4899","#facc15"]);
       break; }
     case "barn": { // big red barn: gambrel-ish roof, X door, silo
       var wallH3 = sy*0.58, wallY3 = -sy/2 + wallH3/2;
@@ -9181,6 +9346,22 @@ function bindAttribs(){
 /* Dynamic farming visuals: soil state overlay + growing crops per plot,
    plus fallback shop/market structures when the scene gives farming
    coordinates but no shop/market objects. */
+/* Real-life crop scale (metres, character is ~1.95m): mature height,
+   fruit scale vs the stylised shape, and plants per 1.6m plot.
+   Large plants get the whole plot; small crops keep five. */
+var _cropReal = {
+  carrot:[0.35,0.5,5], potato:[0.55,0.7,5], tomato:[1.25,0.45,3],
+  wheat:[1.05,0.7,5], corn:[2.25,0.8,3], cabbage:[0.4,1,3],
+  strawberry:[0.28,0.45,5], pumpkin:[0.45,1,1], sunflower:[2.1,1,3],
+  watermelon:[0.4,1,1], pineapple:[0.85,0.8,3], grape:[1.7,0.55,1],
+  mango:[3.2,0.65,1], dragonfruit:[1.6,0.7,1], coffee:[1.6,0.45,1],
+  saffron:[0.3,0.7,5], goldenapple:[3.0,0.55,1], crystalberry:[1.1,0.6,3],
+  starfruit:[2.6,0.6,1], dragonpepper:[1.1,0.7,3], rainbowcorn:[2.25,0.8,3],
+  phoenixflower:[0.8,1,3], emeraldgrape:[1.7,0.55,1], royalsaffron:[0.35,0.8,5],
+  diamondrose:[0.9,1,3], cosmicpumpkin:[0.5,1,1], auroraberry:[1.1,0.6,3],
+  moonmelon:[2.8,0.8,1]
+};
+var _stageFrac = [0.12, 0.35, 0.62, 0.85, 1];
 function drawFarm(plotSlice, withDecor, rangeOverride){
   if (!farmCfg || !farmState || !game) return;
   if (withDecor !== false) drawFarmDecorations(rangeOverride);
@@ -9242,14 +9423,16 @@ function drawFarm(plotSlice, withDecor, rangeOverride){
     if (!crop) return;
     lodScale = lodFor(p, Math.hypot(p.x - game.x, p.z - game.z));
     var stage = farmStageFast(ps, crop, now);
-    var h = heights[stage] * (0.55 + pk * 0.45) * (crop.premium ? 1.35 : 1)
-      * (crop.shape === "tall" ? 1.3 : 1);
+    var real = _cropReal[crop.id] || [1.0, 0.7, 3];
+    var h = Math.max(0.06, real[0] * _stageFrac[stage]);
     var mut = ps.mutation;
     var fruitCol = mut === "golden" ? fixedCol("#fbbf24")
       : mut === "diamond" ? fixedCol("#a5f3fc")
       : objCol({ color:crop.color }, "#ef4444");
     setCT(p.x, topY + 0.07, p.z, 0, 1, 1, 0);
-    offsets.forEach(function(off, oi){
+    var plantOffsets = real[2] >= 5 ? offsets
+      : real[2] === 3 ? [offsets[0], offsets[1], offsets[4]] : [offsets[0]];
+    plantOffsets.forEach(function(off, oi){
       var ox = off[0] * pk, oz = off[1] * pk;
       var leaf = fixedCol(mut === "golden" ? "#eab308"
         : mut === "diamond" ? "#67e8f9"
@@ -9263,25 +9446,33 @@ function drawFarm(plotSlice, withDecor, rangeOverride){
       // Stage 0: sprout. Stage 1: leaves. Stage 2: flower buds.
       // Stage 3: small fruit. Stage 4: ripe, full-size original shape.
       if (stage === 0) {
-        oCone(ox, h / 2, oz, 0.07, 0.07, h, stem);
-        oSph(ox - 0.09, h + 0.03, oz, 0.1, 0.05, 0.06, leaf, 8);
-        oSph(ox + 0.09, h + 0.03, oz, 0.1, 0.05, 0.06, leaf, 8);
+        cSegTaper([ox,0,oz], [ox,h,oz], 0.025, stem, 0.012);
+        curTex = 1;
+        cSegTaper([ox,h,oz], [ox-0.13,h+0.07,oz], 0.035, leaf, 0.005);
+        cSegTaper([ox,h,oz], [ox+0.13,h+0.07,oz], 0.035, leafD, 0.005);
+        curTex = 0;
         return;
       }
-      var fs = stage >= 4 ? 1 : stage >= 3 ? 0.55 : 0; // fruit scale
+      var fs = (stage >= 4 ? 1 : stage >= 3 ? 0.55 : 0) * real[1];
       function flower(x, y, z, col){
         if (stage !== 2) return;
         oSph(x, y, z, 0.07, 0.07, 0.07, fixedCol(col), 8);
         oSph(x, y + 0.06, z, 0.045, 0.045, 0.045, fixedCol("#fef9c3"), 7);
       }
       function leafyTop(scale){
-        oCone(ox, h / 2, oz, 0.07, 0.07, h, stem);
-        var fr = (0.18 + stage * 0.06) * (scale || 1);
-        oSph(ox, h + fr * 0.25, oz, fr, fr * 0.8, fr, leaf, 10);
-        oSph(ox + fr * 0.8, h * 0.68, oz + fr * 0.3, fr * 0.6,
-             fr * 0.5, fr * 0.6, leafD, 9);
-        oSph(ox - fr * 0.75, h * 0.55, oz - fr * 0.3, fr * 0.5,
-             fr * 0.45, fr * 0.5, leaf, 9);
+        cSegTaper([ox,0,oz], [ox,h,oz], 0.035, stem, 0.018);
+        var fr = Math.min(0.42, Math.max(0.13, h * 0.32)) * (scale || 1);
+        curTex = 1; // leaf detail texture
+        oSph(ox, h + fr * 0.18, oz, fr, fr * 0.72, fr, leaf, 11);
+        for (var li = 0; li < 6; li++) {
+          var la = li * Math.PI / 3 + oi * 0.7;
+          var ly = h * (0.42 + (li % 3) * 0.18);
+          cSegTaper([ox,ly,oz],
+            [ox + Math.sin(la)*fr*1.25, ly + fr*0.42,
+             oz + Math.cos(la)*fr*1.25],
+            0.045, li % 2 ? leafD : leaf, 0.006);       // leaf blade
+        }
+        curTex = 0;
         return fr;
       }
       switch (crop.id) {
@@ -9767,17 +9958,29 @@ function drawFarmCached(mvp){
   farmCache = { scene:scene, count:totalCount };
   return Math.round(drawnTris);
 }
+/* Character colours are parsed once and cached (was ~40 hex parses
+   per character per frame). */
+var _charColCache = {};
+function charCol(hex){
+  return _charColCache[hex] || (_charColCache[hex] = hexCol(hex, 1));
+}
+var _fingerLen = [0.075, 0.09, 0.085, 0.065];
+var _boySpikes = [[-0.17,0.27,0.07,-0.23,0.40,0.12],[-0.06,0.30,0.10,-0.08,0.43,0.17],
+                  [0.06,0.30,0.10,0.09,0.43,0.17],[0.17,0.27,0.07,0.23,0.40,0.12],
+                  [0,0.32,-0.04,0,0.45,0.0]];
 function drawCharacter(remote){
   var girl = remote ? remote.character === "girl"
                     : state.character === "girl";
-  var skin   = hexCol("#f6c79b",1), skinD = hexCol("#e8a878",1);
-  var hair   = hexCol("#17120f",1);                       // black hair, both
-  var top    = hexCol(girl ? "#7c3aed" : "#2563eb",1);   // girl purple / boy blue hoodie
-  var topD   = hexCol(girl ? "#5b21b6" : "#1d4ed8",1);
-  var bottom = hexCol(girl ? "#9333ea" : "#1e293b",1);   // girl skirt / boy pants
-  var legCol = hexCol(girl ? "#312e81" : "#1e293b",1);
-  var shoe   = hexCol(girl ? "#a855f7" : "#f8fafc",1);
-  var white  = hexCol("#ffffff",1), dark = hexCol("#1f2937",1);
+  var skin   = charCol("#eebd94",1), skinD = charCol("#d99a6c",1);
+  var skinL  = charCol("#f7d3ae",1);
+  var hair   = charCol("#211612",1), hairL = charCol("#3b2519",1);
+  var top    = charCol(girl ? "#7c3aed" : "#2563eb",1);
+  var topD   = charCol(girl ? "#5b21b6" : "#1d4ed8",1);
+  var topL   = charCol(girl ? "#9d5cff" : "#3b82f6",1);
+  var bottom = charCol(girl ? "#9333ea" : "#1e293b",1);
+  var legCol = charCol(girl ? "#312e81" : "#1e293b",1);
+  var shoe   = charCol(girl ? "#a855f7" : "#f8fafc",1);
+  var white  = charCol("#ffffff",1), dark = charCol("#1f2937",1);
   var x = remote ? remote.rx : game.x, y = remote ? remote.ry : game.y,
       z = remote ? remote.rz : game.z, yaw = remote ? remote.ryaw : game.yaw;
   var sitT = remote ? (remote.sitT || 0) : (game.sitT || 0);
@@ -9786,34 +9989,44 @@ function drawCharacter(remote){
   var _grounded = remote ? true : game.grounded;
   var _animT = remote ? remote.animT : game.animT;
 
-  // --- animation state ---
+  /* Animation: gait phase drives pelvis bob/sway, shoulder counter-
+     twist, arm swing, foot roll and hair lag; idle adds breathing and
+     blinking. All procedural, no extra draw calls. */
   var moving = _speed > 0.18 && _grounded;
   var run = Math.min(1, _speed / 6);
   var phase = _animT * 2.6;
-  var swing = moving ? Math.sin(phase) * (0.5 + 0.45*run) : 0;
-  var bob = moving ? Math.abs(Math.sin(phase)) * 0.055
-                   : Math.sin(_animT * 1.8) * 0.014; // idle breathing
+  var swing = moving ? Math.sin(phase) * (0.52 + 0.42*run) : 0;
+  var bob = moving ? Math.abs(Math.sin(phase)) * (0.045 + 0.025*run)
+                   : Math.sin(_animT * 1.8) * 0.012;
   var poseMove = moving ? Math.min(1, _speed / 1.2) : 0;
   if (sitT > 0.02 && moving) bob = Math.abs(Math.sin(phase)) * 0.025;
   if (lieT > 0.02 && moving) bob = Math.sin(phase * 2) * 0.018;
   var air = !_grounded, rising = air && !remote && game.vy > 1.2;
-  // landing squash
   if (!remote) {
     if (game._wasGrounded === false && game.grounded) game._squash = 1;
     game._wasGrounded = game.grounded;
     game._squash = Math.max(0, (game._squash || 0) - frameDt * 5.5);
   }
   var sq = remote ? 0 : game._squash * game._squash;
-  setCT(x, y + bob - (0.58 - 0.24 * poseMove) * sitT, z, yaw,
+  setCT(x, y + bob - (0.58 - 0.33 * poseMove) * sitT, z, yaw,
         1 + 0.11*sq, 1 - 0.16*sq + (rising ? 0.04 : 0), lieT);
-  var lean = (moving ? 0.10 + 0.10*run : (air ? 0.07 : 0.015)) + 0.28 * sitT * poseMove;
-  function L(lx, ly, lz){ return [lx, ly, lz + lean*Math.max(0, ly-0.9)]; }
+  var lean = (moving ? 0.09 + 0.10*run : (air ? 0.07 : 0.015)) + 0.28 * sitT * poseMove;
+  var twist = (moving ? Math.sin(phase) * 0.055 : Math.sin(_animT*1.8) * 0.012)
+              * (1 - sitT) * (1 - lieT);
+  var hipSway = moving ? Math.sin(phase) * 0.022 : 0;
+  var breath = 1 + Math.sin(_animT * 1.8) * (moving ? 0.006 : 0.016);
+  var blinkCycle = _animT % 3.7;
+  var blink = blinkCycle > 3.56 ? 0.16 : 1;
+  function L(lx, ly, lz){
+    var h = Math.max(0, ly - 0.94);
+    return [lx + twist * h, ly, lz + lean * h];
+  }
 
   var legAngL, legAngR, armAngL, armAngR, kneeL, kneeR, elbL, elbR;
   if (rising)      { legAngL=0.55; legAngR=-0.30; kneeL=0.7; kneeR=0.25;
                      armAngL=2.55; armAngR=2.95; elbL=0.25; elbR=0.15; }
   else if (air)    { legAngL=0.28; legAngR=-0.42; kneeL=0.35; kneeR=0.55;
-                     armAngL=2.25; armAngR=2.25; elbL=0.3; elbR=0.3; } // falling
+                     armAngL=2.25; armAngR=2.25; elbL=0.3; elbR=0.3; }
   else if (moving) { legAngL=swing; legAngR=-swing;
                      kneeL=Math.max(0,-Math.sin(phase))*0.95+0.08;
                      kneeR=Math.max(0, Math.sin(phase))*0.95+0.08;
@@ -9823,12 +10036,8 @@ function drawCharacter(remote){
                      legAngL=0.03; legAngR=-0.03; kneeL=kneeR=0.05;
                      armAngL=0.08+sway; armAngR=0.08-sway; elbL=elbR=0.22; }
 
-  /* Sit: thighs forward, shins down, hands resting toward knees.
-     Lie: legs straight, arms relaxed by the sides. Blended. */
   if (sitT > 0.001) {
     var _st = sitT, _cs = Math.sin(phase);
-    /* Idle sit vs crouch-walk: bent knees, short shuffle steps,
-       arms counter-swing low. */
     var sLegL = 1.42 + (_cs * 0.42 - 0.55) * poseMove;
     var sLegR = 1.42 + (-_cs * 0.42 - 0.55) * poseMove;
     var sKneeL = 1.42 + (Math.max(0, -_cs) * 0.55 - 0.25) * poseMove;
@@ -9841,7 +10050,6 @@ function drawCharacter(remote){
   }
   if (lieT > 0.001) {
     var _lt = lieT, _cr = Math.sin(phase);
-    /* Idle lie vs crawl: opposite arm/leg reach, knees drive. */
     legAngL += ((0.02 + _cr * 0.48 * poseMove) - legAngL) * _lt;
     legAngR += ((-0.02 - _cr * 0.48 * poseMove) - legAngR) * _lt;
     kneeL += ((0.03 + Math.max(0, _cr) * 0.85 * poseMove) - kneeL) * _lt;
@@ -9852,62 +10060,136 @@ function drawCharacter(remote){
     elbR += ((0.12 + Math.max(0, _cr) * 0.7 * poseMove) - elbR) * _lt;
   }
 
-  // --- legs: thigh + shin (two-segment) + shoes ---
+  /* Legs: tapered thigh/shin, ankle, sock/cuff and a shaped shoe with
+     sole, heel, toe cap, side stripe and laces. Foot rolls with gait. */
   [-1, 1].forEach(function(side){
-    var hip = [side*0.13, 0.88, 0];
+    var hip = [side*0.115 + hipSway, 0.94, 0];
     var thA = side < 0 ? legAngL : legAngR;
     var knB = side < 0 ? kneeL : kneeR;
     var knee = joint(hip, 0.42, thA);
-    var ankle = joint(knee, 0.40, thA - knB);
-    if (sitT > 0.001 && poseMove < 0.98) { /* cross-legged idle sit */
-      var kT = [side * 0.38, 0.70, 0.30], aT = [-side * 0.10, 0.66, 0.42];
+    var ankle = joint(knee, 0.42, thA - knB);
+    if (sitT > 0.001 && poseMove < 0.98) {
+      var kT = [side * 0.36, 0.72, 0.30], aT = [-side * 0.10, 0.68, 0.42];
       for (var _pi = 0; _pi < 3; _pi++) {
         knee[_pi] += (kT[_pi] - knee[_pi]) * sitT * (1 - poseMove);
         ankle[_pi] += (aT[_pi] - ankle[_pi]) * sitT * (1 - poseMove);
       }
     }
-    cCapsule(hip, knee, 0.115, legCol);
-    cCapsule(knee, ankle, 0.09, legCol);
-    var shoeC = [ankle[0], Math.max(0.085, ankle[1]-0.01), ankle[2]+0.055];
-    cBox([shoeC[0], shoeC[1]-0.05, shoeC[2]], [0.19,0.055,0.33], white, 0); // sole
-    cSphere(shoeC, [0.105,0.085,0.17], shoe, 10);                            // upper
-    cSphere([shoeC[0], shoeC[1]-0.01, shoeC[2]+0.13], [0.095,0.07,0.09],
-            girl ? white : hexCol("#3b82f6",1), 9);                          // toe cap
+    if (lieT > 0.001) {
+      /* Prone hamaguri: opposite knee drives out/forward, other leg
+         trails with toes pushing; idle prone legs stay extended. */
+      var drive = poseMove * Math.max(0, Math.sin(phase + (side < 0 ? 0 : Math.PI)));
+      var kT2 = [side * (0.17 + 0.16 * drive), 0.52 + 0.22 * drive, 0.26];
+      var aT2 = [side * (0.14 + 0.09 * drive), 0.10 + 0.20 * drive, 0.30];
+      for (var _li = 0; _li < 3; _li++) {
+        knee[_li] += (kT2[_li] - knee[_li]) * lieT;
+        ankle[_li] += (aT2[_li] - ankle[_li]) * lieT;
+      }
+    }
+    cCapsule(hip, knee, girl ? 0.102 : 0.115, legCol, girl ? 0.074 : 0.086);
+    cCapsule(knee, ankle, girl ? 0.068 : 0.078, legCol, 0.047);
+    var sockTop = [ankle[0], ankle[1] + 0.075, ankle[2] - 0.012];
+    cSeg(sockTop, ankle, [0.056, 0.052], girl ? white : topD, 8);
+    var footPitch = moving && sitT < 0.5 && lieT < 0.5
+      ? Math.sin(phase + (side < 0 ? 0 : Math.PI)) * 0.28 : 0;
+    var shoeC = [ankle[0], Math.max(0.082, ankle[1]-0.018),
+                 ankle[2] + 0.052 + footPitch * 0.025];
+    cBox([shoeC[0], shoeC[1]-0.052, shoeC[2]], [0.165,0.045,0.315],
+         white, footPitch);                                      // sole
+    cBox([shoeC[0], shoeC[1]-0.035, shoeC[2]-0.105], [0.15,0.075,0.09],
+         shoe, footPitch);                                       // heel
+    cSphere(shoeC, [0.088,0.072,0.155], shoe, 11);                // upper
+    cSphere([shoeC[0], shoeC[1]-0.012, shoeC[2]+0.125], [0.082,0.058,0.082],
+            girl ? white : charCol("#3b82f6",1), 10);             // toe cap
+    cBox([shoeC[0] + side*0.082, shoeC[1]+0.005, shoeC[2]-0.01],
+         [0.012,0.035,0.19], girl ? charCol("#ec4899",1) : top, 0); // stripe
+    for (var lace = 0; lace < 3; lace++)
+      cBox([shoeC[0], shoeC[1]+0.052-lace*0.012, shoeC[2]+0.055-lace*0.045],
+           [0.105,0.014,0.022], white, 0);                       // laces
   });
 
-  // --- torso & clothing ---
+  /* Pelvis, waist and chest use separate tapered cloth volumes so the
+     silhouette has hips/waist/shoulders instead of one tube. */
+  cSphere(L(0,0.96,0), [girl ? 0.235 : 0.225, 0.145, 0.175],
+          girl ? bottom : legCol, 13);                            // pelvis
   if (girl) {
-    cFrustum(0, lean*0.05, 0.76, 1.04, [0.40,0.33], [0.25,0.20], bottom); // skirt
-    cRing(L(0,1.05,0), 0.26, 0.035, hexCol("#ec4899",1), 0);              // belt
-    cFrustum(0, lean*0.3, 1.0, 1.40, [0.25,0.20], [0.27,0.20], top);      // purple top
-    cSphere(L(0,1.30,0.17), [0.07,0.07,0.035], hexCol("#f9a8d4",1), 9);    // chest emblem
+    var skirtSway = moving ? Math.sin(phase) * 0.018 : 0;
+    cFrustum(skirtSway, lean*0.05, 0.74, 1.06, [0.34,0.285], [0.225,0.175], bottom);
+    cRing(L(skirtSway,0.75,lean*0.05), 0.332, 0.016, charCol("#c026d3",1), 0);
+    for (var pleat = -3; pleat <= 3; pleat++)
+      cBox(L(skirtSway + pleat*0.085, 0.90, 0.245 - Math.abs(pleat)*0.028),
+           [0.018,0.27,0.018], charCol("#7e22ce",1), 0);          // pleats
+    cRing(L(0,1.07,0), 0.218, 0.022, charCol("#ec4899",1), 0);     // belt
+    cFrustum(0, lean*0.28, 1.04, 1.34, [0.215,0.165],
+             [0.245*breath,0.18*breath], top);                    // bodice
+    cSphere(L(0,1.30,0.155), [0.058,0.058,0.028], charCol("#f9a8d4",1), 9);
+    cBox(L(0,1.18,0.178), [0.025,0.24,0.018], charCol("#c084fc",1), 0);
   } else {
-    cFrustum(0, lean*0.3, 0.84, 1.40, [0.27,0.21], [0.28,0.21], top);     // hoodie
-    cSphere(L(0,1.42,-0.17), [0.20,0.13,0.12], topD, 10);                  // hood behind neck
-    cBox(L(0,1.16,0.205), [0.045,0.52,0.03], white, 0);                    // zipper stripe
-    cBox(L(0,0.96,0.19), [0.30,0.17,0.07], topD, 0);                       // kangaroo pocket
-    cCapsule(L(-0.07,1.36,0.20), L(-0.09,1.20,0.23), 0.018, white);        // drawstrings
-    cCapsule(L( 0.07,1.36,0.20), L( 0.09,1.20,0.23), 0.018, white);
+    cFrustum(0, lean*0.18, 0.90, 1.13, [0.235,0.18], [0.225,0.17], topD);
+    cFrustum(0, lean*0.34, 1.10, 1.42, [0.225*breath,0.17*breath],
+             [0.255*breath,0.185*breath], top);                   // hoodie chest
+    cRing(L(0,0.925,lean*0.16), 0.225, 0.02, topD, 0);           // hem
+    cSphere(L(0,1.44,-0.165), [0.19,0.125,0.11], topD, 11);       // hood
+    cBox(L(0,1.24,0.188), [0.035,0.38,0.022], white, 0);          // zipper
+    cBox(L(0,1.02,0.175), [0.27,0.15,0.055], topD, 0);            // pocket
+    cBox(L(-0.105,1.02,0.207), [0.018,0.13,0.014], topL, 0);
+    cBox(L( 0.105,1.02,0.207), [0.018,0.13,0.014], topL, 0);
+    cSegTaper(L(-0.065,1.38,0.19), L(-0.085,1.22,0.215), 0.015, white, 0.013);
+    cSegTaper(L( 0.065,1.38,0.19), L( 0.085,1.22,0.215), 0.015, white, 0.013);
   }
-  cSphere(L(0,1.38,0), [0.28,0.14,0.21], top, 12);                          // shoulders
-  cSeg(L(0,1.40,0), L(0,1.52,0), 0.085, skin, 10);                          // neck
-  if (girl) cRing(L(0,1.45,0), 0.13, 0.03, hexCol("#ec4899",1), 0.02);      // collar
+  cSphere(L(0,1.405,0), [0.25,0.105,0.175], top, 13);            // shoulders
+  cSphere(L(0,1.45,-0.01), [0.17,0.085,0.13], skin, 11);          // trapezius
+  cSeg(L(0,1.42,0.005), L(0,1.56,0.012), [0.072,0.064], skin, 10); // neck
+  if (girl) cRing(L(0,1.47,0.01), 0.115, 0.024, charCol("#ec4899",1), 0.015);
+  else cRing(L(0,1.455,0.005), 0.125, 0.028, topD, 0.01);         // hoodie collar
 
-  // --- arms: sleeve upper arm + skin forearm + hand ---
+  /* Arms: tapered sleeve/forearm, cuff, palm, four fingers and thumb.
+     Fingers follow the forearm direction (cheap 6-seg segments). */
   var handR = null;
   [-1, 1].forEach(function(side){
-    var sh = L(side*0.30, 1.36, 0);
+    var sh = L(side*0.265, 1.39, 0);
     var upA = side < 0 ? armAngL : armAngR;
     var elB = side < 0 ? elbL : elbR;
     var elbow = joint(sh, 0.30, upA);
-    elbow[0] += side * 0.05;
-    var hand = joint(elbow, 0.27, upA + elB);
-    cCapsule(sh, elbow, 0.10, top);          // sleeve
-    cCapsule(elbow, hand, 0.075, skin);      // forearm
-    cSphere(hand, [0.09,0.10,0.09], skin, 10); // hand
-    if (side > 0) handR = hand;
+    elbow[0] += side * 0.045;
+    var wrist = joint(elbow, 0.27, upA + elB);
+    if (lieT > 0.001) {
+      /* Forearm support + opposite arm reach: reaching hand lands
+         ahead of the head, support elbow stays out beside chest. */
+      var reach = poseMove * Math.max(0, Math.sin(phase + (side < 0 ? Math.PI : 0)));
+      var eT = [side * 0.38, 1.16 + 0.30 * reach, 0.22];
+      var wT = [side * 0.29, 1.34 + 0.40 * reach, 0.34];
+      for (var _ai = 0; _ai < 3; _ai++) {
+        elbow[_ai] += (eT[_ai] - elbow[_ai]) * lieT;
+        wrist[_ai] += (wT[_ai] - wrist[_ai]) * lieT;
+      }
+    }
+    cSphere(sh, [0.105,0.105,0.105], top, 11);                    // deltoid
+    cCapsule(sh, elbow, 0.082, top, 0.062);                       // sleeve
+    var cuff = [elbow[0] + (sh[0]-elbow[0])*0.16,
+                elbow[1] + (sh[1]-elbow[1])*0.16,
+                elbow[2] + (sh[2]-elbow[2])*0.16];
+    cSeg(cuff, elbow, [0.072,0.068], topD, 9);                    // cuff
+    cCapsule(elbow, wrist, 0.057, skin, 0.043);                   // forearm
+    var dx = wrist[0]-elbow[0], dy = wrist[1]-elbow[1], dz = wrist[2]-elbow[2];
+    var dl = Math.sqrt(dx*dx + dy*dy + dz*dz) || 1;
+    dx/=dl; dy/=dl; dz/=dl;
+    var palm = [wrist[0]+dx*0.055, wrist[1]+dy*0.055, wrist[2]+dz*0.055];
+    cSphere(palm, [0.056,0.072,0.04], skin, 10);                  // palm
+    var fingerLen = _fingerLen;
+    for (var f = 0; f < 4; f++) {
+      var fx = palm[0] + (f - 1.5) * 0.027;
+      var fy = palm[1] + dy * 0.045, fz = palm[2] + dz * 0.045;
+      cSeg([fx,fy,fz],
+           [fx + dx*fingerLen[f], fy + dy*fingerLen[f], fz + dz*fingerLen[f]],
+           [0.0135,0.0105], skin, 6);                             // finger
+    }
+    cSeg([palm[0]-side*0.045, palm[1]-dy*0.01, palm[2]+0.018],
+         [palm[0]-side*0.085+dx*0.045, palm[1]+dy*0.055,
+          palm[2]+0.035+dz*0.045], [0.016,0.012], skin, 6);      // thumb
+    if (side > 0) handR = palm;
   });
-  // Equipped item held in the right hand (farming equip slots).
+
   var heldItem = (!remote && typeof farmCfg !== "undefined" && farmCfg && farmState)
     ? farmHeldItem(farmState) : null;
   if (heldItem && handR) {
@@ -9915,87 +10197,122 @@ function drawCharacter(remote){
     if (heldItem.kind === "seed") {
       var hc = farmCropFast(heldItem.cropId);
       cBox([hx, hy2 - 0.08, hz + 0.05], [0.2, 0.26, 0.12],
-           hexCol("#d6a35c", 1), 0);                       // seed bag
+           charCol("#d6a35c", 1), 0);
       cSphere([hx, hy2 + 0.08, hz + 0.05], [0.09, 0.09, 0.09],
-              hexCol(hc ? hc.color : "#22c55e", 1), 9);   // crop on bag
+              charCol(hc ? hc.color : "#22c55e", 1), 9);
     } else if (heldItem.kind === "crop" || heldItem.kind === "mutation") {
       var cc = farmCropFast(heldItem.cropId);
       var heldCol = heldItem.mutation === "golden" ? "#facc15"
         : heldItem.mutation === "diamond" ? "#22d3ee"
         : (cc ? cc.color : "#22c55e");
       cSphere([hx, hy2 - 0.02, hz + 0.08], [0.15, 0.15, 0.15],
-              hexCol(heldCol, 1), 10);                    // held crop
+              charCol(heldCol, 1), 10);
       cCapsule([hx, hy2 + 0.1, hz + 0.08], [hx + 0.04, hy2 + 0.24, hz + 0.08],
-               0.025, hexCol("#16a34a", 1));               // stem
+               0.025, charCol("#16a34a", 1), 0.018);
     } else if (heldItem.tool === "hoe") {
       cCapsule([hx, hy2 - 0.25, hz], [hx, hy2 + 0.45, hz + 0.12],
-               0.035, hexCol("#92400e", 1));               // handle
+               0.035, charCol("#92400e", 1), 0.03);
       cBox([hx, hy2 + 0.48, hz + 0.2], [0.2, 0.06, 0.16],
-           hexCol("#9ca3af", 1), 0);                       // blade
+           charCol("#9ca3af", 1), 0);
     } else if (heldItem.tool === "water") {
       cSphere([hx, hy2 - 0.12, hz + 0.08], [0.16, 0.15, 0.16],
-              hexCol("#0284c7", 1), 10);                   // can body
+              charCol("#0284c7", 1), 10);
       cCapsule([hx, hy2 - 0.08, hz + 0.18], [hx, hy2 + 0.02, hz + 0.42],
-               0.04, hexCol("#0369a1", 1));                // spout
+               0.04, charCol("#0369a1", 1), 0.03);
     } else if (heldItem.tool === "basket") {
       cFrustum(hx, hz + 0.05, hy2 - 0.3, hy2 - 0.02,
-               [0.15, 0.15], [0.2, 0.2], hexCol("#b45309", 1));
+               [0.15, 0.15], [0.2, 0.2], charCol("#b45309", 1));
       cSphere([hx, hy2 + 0.02, hz + 0.05], [0.13, 0.09, 0.13],
-              hexCol("#84cc16", 1), 9);                    // produce
+              charCol("#84cc16", 1), 9);
     }
   }
 
-  // --- head & face (big cute-cartoon head) ---
-  var headBob = moving ? Math.sin(phase*2)*0.012 : Math.sin(_animT*1.8)*0.01;
-  var hy = 1.66 + headBob;
-  function H(lx, ly, lz){ return L(lx, hy + ly, lz); }
-  cSphere(H(0,0,0), [0.30,0.32,0.29], skin, 16);                            // head
-  cSphere(H(-0.30,-0.02,0), [0.055,0.075,0.06], skin, 8);                   // ears
-  cSphere(H( 0.30,-0.02,0), [0.055,0.075,0.06], skin, 8);
-  [-1,1].forEach(function(side){
-    cSphere(H(side*0.115,0.03,0.255), [0.058,0.075,0.035], white, 10);      // eye white
-    cSphere(H(side*0.115,0.025,0.285), [0.030,0.042,0.022], dark, 9);       // pupil
-    cSphere(H(side*0.10,0.055,0.305), [0.013,0.013,0.01], white, 7);        // highlight
-    cCapsule(H(side*0.055,0.145,0.27), H(side*0.175,0.16,0.245), 0.016, hair); // brow
-    cSphere(H(side*0.20,-0.09,0.225), [0.055,0.035,0.025],
-            [1,0.55,0.65,0.55], 8);                                          // blush
-  });
-  cSphere(H(0,-0.045,0.29), [0.032,0.04,0.035], skinD, 8);                  // nose
-  for (var mi = -2; mi <= 2; mi++)                                          // smile
-    cSphere(H(mi*0.038, -0.155 + Math.abs(mi)*Math.abs(mi)*0.011,
-              0.272 - Math.abs(mi)*0.012),
-            [0.02,0.016,0.014], hexCol("#b23a48",1), 7);
-
-  // --- hair ---
-  if (girl) {
-    cSphere(H(0,0.10,-0.075), [0.325,0.315,0.31], hair, 16);                // hair cap
-    for (var fi = -2; fi <= 2; fi++)                                        // fringe
-      cSphere(H(fi*0.105, 0.205-Math.abs(fi)*0.02, 0.215),
-              [0.085,0.09,0.07], hair, 9);
-    cSphere(L(0,1.32,-0.26), [0.30,0.56,0.16], hair, 14);                   // long back hair
-    [-1,1].forEach(function(side){                                          // side locks
-      cCapsule(H(side*0.29,0.12,0.06), L(side*0.30,1.02,0.10), 0.085, hair);
-    });
-    cSphere(H(0,0.34,-0.16), [0.13,0.12,0.13], hair, 11);                   // bun
-    cCapsule(H(0,0.30,-0.24), L(0,1.15,-0.40), 0.095, hair);                // ponytail
-    cRing(H(0,0.17,-0.01), 0.315, 0.038, hexCol("#a855f7",1), -0.05);       // purple hairband
-    cSphere(H(0.24,0.30,0.10), [0.05,0.05,0.05], hexCol("#ec4899",1), 8);   // hair flower
-  } else {
-    cSphere(H(0,0.11,-0.07), [0.32,0.30,0.305], hair, 16);                  // hair cap
-    cSphere(H(0,-0.02,-0.24), [0.30,0.24,0.13], hair, 12);                  // back hair
-    [-1,1].forEach(function(side)                                           // sideburns
-      { cCapsule(H(side*0.29,0.14,0.05), H(side*0.295,-0.06,0.06), 0.05, hair); });
-    var spikes = [[-0.20,0.30,0.10,-0.30,0.52,0.16],[-0.07,0.34,0.14,-0.10,0.58,0.24],
-                  [0.07,0.34,0.14,0.10,0.58,0.24],[0.20,0.30,0.10,0.30,0.52,0.16],
-                  [0,0.36,-0.02,0,0.62,0.02]];
-    spikes.forEach(function(s){                                             // styled spikes
-      cCone(H(s[0],s[1],s[2]), H(s[3],s[4],s[5]), 0.085, hair);
-    });
-    for (var fi2 = -2; fi2 <= 2; fi2++)                                     // fringe edge
-      cSphere(H(fi2*0.11, 0.215-Math.abs(fi2)*0.025, 0.21),
-              [0.08,0.075,0.065], hair, 9);
+  /* Head: realistic head/body ratio, cranium + jaw + cheeks, almond
+     eyes with iris/pupil/lashes, brows, nose bridge/tip and lips. */
+  var headBob = moving ? Math.sin(phase*2)*0.01 : Math.sin(_animT*1.8)*0.008;
+  var hy = 1.685 + headBob;
+  function H(lx, ly, lz){
+    /* Prone: lift/extend the head so the face looks forward, not
+       straight into the ground, while the chest stays down. */
+    var p = L(lx - twist*0.35, hy + ly + lieT * 0.10, lz - lieT * 0.13);
+    return p;
   }
+  cSphere(H(0,0.015,-0.012), [0.232,0.272,0.238], skin, 20);      // cranium/face
+  cSphere(H(0,-0.135,0.025), [0.165,0.145,0.175], skin, 16);      // jaw
+  cSphere(H(0,-0.225,0.085), [0.07,0.055,0.07], skin, 11);     // chin
+  [-1,1].forEach(function(side){
+    cSphere(H(side*0.13,-0.08,0.125), [0.07,0.065,0.065], skin, 11); // cheek
+    cSphere(H(side*0.232,-0.015,-0.005), [0.04,0.065,0.055], skin, 9);   // ear
+    cSphere(H(side*0.258,-0.015,0.008), [0.018,0.038,0.032], skinD, 8);  // inner ear
+    cSphere(H(side*0.088,0.028,0.205), [0.042,0.028*blink,0.026], white, 11);
+    cSphere(H(side*0.088,0.026,0.226), [0.020,0.023*blink,0.014],
+            charCol("#5b3418",1), 9);                              // iris
+    cSphere(H(side*0.088,0.026,0.238), [0.010,0.012*blink,0.008], dark, 8);
+    cSphere(H(side*0.080,0.040,0.246), [0.007,0.007,0.005], white, 6);
+    cSegTaper(H(side*0.045,0.062,0.222), H(side*0.132,0.056,0.205),
+             0.006, dark, 0.004);                                 // lash line
+    cSegTaper(H(side*0.038,0.118,0.218), H(side*0.140,0.13,0.198),
+             0.011, hair, 0.008);                                 // brow
+    cSphere(H(side*0.155,-0.105,0.175), [0.045,0.028,0.022],
+            charCol("#f2a0a5",1), 8);                              // blush
+    cBox(H(side*0.026,-0.112,0.242), [0.018,0.010,0.012], skinD, 0); // nostril
+  });
+  cSegTaper(H(0,0.035,0.228), H(0,-0.055,0.252), 0.020, skinL, 0.026); // nose bridge
+  cSphere(H(0,-0.082,0.248), [0.034,0.030,0.034], skin, 10);      // nose tip
+  cSphere(H(0,-0.165,0.2), [0.046,0.015,0.022], charCol("#c85a68",1), 10); // upper lip
+  cSphere(H(0,-0.187,0.195), [0.042,0.017,0.02], charCol("#df7a84",1), 10); // lower lip
+  cSegTaper(H(-0.046,-0.176,0.2), H(0.046,-0.176,0.2),
+           0.006, charCol("#8f3542",1), 0.006);                    // mouth line
 
+  /* Hair: layered cap/fringe/strands with highlight colour and gait
+     lag. Boy = swept textured crop; Girl = long layered hair + pony. */
+  var hairSway = moving ? Math.sin(phase - 0.7) * (0.018 + 0.02*run) : 0;
+  if (girl) {
+    cSphere(H(hairSway*0.3,0.085,-0.065), [0.252,0.262,0.252], hair, 20);
+    cSphere(H(hairSway*0.5,-0.02,-0.185), [0.245,0.30,0.145], hair, 16);
+    for (var fi = -2; fi <= 2; fi++)
+      cSegTaper(H(fi*0.082, 0.205-Math.abs(fi)*0.018, 0.175),
+               H(fi*0.092, 0.145-Math.abs(fi)*0.012, 0.2),
+               0.04, fi % 2 ? hairL : hair, 0.028);              // fringe strands
+    cSphere(L(hairSway,1.18,-0.255), [0.245,0.48,0.135], hair, 16); // long back hair
+    cSphere(L(hairSway*1.4,0.86,-0.275), [0.205,0.30,0.115], hairL, 14);
+    [-1,1].forEach(function(side){
+      cSegTaper(H(side*0.23,0.10,0.04), L(side*0.25+hairSway,1.08,0.08),
+               0.052, hair, 0.032);                               // side lock
+      cSegTaper(H(side*0.19,0.16,-0.10), L(side*0.22+hairSway,1.02,-0.16),
+               0.045, hairL, 0.03);                               // highlight strand
+    });
+    cSphere(H(hairSway,0.285,-0.15), [0.105,0.095,0.105], hair, 12); // bun
+    cCapsule(H(hairSway,0.26,-0.22), L(hairSway*1.6,1.28,-0.38),
+             0.075, hair, 0.052);                                 // ponytail upper
+    cCapsule(L(hairSway*1.6,1.28,-0.38), L(hairSway*2.1,0.98,-0.42),
+             0.052, hairL, 0.028);                                // ponytail tip
+    cRing(H(0,0.145,-0.015), 0.242, 0.026, charCol("#a855f7",1), -0.04);
+    for (var petal = 0; petal < 5; petal++) {
+      var pa = petal * Math.PI * 2 / 5;
+      cSphere(H(0.19 + Math.sin(pa)*0.035, 0.255 + Math.cos(pa)*0.035, 0.105),
+              [0.028,0.028,0.02], charCol("#ec4899",1), 7);        // flower
+    }
+    cSphere(H(0.19,0.255,0.13), [0.02,0.02,0.018], charCol("#fde68a",1), 7);
+  } else {
+    cSphere(H(0,0.09,-0.06), [0.248,0.252,0.248], hair, 20);      // hair cap
+    cSphere(H(0,-0.015,-0.185), [0.235,0.215,0.125], hair, 15);   // back hair
+    cSphere(H(-0.055,0.235,0.035), [0.19,0.105,0.19], hairL, 14); // top volume
+    [-1,1].forEach(function(side){
+      cSegTaper(H(side*0.225,0.13,0.035), H(side*0.232,-0.055,0.045),
+               0.04, hair, 0.03);                                 // sideburn
+      cSegTaper(H(side*0.17,0.22,-0.08), H(side*0.20,0.02,-0.14),
+               0.035, hairL, 0.026);                              // side strand
+    });
+var spikes = _boySpikes;
+    spikes.forEach(function(s){
+      cCone(H(s[0],s[1],s[2]), H(s[3],s[4],s[5]), 0.068, hair);
+    });
+    for (var fi2 = -2; fi2 <= 2; fi2++)
+      cSegTaper(H(fi2*0.082, 0.205-Math.abs(fi2)*0.02, 0.165),
+               H(fi2*0.09+0.018, 0.155-Math.abs(fi2)*0.014, 0.195),
+               0.038, fi2 % 2 ? hairL : hair, 0.027);              // swept fringe
+  }
 }
 var _mvp = new Float32Array(16), _persp = new Float32Array(16),
     _look = new Float32Array(16);
