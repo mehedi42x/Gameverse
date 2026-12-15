@@ -680,7 +680,7 @@ var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
 var WEBSITE = "https://gameverse-website.pages.dev";
 var state = { token: localStorage.getItem("gv_token") || "", user: null,
-  character: localStorage.getItem("gv_character") || "boy", guest: false,
+  character: String(localStorage.getItem("gv_character") || "boy").toLowerCase(), guest: false,
   games: [], gvBalance: null, currentScreen: "splashScreen" };
 var NAV_SCREENS = ["homeScreen","discoverScreen","myGamesScreen","friendsScreen","profileScreen",
   "detailsScreen","economyScreen","inventoryScreen","notifScreen","settingsScreen","studioScreen"];
@@ -792,7 +792,7 @@ function setErr(id, msg){ var el = $(id); el.textContent = msg; el.style.display
 function saveSession(token, user){
   state.token = token || ""; state.user = user || null; state.guest = false;
   if (token) localStorage.setItem("gv_token", token); else localStorage.removeItem("gv_token");
-  if (user && user.characterType) { state.character = user.characterType; localStorage.setItem("gv_character", state.character); }
+  if (user && user.characterType) { state.character = String(user.characterType).toLowerCase(); localStorage.setItem("gv_character", state.character); }
 }
 function username(){ return state.guest ? "Guest" : (state.user ? state.user.username : "Player"); }
 function enterHome(){ renderCharacter(); renderProfile(); loadGames(); loadGvBalance(); flushSaveQueue(); refreshNotifBadge(); show("homeScreen"); }
@@ -10179,58 +10179,55 @@ var _girlWorld = new Float32Array(71 * 16);
 function loadGirlRig(){
   if (girlRig.state !== "idle") return;
   girlRig.state = "loading";
-  try {
-    fetch("assets/girl-rigged.gvchar").then(function(r){
-      if (!r.ok) throw new Error("girl asset " + r.status);
-      return r.arrayBuffer();
-    }).then(function(buf){
-      var dv = new DataView(buf);
-      if (dv.getUint8(0) !== 71 || dv.getUint8(1) !== 86) throw new Error("bad girl asset");
-      var hl = dv.getUint32(8, true);
-      var head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 12, hl)));
-      function sec(name, Type){
-        var s = head.sections[name];
-        return new Type(buf, s[0], s[1] / Type.BYTES_PER_ELEMENT);
-      }
-      girlRig.data = { head:head, pos:sec("pos", Float32Array),
-        nrm:sec("nrm", Int8Array), uv:sec("uv", Uint16Array),
-        joints:sec("joints", Uint8Array), weights:sec("weights", Uint8Array),
-        idx:sec("idx", Uint16Array), ibm:sec("ibm", Float32Array), clips:{} };
-      Object.keys(head.clips).forEach(function(k){
-        girlRig.data.clips[k] = sec("clip_" + k, Int16Array); });
-      var img = new Image();
-      img.onload = function(){ girlRig.img = img; girlRig.state = "ready"; };
-      img.onerror = function(){ girlRig.state = "failed"; };
-      img.src = "assets/girl-rigged.webp";
-    }).catch(function(){ girlRig.state = "failed"; });
-  } catch(e) { girlRig.state = "failed"; }
+  function parse(buf){
+    var dv = new DataView(buf);
+    if (dv.getUint8(0) !== 71 || dv.getUint8(1) !== 86) throw new Error("bad girl asset");
+    var hl = dv.getUint32(8, true);
+    var head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 12, hl)));
+    function sec(name, Type){ var x=head.sections[name]; return new Type(buf,x[0],x[1]/Type.BYTES_PER_ELEMENT); }
+    girlRig.data={head:head,pos:sec("pos",Float32Array),nrm:sec("nrm",Int8Array),uv:sec("uv",Uint16Array),joints:sec("joints",Uint8Array),weights:sec("weights",Uint8Array),idx:sec("idx",Uint16Array),ibm:sec("ibm",Float32Array),clips:{}};
+    Object.keys(head.clips).forEach(function(k){girlRig.data.clips[k]=sec("clip_"+k,Int16Array);});
+    var img=new Image();
+    img.onload=function(){girlRig.img=img;girlRig.state="ready";window.__girlRigState="ready";};
+    img.onerror=function(){girlRig.state="failed";girlRig.reason="texture";window.__girlRigState="failed:texture";};
+    img.src="assets/girl-rigged.webp";
+  }
+  function attempt(urls){
+    if(!urls.length){girlRig.state="failed";girlRig.reason="asset-load";window.__girlRigState="failed:asset-load";return;}
+    var xhr=new window.XMLHttpRequest(); xhr.open("GET",urls[0],true); xhr.responseType="arraybuffer";
+    xhr.onload=function(){ if((xhr.status===200||xhr.status===0)&&xhr.response){try{parse(xhr.response);}catch(e){attempt(urls.slice(1));}} else attempt(urls.slice(1)); };
+    xhr.onerror=function(){attempt(urls.slice(1));};
+    try{xhr.send();}catch(e){attempt(urls.slice(1));}
+  }
+  attempt(["assets/girl-rigged.bin","assets/girl-rigged.gvchar"]);
 }
 loadGirlRig();
 function girlRigReady(){
   if (girlRig.state === "idle") loadGirlRig();
-  return girlRig.state === "ready" && !!girlRig.data && !!girlRig.img;
+  return girlRig.state === "ready" && !!girlRig.data && !!girlRig.img && !girlRig.glFailed;
 }
 function initGirlRigGL(shaderFn){
   if (girlRig.prog || !gl || ctxLost) return !!girlRig.prog;
-  if (!gl.getExtension("OES_texture_float")
-      || gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) < 1) {
-    girlRig.state = "unsupported"; return false;
-  }
-  var vs = "attribute vec3 aPos; attribute vec3 aNrm; attribute vec2 aUv;"
+  girlRig.cpuSkin = !gl.getExtension("OES_texture_float")
+      || gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) < 1;
+  window.__girlRigState = girlRig.cpuSkin ? "cpu-skin" : "gpu-skin";
+  var vs = girlRig.cpuSkin
+    ? "attribute vec3 aPos; attribute vec3 aNrm; attribute vec2 aUv;"
+    + "uniform mat4 uMVP; uniform mat4 uModel;"
+    + "varying vec2 vUv; varying vec3 vNrm; varying vec3 vWorld; varying float vDepth;"
+    + "void main(){ vec4 wp = uModel * vec4(aPos,1.0); vWorld=wp.xyz;"
+    + " vNrm = uModel[0].xyz*aNrm.x + uModel[1].xyz*aNrm.y + uModel[2].xyz*aNrm.z; vUv=aUv;"
+    + " vec4 p=uMVP*wp; vDepth=p.w; gl_Position=p; }"
+    : "attribute vec3 aPos; attribute vec3 aNrm; attribute vec2 aUv;"
     + "attribute vec4 aJoint; attribute vec4 aWeight;"
     + "uniform mat4 uMVP; uniform mat4 uModel; uniform sampler2D uBones;"
     + "varying vec2 vUv; varying vec3 vNrm; varying vec3 vWorld; varying float vDepth;"
-    + "mat4 boneMat(float j){ float x = (j * 4.0 + 0.5) / 284.0; float d = 1.0 / 284.0;"
-    + " return mat4(texture2D(uBones, vec2(x, 0.5)),"
-    + " texture2D(uBones, vec2(x + d, 0.5)),"
-    + " texture2D(uBones, vec2(x + d * 2.0, 0.5)),"
-    + " texture2D(uBones, vec2(x + d * 3.0, 0.5))); }"
-    + "void main(){ mat4 skin = aWeight.x * boneMat(aJoint.x)"
-    + " + aWeight.y * boneMat(aJoint.y) + aWeight.z * boneMat(aJoint.z)"
-    + " + aWeight.w * boneMat(aJoint.w);"
-    + " vec4 wp = uModel * skin * vec4(aPos, 1.0); vWorld = wp.xyz;"
-    + " vec3 sn = skin[0].xyz * aNrm.x + skin[1].xyz * aNrm.y + skin[2].xyz * aNrm.z; vNrm = uModel[0].xyz * sn.x + uModel[1].xyz * sn.y + uModel[2].xyz * sn.z; vUv = aUv;"
-    + " vec4 p = uMVP * wp; vDepth = p.w; gl_Position = p; }";
+    + "mat4 boneMat(float j){ float x=(j*4.0+0.5)/284.0; float d=1.0/284.0;"
+    + " return mat4(texture2D(uBones,vec2(x,0.5)),texture2D(uBones,vec2(x+d,0.5)),texture2D(uBones,vec2(x+d*2.0,0.5)),texture2D(uBones,vec2(x+d*3.0,0.5))); }"
+    + "void main(){ mat4 skin=aWeight.x*boneMat(aJoint.x)+aWeight.y*boneMat(aJoint.y)+aWeight.z*boneMat(aJoint.z)+aWeight.w*boneMat(aJoint.w);"
+    + " vec4 wp=uModel*skin*vec4(aPos,1.0); vWorld=wp.xyz;"
+    + " vec3 sn=skin[0].xyz*aNrm.x+skin[1].xyz*aNrm.y+skin[2].xyz*aNrm.z; vNrm=uModel[0].xyz*sn.x+uModel[1].xyz*sn.y+uModel[2].xyz*sn.z; vUv=aUv;"
+    + " vec4 p=uMVP*wp; vDepth=p.w; gl_Position=p; }";
   var fs = "precision mediump float; varying vec2 vUv; varying vec3 vNrm;"
     + "varying vec3 vWorld; varying float vDepth;"
     + "uniform sampler2D uTex; uniform vec3 uFog; uniform vec2 uFogRange;"
@@ -10247,7 +10244,7 @@ function initGirlRigGL(shaderFn){
     gl.linkProgram(girlRig.prog);
     if (!gl.getProgramParameter(girlRig.prog, gl.LINK_STATUS))
       throw new Error(gl.getProgramInfoLog(girlRig.prog));
-  } catch(e) { girlRig.prog = null; girlRig.state = "unsupported"; return false; }
+  } catch(e) { girlRig.prog=null; girlRig.glFailed=true; girlRig.reason="shader:"+e.message; window.__girlRigState="failed:shader"; return false; }
   ["aPos","aNrm","aUv","aJoint","aWeight"].forEach(function(n){
     girlRig.loc[n] = gl.getAttribLocation(girlRig.prog, n); });
   ["uMVP","uModel","uBones","uTex","uFog","uFogRange"].forEach(function(n){
@@ -10271,7 +10268,7 @@ function ensureGirlRigBuffers(){
       var b = gl.createBuffer(); gl.bindBuffer(target, b);
       gl.bufferData(target, arr, gl.STATIC_DRAW); return b;
     }
-    girlRig.bufs = { pos:buf(gl.ARRAY_BUFFER, d.pos), nrm:buf(gl.ARRAY_BUFFER, d.nrm),
+    girlRig.bufs = { pos:buf(gl.ARRAY_BUFFER, d.pos), nrm:buf(gl.ARRAY_BUFFER, d.nrm), cpuPos:new Float32Array(d.pos.length), cpuNrm:new Float32Array(d.pos.length),
       uv:buf(gl.ARRAY_BUFFER, d.uv), joints:buf(gl.ARRAY_BUFFER, d.joints),
       weights:buf(gl.ARRAY_BUFFER, d.weights), idx:buf(gl.ELEMENT_ARRAY_BUFFER, d.idx) };
     girlRig.tex = gl.createTexture();
@@ -10412,24 +10409,32 @@ function drawGirlRigged(mvp, fogCol, fogNear, fogFar){
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, girlRig.tex);
   gl.uniform1i(loc.uTex, 0);
-  gl.activeTexture(gl.TEXTURE1);
-  gl.bindTexture(gl.TEXTURE_2D, girlRig.boneTex);
-  gl.uniform1i(loc.uBones, 1);
+  if (!girlRig.cpuSkin) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, girlRig.boneTex); gl.uniform1i(loc.uBones, 1); }
   function attrib(name, buf, size, type, norm){
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.enableVertexAttribArray(loc[name]);
     gl.vertexAttribPointer(loc[name], size, type, norm, 0, 0);
   }
   attrib("aPos", girlRig.bufs.pos, 3, gl.FLOAT, false);
-  attrib("aNrm", girlRig.bufs.nrm, 3, gl.BYTE, true);
+  attrib("aNrm", girlRig.bufs.nrm, 3, girlRig.cpuSkin ? gl.FLOAT : gl.BYTE, !girlRig.cpuSkin);
   attrib("aUv", girlRig.bufs.uv, 2, gl.UNSIGNED_SHORT, true);
-  attrib("aJoint", girlRig.bufs.joints, 4, gl.UNSIGNED_BYTE, false);
-  attrib("aWeight", girlRig.bufs.weights, 4, gl.UNSIGNED_BYTE, true);
+  if (!girlRig.cpuSkin) { attrib("aJoint", girlRig.bufs.joints, 4, gl.UNSIGNED_BYTE, false); attrib("aWeight", girlRig.bufs.weights, 4, gl.UNSIGNED_BYTE, true); }
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, girlRig.bufs.idx);
   gl.frontFace(gl.CW); // game yaw basis is mirrored vs glTF CCW
   for (var i = 0; i < queue.length; i++) {
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 284, 1, 0,
-                  gl.RGBA, gl.FLOAT, queue[i].bones);
+    if (girlRig.cpuSkin) {
+      var cp=girlRig.bufs.cpuPos, cn=girlRig.bufs.cpuNrm, bn=queue[i].bones, nv=d.pos.length/3;
+      for (var v=0; v<nv; v++) {
+        var px=0,py=0,pz=0,nx=0,ny=0,nz=0, sx=d.pos[v*3],sy=d.pos[v*3+1],sz=d.pos[v*3+2];
+        var ox=d.nrm[v*3]/127,oy=d.nrm[v*3+1]/127,oz=d.nrm[v*3+2]/127;
+        for (var k2=0;k2<4;k2++){ var wgt=d.weights[v*4+k2]/255; if(!wgt)continue; var bo=d.joints[v*4+k2]*16;
+          px+=wgt*(bn[bo]*sx+bn[bo+4]*sy+bn[bo+8]*sz+bn[bo+12]); py+=wgt*(bn[bo+1]*sx+bn[bo+5]*sy+bn[bo+9]*sz+bn[bo+13]); pz+=wgt*(bn[bo+2]*sx+bn[bo+6]*sy+bn[bo+10]*sz+bn[bo+14]);
+          nx+=wgt*(bn[bo]*ox+bn[bo+4]*oy+bn[bo+8]*oz); ny+=wgt*(bn[bo+1]*ox+bn[bo+5]*oy+bn[bo+9]*oz); nz+=wgt*(bn[bo+2]*ox+bn[bo+6]*oy+bn[bo+10]*oz); }
+        cp[v*3]=px;cp[v*3+1]=py;cp[v*3+2]=pz;cn[v*3]=nx;cn[v*3+1]=ny;cn[v*3+2]=nz;
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER,girlRig.bufs.pos); gl.bufferData(gl.ARRAY_BUFFER,cp,gl.DYNAMIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER,girlRig.bufs.nrm); gl.bufferData(gl.ARRAY_BUFFER,cn,gl.DYNAMIC_DRAW);
+    } else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 284, 1, 0, gl.RGBA, gl.FLOAT, queue[i].bones);
     gl.uniformMatrix4fv(loc.uModel, false, queue[i].model);
     gl.drawElements(gl.TRIANGLES, d.idx.length, gl.UNSIGNED_SHORT, 0);
     calls++;
@@ -10442,7 +10447,7 @@ function drawGirlRigged(mvp, fogCol, fogNear, fogFar){
   return calls;
 }
 function drawCharacter(remote){
-  var girl = remote ? remote.character === "girl"
+  var girl = remote ? String(remote.character||"").toLowerCase() === "girl"
                     : state.character === "girl";
   if (girl && girlRigReady()) {
     var _gx = remote ? remote.rx : game.x, _gy = remote ? remote.ry : game.y,
