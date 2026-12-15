@@ -1874,7 +1874,10 @@ function farmNormConfig(raw, objects){
     p = (p && typeof p === "object") ? p : {};
     var id = String(p.id != null ? p.id : "plot" + i);
     if (seen[id]) return; seen[id] = true;
-    plots.push({ id:id, x:gvNum(p.x, 0), y:gvNum(p.y, 0), z:gvNum(p.z, 0),
+    plots.push({ id:id, worldId:id,
+      localId:String(p.localId != null ? p.localId : id),
+      land:(typeof p.land === "number" && isFinite(p.land)) ? Math.floor(p.land) : null,
+      x:gvNum(p.x, 0), y:gvNum(p.y, 0), z:gvNum(p.z, 0),
       locked:!!p.locked, price:farmCount(p.price) });
   });
   if (!plots.length) objs.forEach(function(o){
@@ -1899,7 +1902,17 @@ function farmNormConfig(raw, objects){
         ? c.tier : "common"),
       unlockLevel:Math.max(1, farmCount(c.unlockLevel == null ? 1 : c.unlockLevel)) });
   });
+  var mp = (raw.multiplayer && typeof raw.multiplayer === "object")
+    ? raw.multiplayer : null;
   return { enabled:true,
+    multiplayer: !!(mp && mp.enabled),
+    maxPlayers: mp ? Math.max(1, Math.min(6, farmCount(mp.maxPlayers) || 6)) : 1,
+    lands: (Array.isArray(raw.lands) ? raw.lands : []).map(function(l, i){
+      l = (l && typeof l === "object") ? l : {};
+      return { slot:(typeof l.slot === "number" ? Math.floor(l.slot) : i),
+        x:gvNum(l.x, 0), z:gvNum(l.z, 0),
+        boardId:String(l.boardId || ("board-land-" + i)) };
+    }),
     ownerName:(raw.ownerName != null ? String(raw.ownerName).slice(0, 64) : ""),
     currencyName:String(raw.currencyName || "Coins").slice(0, 24) || "Coins",
     startingCoins:(raw.startingCoins == null ? 500 : farmCount(raw.startingCoins)),
@@ -2274,6 +2287,127 @@ function updateHud(){
    Engine-owned controls only; panels pause like chat/settings popups. */
 var farmCfg = null, farmState = null, farmGameId = null, farmNear = null;
 var farmPanelMode = null, farmSeedPlotId = null, farmSyncTimer = 0;
+/* Multiplayer lobby (6 players, one land each). Voice room = lobbyId.
+   Remote members render as Boy/Girl (no floating names: the owner's
+   name is written on the land board only). */
+var lobby = { joined:false, lobbyId:null, slot:0, members:{}, timers:[],
+              gameId:null, guest:false };
+function farmApplyLandSlot(){
+  if (!farmCfg) return;
+  farmCfg.plots.forEach(function(p){
+    p.id = (farmCfg.multiplayer && p.land === lobby.slot)
+      ? p.localId : p.worldId;
+  });
+  farmCache = null;
+}
+function lobbyLandFront(slot){
+  var land = farmCfg && farmCfg.lands.filter(function(l){
+    return l.slot === slot; })[0];
+  return land ? { x:0, z:land.z, yaw:land.x < 0 ? -Math.PI / 2 : Math.PI / 2 }
+              : null;
+}
+function lobbyApplyState(d, first){
+  if (!d || !d.lobbyId) return;
+  var prevSlot = lobby.slot, prevLobby = lobby.lobbyId;
+  lobby.joined = true; lobby.lobbyId = d.lobbyId; lobby.slot = d.slot;
+  var seen = {};
+  (d.members || []).forEach(function(m){
+    seen[m.userId] = true;
+    var r = lobby.members[m.userId];
+    if (!r) r = lobby.members[m.userId] = { rx:m.x, ry:m.y, rz:m.z,
+      ryaw:m.rot || 0, animT:0, speed:0 };
+    r.userId = m.userId; r.username = m.username; r.slot = m.slot;
+    r.character = m.character; r.tx = m.x; r.ty = m.y; r.tz = m.z;
+    r.tyaw = m.rot || 0;
+    if (Math.hypot(r.rx - m.x, r.rz - m.z) > 30) {
+      r.rx = m.x; r.ry = m.y; r.rz = m.z; r.ryaw = r.tyaw;
+    }
+  });
+  Object.keys(lobby.members).forEach(function(id){
+    if (!seen[id]) delete lobby.members[id];
+  });
+  if (prevSlot !== lobby.slot || first) {
+    farmApplyLandSlot();
+    var front = lobbyLandFront(lobby.slot);
+    if (front && game) {
+      game.x = front.x; game.z = front.z; game.y = 0.05;
+      game.yaw = front.yaw; cam.yaw = front.yaw; cam.init = false;
+    }
+    if (!first && prevLobby) toast("Lobby rebalanced — your land moved with you");
+  }
+  if (prevLobby && prevLobby !== lobby.lobbyId && voice.joined) {
+    /* Voice follows the lobby: rejoin presence in the new room. */
+    Object.keys(voice.peers).forEach(voiceClosePeer);
+    voice.nearby = []; voicePresence();
+  }
+}
+function lobbyPayload(){
+  return { x:game ? game.x : 0, y:game ? game.y : 0, z:game ? game.z : 0,
+    rot:game ? game.yaw : 0, character:state.character };
+}
+function lobbyJoin(){
+  if (!farmCfg || !farmCfg.multiplayer || !currentGame) return;
+  lobby.timers.forEach(clearInterval); lobby.timers = [];
+  lobby.gameId = currentGame.id;
+  if (!state.token || !state.user) {
+    lobby.guest = true; lobby.slot = 0; lobby.lobbyId = null;
+    lobby.members = {};
+    farmApplyLandSlot();
+    var front = lobbyLandFront(0);
+    if (front && game) { game.x = front.x; game.z = front.z;
+      game.yaw = front.yaw; cam.yaw = front.yaw; cam.init = false; }
+    toast("Log in to play multiplayer — guest land is slot 1");
+    return;
+  }
+  lobby.guest = false;
+  api("/api/games/" + encodeURIComponent(currentGame.id) + "/lobby/join",
+    { method:"POST", body:lobbyPayload() })
+  .then(function(d){
+    lobbyApplyState(d, true);
+    toast("Lobby joined — " + (d.members || []).length + "/6 players, your land is ready");
+  }).catch(function(){ toast("Multiplayer lobby unavailable — playing on your land"); });
+  lobby.timers.push(setInterval(function(){
+    if (!lobby.joined || !currentGame || lobby.gameId !== currentGame.id) return;
+    api("/api/games/" + encodeURIComponent(currentGame.id) + "/lobby/heartbeat",
+      { method:"POST", body:lobbyPayload() })
+    .then(function(d){ lobbyApplyState(d, false); })
+    .catch(function(err){
+      if (err && err.status === 409) lobbyJoin(); /* expired: rejoin */
+    });
+  }, 2000));
+}
+function lobbyLeave(){
+  lobby.timers.forEach(clearInterval); lobby.timers = [];
+  var gid = lobby.gameId;
+  if (lobby.joined && gid && state.token)
+    api("/api/games/" + encodeURIComponent(gid) + "/lobby/leave",
+      { method:"POST", body:{} }).catch(function(){});
+  lobby.joined = false; lobby.lobbyId = null; lobby.members = {};
+  lobby.gameId = null; lobby.guest = false;
+}
+function lobbyOwnerName(slot){
+  var ids = Object.keys(lobby.members);
+  for (var i = 0; i < ids.length; i++)
+    if (lobby.members[ids[i]].slot === slot)
+      return lobby.members[ids[i]].username || "Player";
+  if (slot === lobby.slot) return username();
+  return "Empty";
+}
+function lobbyStepRemotes(dt){
+  Object.keys(lobby.members).forEach(function(id){
+    var r = lobby.members[id];
+    if (state.user && id === state.user.id) return;
+    var k = Math.min(1, dt * 6);
+    var dx = r.tx - r.rx, dz = r.tz - r.rz;
+    r.speed = Math.hypot(dx, dz) * 6;
+    r.rx += dx * k; r.rz += dz * k; r.ry += (r.ty - r.ry) * k;
+    var dy = r.tyaw - r.ryaw;
+    while (dy > Math.PI) dy -= Math.PI * 2;
+    while (dy < -Math.PI) dy += Math.PI * 2;
+    r.ryaw += dy * k;
+    r.animT += dt * Math.max(0.25, Math.min(1.6, r.speed / 5));
+  });
+}
 var farmReadySeen = {}, farmHintShown = {};
 function farmSave(flush){
   if (!currentGame || !farmCfg || !farmState) return;
@@ -2308,6 +2442,7 @@ function farmReadyCount(){
   if (!farmCfg || !farmState) return 0;
   var now = Date.now(), n = 0;
   farmCfg.plots.forEach(function(p){
+    if (farmCfg.multiplayer && p.land !== lobby.slot) return;
     var ps = farmPlotState(farmState, p.id);
     if (farmReady(ps, farmCrop(farmCfg, ps.cropId), now)) n++;
   });
@@ -2326,6 +2461,7 @@ function farmInit(saveFarm, fresh){
   var hadStarter = !!(raw && raw.starterGranted);
   farmState = farmNormState(raw, farmCfg);
   farmGameId = currentGame ? currentGame.id : null;
+  if (farmCfg.multiplayer) { lobby.slot = 0; farmApplyLandSlot(); }
   farmUpdateHud(); farmUpdatePrompt();
   if (!hadStarter) farmSave(true); // persist the one-time starter grant
   var gid = farmGameId, step = farmState.tutorialStep;
@@ -2421,7 +2557,10 @@ function farmNearTarget(){
         (!best || d < best.dist - 0.001))
       best = { kind:kind, id:id, point:pt, dist:d };
   }
-  farmCfg.plots.forEach(function(p){ consider("plot", p.id, p, 2.1); });
+  farmCfg.plots.forEach(function(p){
+    if (farmCfg.multiplayer && p.land !== lobby.slot) return; // own land only
+    consider("plot", p.id, p, 2.1);
+  });
   consider("shop", null, farmCfg.shop);
   consider("market", null, farmCfg.market);
   return best;
@@ -2450,6 +2589,7 @@ function farmUpdatePrompt(){
   if (state.currentScreen === "gameScreen") {
     var now = Date.now(), newly = 0;
     farmCfg.plots.forEach(function(p){
+      if (farmCfg.multiplayer && p.land !== lobby.slot) return;
       var ps = farmPlotState(farmState, p.id);
       if (ps.state === "planted" &&
           farmReady(ps, farmCrop(farmCfg, ps.cropId), now) &&
@@ -2642,7 +2782,10 @@ function renderFarmPanel(){
             + " " + esc(cur) + " each at SELL STORE");
       });
     });
-    var unlockedCount = farmCfg.plots.filter(function(pl){
+    var ownPlots = farmCfg.multiplayer
+      ? farmCfg.plots.filter(function(pl){ return pl.land === lobby.slot; })
+      : farmCfg.plots;
+    var unlockedCount = ownPlots.filter(function(pl){
       return farmPlotUnlocked(farmState, farmCfg, pl.id); }).length;
     var cropRows = farmCfg.crops.filter(function(c){ return farmState.cropsInv[c.id] > 0; })
       .map(function(c){ return farmCropRow(c, "<b>×" + farmState.cropsInv[c.id] + "</b>",
@@ -2653,8 +2796,8 @@ function renderFarmPanel(){
       "<h3 style='margin:12px 0 2px'>" + gvIcon("basket","sm") + " Crops</h3>" +
       (cropRows || '<div class="farmEmpty">No crops yet — harvest a ready plot.</div>') +
       (mutRows ? "<h3 style='margin:12px 0 2px'>" + gvIcon("coin","sm") + " Special</h3>" + mutRows : "") +
-      '<p class="farmSub">Plots: ' + unlockedCount + "/"
-        + farmCfg.plots.length + " unlocked — walk to a locked plot to buy more land.</p>" +
+      '<p class="farmSub">Your land plots: ' + unlockedCount + "/"
+        + ownPlots.length + " unlocked.</p>" +
       '<p class="farmSub">' + gvIcon("store","sm") + ' STORE = buy · ' + gvIcon("basket","sm") + ' SELL STORE = sell. Walk there and tap the button.</p>';
   }
   body.innerHTML = html;
@@ -2867,18 +3010,21 @@ function voiceVolumeFor(d){ /* mirrors shared-types proximityVolume */
   if (d > 20) return 0; if (d <= 5) return 1; if (d <= 10) return 0.7;
   if (d <= 15) return 0.4; return 0.15;
 }
+function voiceRoom(){
+  return (typeof lobby !== "undefined" && lobby.lobbyId) ? lobby.lobbyId : "main";
+}
 function voiceSignal(toUser, type, payload){
   return api("/api/voice/signal", { method:"POST", body:{
-    gameId: currentGame.id, roomId:"main", toUser:toUser, type:type, payload:payload } })
+    gameId: currentGame.id, roomId:voiceRoom(), toUser:toUser, type:type, payload:payload } })
     .catch(function(){});
 }
 function voicePresence(){
   if (!voice.joined || !currentGame || !game) return Promise.resolve();
   return api("/api/voice/presence", { method:"POST", body:{
-    gameId: currentGame.id, roomId:"main",
+    gameId: currentGame.id, roomId:voiceRoom(),
     x: game.x, y: game.y, z: game.z, muted: voice.muted } })
   .then(function(){
-    return api("/api/voice/presence?gameId=" + encodeURIComponent(currentGame.id) + "&roomId=main");
+    return api("/api/voice/presence?gameId=" + encodeURIComponent(currentGame.id) + "&roomId=" + encodeURIComponent(voiceRoom()));
   }).then(function(d){
     voice.nearby = d.nearby || [];
     voiceSyncPeers();
@@ -2967,7 +3113,7 @@ function voiceClosePeer(userId){
 }
 function voicePollSignals(){
   if (!voice.joined || !currentGame) return;
-  api("/api/voice/signal?gameId=" + encodeURIComponent(currentGame.id) + "&roomId=main")
+  api("/api/voice/signal?gameId=" + encodeURIComponent(currentGame.id) + "&roomId=" + encodeURIComponent(voiceRoom()))
   .then(function(d){
     (d.signals || []).forEach(function(sig){
       var peer = voice.peers[sig.fromUser]
@@ -3235,6 +3381,7 @@ function startGame(gameInfo, sceneData){
     syncSave(currentGame.id);
   }
   farmInit(launchFarm, !!(gameInfo && sceneData));
+  if (gameInfo && sceneData) lobbyJoin();
   $("winOverlay").style.display = "none";
   $("winTitle").innerHTML = gvIcon("trophy") + " Finished!"; $("againBtn").textContent = "Play again";
   closePopups();
@@ -3252,7 +3399,7 @@ function stopGame(){
   var fb = $("farmInteractBtn"); if (fb) fb.style.display = "none";
   var fh = $("farmHud"); if (fh) fh.style.display = "none";
   var hb = $("farmHotbar"); if (hb) hb.style.display = "none";
-  voiceLeave();
+  voiceLeave(); lobbyLeave();
   cancelAnimationFrame(raf); closePopups(); setOrientation("portrait");
   var po = $("profilerOverlay"); if (po) po.style.display = "none";
 }
@@ -3515,6 +3662,94 @@ function updateProfilerOverlay(){
        ? " · heap " + Math.round(performance.memory.usedJSHeapSize / 1048576) + "MB" : "")
     + (warn.length ? "\nWarning: " + warn.join(" · ") : "");
 }
+/* Owner-board text: canvas texture on a quad ON the 3D board face
+   (never a screen overlay). One cached texture per owner name. */
+var boardProg = null, boardLoc = {}, boardBuf = null, boardTexCache = {};
+function boardTexture(name){
+  if (boardTexCache[name]) return boardTexCache[name];
+  var cv2 = document.createElement("canvas");
+  cv2.width = 512; cv2.height = 256;
+  var c = cv2.getContext("2d");
+  c.fillStyle = "#166534"; c.fillRect(0, 0, 512, 256);
+  c.fillStyle = "#fef3c7"; c.fillRect(14, 14, 484, 228);
+  c.strokeStyle = "#92400e"; c.lineWidth = 8; c.strokeRect(14, 14, 484, 228);
+  c.fillStyle = "#14532d"; c.textAlign = "center"; c.textBaseline = "middle";
+  var label = String(name || "Empty").slice(0, 24);
+  var size = 92;
+  c.font = "900 " + size + "px system-ui, sans-serif";
+  while (c.measureText(label).width > 440 && size > 30) {
+    size -= 6; c.font = "900 " + size + "px system-ui, sans-serif";
+  }
+  c.fillText(label, 256, 118);
+  c.font = "700 34px system-ui, sans-serif"; c.fillStyle = "#92400e";
+  c.fillText(label === "Empty" ? "LAND" : "FARM", 256, 196);
+  var tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv2);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  boardTexCache[name] = tex;
+  return tex;
+}
+function initBoardGL(shaderFn){
+  var vs = "attribute vec3 aPos; attribute vec2 aUv;"
+    + "uniform mat4 uMVP; varying vec2 vUv;"
+    + "void main(){ gl_Position = uMVP * vec4(aPos, 1.0); vUv = aUv; }";
+  var fs = "precision mediump float; varying vec2 vUv;"
+    + "uniform sampler2D uTex;"
+    + "void main(){ gl_FragColor = texture2D(uTex, vUv); }";
+  boardProg = gl.createProgram();
+  gl.attachShader(boardProg, shaderFn(gl.VERTEX_SHADER, vs));
+  gl.attachShader(boardProg, shaderFn(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(boardProg);
+  boardLoc.pos = gl.getAttribLocation(boardProg, "aPos");
+  boardLoc.uv = gl.getAttribLocation(boardProg, "aUv");
+  boardLoc.mvp = gl.getUniformLocation(boardProg, "uMVP");
+  boardLoc.tex = gl.getUniformLocation(boardProg, "uTex");
+  boardBuf = gl.createBuffer();
+  boardTexCache = {};
+}
+function drawBoards(mvp){
+  if (!boardProg || !farmCfg || !farmCfg.multiplayer) return 0;
+  var calls = 0;
+  gl.useProgram(boardProg);
+  gl.uniformMatrix4fv(boardLoc.mvp, false, mvp);
+  gl.uniform1i(boardLoc.tex, 0);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.enableVertexAttribArray(boardLoc.pos);
+  gl.enableVertexAttribArray(boardLoc.uv);
+  sceneObjects().forEach(function(o){
+    var m = /^board-land-(\d+)$/.exec(o.id);
+    if (!m || o.type !== "sign") return;
+    if (Math.hypot(o.x - game.x, o.z - game.z) > drawDist()) return;
+    var name = lobbyOwnerName(Number(m[1]));
+    var yaw = o.rotY, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    var rx = Math.cos(yaw), rz = -Math.sin(yaw); // board local +x in world
+    var hw = o.sx * 0.46, hh = o.sy * 0.30;
+    var cx = o.x + fx * (o.sz * 0.3 + 0.06), cz = o.z + fz * (o.sz * 0.3 + 0.06);
+    var cy = o.y + o.sy * 0.24;
+    var quad = new Float32Array([
+      cx - rx*hw, cy - hh, cz - rz*hw, 0, 1,
+      cx + rx*hw, cy - hh, cz + rz*hw, 1, 1,
+      cx + rx*hw, cy + hh, cz + rz*hw, 1, 0,
+      cx - rx*hw, cy - hh, cz - rz*hw, 0, 1,
+      cx + rx*hw, cy + hh, cz + rz*hw, 1, 0,
+      cx - rx*hw, cy + hh, cz - rz*hw, 0, 0 ]);
+    gl.bindTexture(gl.TEXTURE_2D, boardTexture(name));
+    gl.bindBuffer(gl.ARRAY_BUFFER, boardBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, quad, gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(boardLoc.pos, 3, gl.FLOAT, false, 20, 0);
+    gl.vertexAttribPointer(boardLoc.uv, 2, gl.FLOAT, false, 20, 12);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    calls++;
+  });
+  gl.disableVertexAttribArray(boardLoc.uv);
+  gl.useProgram(glProg);
+  return calls;
+}
 function initGL(){
   if (glProg || ctxLost || !gl) return;
   detectDeviceCaps();
@@ -3625,6 +3860,7 @@ function initGL(){
   glLoc.camPos = gl.getUniformLocation(glProg, "uCamPos");
   glLoc.skyTop = gl.getUniformLocation(glProg, "uSkyTop");
   glBuf = gl.createBuffer();
+  initBoardGL(shader);
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);
   gl.enable(gl.BLEND);
@@ -4838,8 +5074,9 @@ function drawFarmCached(){
   gl.drawArrays(gl.TRIANGLES, 0, farmCache.count);
   return Math.round(farmCache.count / 3);
 }
-function drawCharacter(){
-  var girl = state.character === "girl";
+function drawCharacter(remote){
+  var girl = remote ? remote.character === "girl"
+                    : state.character === "girl";
   var skin   = hexCol("#f6c79b",1), skinD = hexCol("#e8a878",1);
   var hair   = hexCol("#17120f",1);                       // black hair, both
   var top    = hexCol(girl ? "#7c3aed" : "#2563eb",1);   // girl purple / boy blue hoodie
@@ -4848,21 +5085,27 @@ function drawCharacter(){
   var legCol = hexCol(girl ? "#312e81" : "#1e293b",1);
   var shoe   = hexCol(girl ? "#a855f7" : "#f8fafc",1);
   var white  = hexCol("#ffffff",1), dark = hexCol("#1f2937",1);
-  var x = game.x, y = game.y, z = game.z, yaw = game.yaw;
+  var x = remote ? remote.rx : game.x, y = remote ? remote.ry : game.y,
+      z = remote ? remote.rz : game.z, yaw = remote ? remote.ryaw : game.yaw;
+  var _speed = remote ? remote.speed : game.speed2d;
+  var _grounded = remote ? true : game.grounded;
+  var _animT = remote ? remote.animT : game.animT;
 
   // --- animation state ---
-  var moving = game.speed2d > 0.4 && game.grounded;
-  var run = Math.min(1, game.speed2d / 9);
-  var phase = game.animT * 2.6;
+  var moving = _speed > 0.4 && _grounded;
+  var run = Math.min(1, _speed / 9);
+  var phase = _animT * 2.6;
   var swing = moving ? Math.sin(phase) * (0.5 + 0.45*run) : 0;
   var bob = moving ? Math.abs(Math.sin(phase)) * 0.055
-                   : Math.sin(game.animT * 1.8) * 0.014; // idle breathing
-  var air = !game.grounded, rising = air && game.vy > 1.2;
+                   : Math.sin(_animT * 1.8) * 0.014; // idle breathing
+  var air = !_grounded, rising = air && !remote && game.vy > 1.2;
   // landing squash
-  if (game._wasGrounded === false && game.grounded) game._squash = 1;
-  game._wasGrounded = game.grounded;
-  game._squash = Math.max(0, (game._squash || 0) - frameDt * 5.5);
-  var sq = game._squash * game._squash;
+  if (!remote) {
+    if (game._wasGrounded === false && game.grounded) game._squash = 1;
+    game._wasGrounded = game.grounded;
+    game._squash = Math.max(0, (game._squash || 0) - frameDt * 5.5);
+  }
+  var sq = remote ? 0 : game._squash * game._squash;
   CT = { x:x, y:y + bob, z:z, yaw:yaw,
          cos:Math.cos(yaw), sin:Math.sin(yaw),
          sy:1 - 0.16*sq + (rising ? 0.04 : 0), sx:1 + 0.11*sq };
@@ -4879,7 +5122,7 @@ function drawCharacter(){
                      kneeR=Math.max(0, Math.sin(phase))*0.95+0.08;
                      armAngL=-swing*0.85; armAngR=swing*0.85;
                      elbL=0.55+0.35*Math.sin(phase); elbR=0.55-0.35*Math.sin(phase); }
-  else             { var sway = Math.sin(game.animT*1.8)*0.06;
+  else             { var sway = Math.sin(_animT*1.8)*0.06;
                      legAngL=0.03; legAngR=-0.03; kneeL=kneeR=0.05;
                      armAngL=0.08+sway; armAngR=0.08-sway; elbL=elbR=0.22; }
 
@@ -4932,7 +5175,7 @@ function drawCharacter(){
     if (side > 0) handR = hand;
   });
   // Equipped item held in the right hand (farming equip slots).
-  var heldItem = (typeof farmCfg !== "undefined" && farmCfg && farmState)
+  var heldItem = (!remote && typeof farmCfg !== "undefined" && farmCfg && farmState)
     ? farmHeldItem(farmState) : null;
   if (heldItem && handR) {
     var hx = handR[0], hy2 = handR[1], hz = handR[2];
@@ -4961,7 +5204,7 @@ function drawCharacter(){
   }
 
   // --- head & face (big cute-cartoon head) ---
-  var headBob = moving ? Math.sin(phase*2)*0.012 : Math.sin(game.animT*1.8)*0.01;
+  var headBob = moving ? Math.sin(phase*2)*0.012 : Math.sin(_animT*1.8)*0.01;
   var hy = 1.66 + headBob;
   function H(lx, ly, lz){ return L(lx, hy + ly, lz); }
   cSphere(H(0,0,0), [0.30,0.32,0.29], skin, 16);                            // head
@@ -5137,6 +5380,14 @@ function draw(dt){
   }
   lodScale = qualityProfile(gameSettings.quality).charSeg; // hero max detail (Ultra denser)
   drawCharacter();
+  if (farmCfg && farmCfg.multiplayer) {
+    Object.keys(lobby.members).forEach(function(id){
+      if (state.user && id === state.user.id) return;
+      var r = lobby.members[id];
+      if (Math.hypot(r.rx - game.x, r.rz - game.z) > drawDist()) return;
+      drawCharacter(r); // remote Boy/Girl, no floating name
+    });
+  }
   lodScale = 1;
   dynMode = false;
   if (dynN) {
@@ -5153,6 +5404,7 @@ function draw(dt){
     calls++; tris += dynN / 24;
     renderStats.dynTris = dynN / 24;
   }
+  calls += drawBoards(mvp);
   renderStats.drawCalls = calls + (farmDrawn ? 1 : 0);
   renderStats.tris = Math.round(tris) + (farmDrawn ? farmDrawn : 0);
   window.__gvDrawCalls = calls; window.__gvTris = renderStats.tris;
@@ -5226,6 +5478,7 @@ function frame(ts){
   } else physAcc = 0;
   var physT1 = (window.performance && performance.now) ? performance.now() : Date.now();
   perfStats.physMs = perfStats.physMs * 0.85 + (physT1 - physT0) * 0.15;
+  if (farmCfg && farmCfg.multiplayer) lobbyStepRemotes(Math.min(rawDt, 0.05));
   if (farmCfg) farmUpdatePrompt(); // interact prompt + crop-ready toast
   draw(dt);
   var frameT1 = (window.performance && performance.now) ? performance.now() : Date.now();
@@ -5254,6 +5507,7 @@ cv.addEventListener("webglcontextlost", function(e){
 cv.addEventListener("webglcontextrestored", function(){
   ctxLost = false;
   glProg = null; glBuf = null; glLoc = {};   // force shader rebuild
+  boardProg = null; boardBuf = null; boardTexCache = {};
   staticCache = null; farmCache = null;      // GPU buffers are gone
   dynBuf = null; dynCap = 0;
  try { initGL(); resize(); toast("Graphics recovered"); }
