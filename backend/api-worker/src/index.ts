@@ -1,6 +1,11 @@
 /**
- * GameVerse API Worker (Phase 1).
- * Auth, profile, developer enablement, character selection, game create/list.
+ * GameVerse API Worker — the single GameVerse backend (`gameverse-api`).
+ * Auth, profile, developer enablement, character selection, game
+ * create/list/deploy/publish, packages, admin — and, since the
+ * single-backend merge, every GV Economy route too, delegated to
+ * `handleEconomyRequest` from backend/economy-service (kept as a library;
+ * the standalone `gameverse-economy` Worker is deprecated). Same D1
+ * binding, same session auth for all routes.
  * Identity always comes from the verified session — never from client-supplied ids.
  */
 import {
@@ -8,10 +13,14 @@ import {
   isCharacterType, PLATFORM, validateManifest, PROTECTED_PACKAGE_PATHS,
 } from "../../../packages/shared-types/src/index.ts";
 import { hashPassword, verifyPassword, newSessionToken, hashToken, newId } from "./auth.ts";
+import { handleEconomyRequest } from "../../economy-service/src/index.ts";
 
 export interface Env {
   DB: D1Database;
   ALLOWED_ORIGIN?: string;
+  /** Economy payment-webhook secret (only used once a real payment
+   *  provider is configured; payments stay disabled until then). */
+  PAYMENT_WEBHOOK_SECRET?: string;
   /** R2 package storage (bucket gameverse-packages). Optional: when the
    *  binding/bucket is absent every package path falls back to the D1
    *  scene_json payload, so the Worker never breaks without R2. */
@@ -389,6 +398,34 @@ function publicRelease(r: ReleaseRow) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Single-backend economy delegation. Exactly the paths the economy handler
+// (backend/economy-service) serves — nothing else is delegated, so this
+// Worker's own routes are untouched: /api/games/:id/(scene|package/*|
+// download-session|install-record|updates|report), the bare game detail,
+// /api/developer/games/:id/(versions|publish|rollback|unpublish|republish),
+// and /api/admin/(stats|users|games|reports|audit) never match here.
+// Mounted early (right after /api/health, before any body is consumed and
+// well before the /api/admin/* block below, which would otherwise swallow
+// /api/admin/economy/*). The economy handler verifies the same D1 session
+// itself; reply() adds this Worker's CORS headers to its response.
+// ---------------------------------------------------------------------------
+const ECONOMY_GAME_RE =
+  /^\/api\/games\/[^/]+\/(economy|wallet|coin-packages|coin-purchase|shop|shop\/purchase|transactions)$/;
+const ECONOMY_DEV_GAME_RE =
+  /^\/api\/developer\/games\/[^/]+\/economy\/(settings|exchange-rate|packages|history|shop-items)$/;
+
+export function isEconomyPath(path: string): boolean {
+  return path === "/api/economy" || path.startsWith("/api/economy/")
+    || path === "/api/admin/economy" || path.startsWith("/api/admin/economy/")
+    || path === "/api/developer/earnings"
+    || path === "/api/developer/payouts"
+    || path === "/api/developer/payouts/request"
+    || path === "/api/developer/payout-accounts"
+    || ECONOMY_GAME_RE.test(path)
+    || ECONOMY_DEV_GAME_RE.test(path);
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
@@ -422,6 +459,12 @@ export default {
     try {
       if (path === "/api/health" && req.method === "GET") {
         return reply(json({ ok: true, service: "gameverse-api", version: "0.1.0" }));
+      }
+
+      // Economy routes (single backend): delegate with the request body
+      // still unconsumed; reply() wraps the response with CORS headers.
+      if (isEconomyPath(path)) {
+        return reply(await handleEconomyRequest(req, env));
       }
 
       if (path === "/api/auth/register" && req.method === "POST") {
