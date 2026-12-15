@@ -52,6 +52,8 @@ import {
   extractFarmConfig, farmActionFingerprint, publicFarmState,
   validateFarmState, initialFarmState, applyFarmAction,
   claimDailyTask, buyDecoration, placeDecoration, removeDecoration,
+  buyPlotGroup, ownedPlotIds, buildRemoteFarmSync,
+  MAX_REMOTE_FARM_MEMBERS,
   publicDailyTasks, FARM_DECORATIONS,
   type FarmConfig, type FarmState,
 } from "./farm-authority.ts";
@@ -61,8 +63,22 @@ export {
   farmActionFingerprint, publicFarmState,
   generateDailyTasks, dailyTaskProgress, publicDailyTasks,
   claimDailyTask, buyDecoration, placeDecoration, removeDecoration,
+  buyPlotGroup, farmPlotGroups, ownedPlotIds, publicPlotGroups,
+  unlockedPlotGroups, publicRemoteFarmState, buildRemoteFarmSync,
+  MAX_PLOT_GROUP, MAX_REMOTE_FARM_MEMBERS,
   FARM_DECORATIONS, DECOR_BOUNDS, MAX_DAILY_TASK_REWARD,
 } from "./farm-authority.ts";
+import {
+  resolvePushConfig, pushStatus, validatePushSubscription,
+  publicPushSubscription, MAX_PUSH_SUBSCRIPTIONS_PER_USER,
+  type PushSubscriptionRow,
+} from "./push.ts";
+export {
+  resolvePushConfig, pushStatus, validatePushSubscription,
+  validatePushMessage, buildPushSendRequest, sendPush,
+  publicPushSubscription, PUSH_PLATFORMS,
+  MAX_PUSH_SUBSCRIPTIONS_PER_USER,
+} from "./push.ts";
 import {
   normalizeNotification, parsePagination, publicNotification,
   type NotificationInput, type NotificationRow,
@@ -144,6 +160,16 @@ export interface Env {
   CAPTCHA_SECRET_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
   CAPTCHA_EXPECTED_HOSTNAME?: string;
+  /** Push notifications: DISABLED unless the flag is exactly "true"
+   *  AND provider/key/url below are present (see push.ts). No provider
+   *  is wired by default; subscription registration answers 503 and
+   *  stores nothing until the owner configures one. PUSH_API_KEY is a
+   *  Worker secret (`wrangler secret put PUSH_API_KEY`); never commit
+   *  a value and never serve it. */
+  PUSH_ENABLED?: string;
+  PUSH_PROVIDER?: string;
+  PUSH_API_KEY?: string;
+  PUSH_API_URL?: string;
 }
 
 const SESSION_DAYS = 30;
@@ -2942,23 +2968,29 @@ export default {
         return reply(json({ ok: true, version: nextVersion }));
       }
 
-      // ---- Server-authoritative farm (migrations 0016 + 0018) ----------
+      // ---- Server-authoritative farm (migrations 0016/0018/0019) -----
       // GET  /api/player/games/:id/farm/state
       // GET  /api/player/games/:id/farm/daily-tasks
       // GET  /api/player/games/:id/farm/decorations
+      // GET  /api/player/games/:id/farm/remote
       // POST /api/player/games/:id/farm/action
       //   body: the action itself {type, plotId?/cropId?, quantity?,
       //   idempotencyKey} (or {action: {...}}). Types: plant/water/
       //   harvest/sell plus claim_daily_task {taskId}, buy_decoration
       //   {decorationId}, place_decoration {decorationId, instanceId,
-      //   x, y, rotation?}, remove_decoration {instanceId}. Prices/
-      //   growth/yields/rewards come ONLY from the published scene's
-      //   farming block + server catalogs; growth/daily reset use
-      //   server time (UTC). This is separate from player_game_saves,
-      //   which is untouched. Pre-migration: 503 (0016 for state,
-      //   0018 for the new ledger actions).
+      //   x, y, rotation?}, remove_decoration {instanceId},
+      //   buy_plot_group {group} (locked plot groups at scene
+      //   groupPrice, in group order). Prices/growth/yields/rewards
+      //   come ONLY from the published scene's farming block + server
+      //   catalogs; growth/daily reset use server time (UTC). This is
+      //   separate from player_game_saves, which is untouched.
+      //   Pre-migration: 503 (0016 for state, 0018 for daily/decor
+      //   ledger actions, 0019 for buy_plot_group).
+      //   /remote is read-only lobby sync: fresh lobby members only,
+      //   caller excluded, other members' public crops/decorations
+      //   (never balance/inventory/daily/processed), capped members.
       const farmMatch =
-        /^\/api\/player\/games\/([^/]+)\/farm\/(state|action|daily-tasks|decorations)$/.exec(path);
+        /^\/api\/player\/games\/([^/]+)\/farm\/(state|action|daily-tasks|decorations|remote)$/.exec(path);
       if (farmMatch
         && ((farmMatch[2] !== "action" && req.method === "GET")
           || (farmMatch[2] === "action" && req.method === "POST"))) {
@@ -2982,10 +3014,79 @@ export default {
         }
         const { config, currencyName } = extraction.extracted;
         const serverNowMs = Date.now();
+        if (farmMatch[2] === "remote") {
+          // Read-only: never creates farm rows (own or others') and
+          // never expires/rebalances the lobby; stale presence is
+          // filtered, not deleted.
+          let me: { lobby_id: string; slot: number } | null;
+          let memberRows: { user_id: string; username: string;
+            slot: number }[];
+          try {
+            me = await env.DB.prepare(
+              `SELECT lobby_id, slot FROM lobby_members
+                WHERE game_id = ? AND user_id = ? AND last_seen >= ?`,
+            ).bind(gameId, user.id, serverNowMs - LOBBY_STALE_MS)
+              .first<{ lobby_id: string; slot: number }>();
+            if (!me) return reply(fail(403, "Join the lobby first"));
+            const { results } = await env.DB.prepare(
+              `SELECT user_id, username, slot FROM lobby_members
+                WHERE game_id = ? AND lobby_id = ? AND user_id <> ?
+                  AND last_seen >= ?
+                ORDER BY slot, user_id LIMIT ?`,
+            ).bind(gameId, me.lobby_id, user.id,
+              serverNowMs - LOBBY_STALE_MS, MAX_REMOTE_FARM_MEMBERS)
+              .all<{ user_id: string; username: string; slot: number }>();
+            memberRows = results ?? [];
+          } catch (e) {
+            if (isMissingTable(e)) {
+              return reply(fail(503,
+                "Lobby is not available yet (migration 0011 pending)"));
+            }
+            throw e;
+          }
+          const farmByUser = new Map<string,
+            { state: unknown; version: number }>();
+          if (memberRows.length) {
+            try {
+              const placeholders = memberRows.map(() => "?").join(", ");
+              const { results } = await env.DB.prepare(
+                `SELECT user_id, state_json, version FROM farm_state
+                  WHERE game_id = ? AND user_id IN (${placeholders})`,
+              ).bind(gameId, ...memberRows.map((m) => m.user_id))
+                .all<{ user_id: string; state_json: string;
+                  version: number }>();
+              for (const r of results ?? []) {
+                let parsed: unknown = null;
+                try { parsed = JSON.parse(r.state_json); } catch {
+                  parsed = null; // corrupt row: member unavailable
+                }
+                farmByUser.set(r.user_id,
+                  { state: parsed, version: r.version });
+              }
+            } catch (e) {
+              if (isMissingTable(e)) {
+                return reply(fail(503,
+                  "Server farm is not available yet"
+                  + " (migration 0016 pending)"));
+              }
+              throw e;
+            }
+          }
+          const members = buildRemoteFarmSync(
+            memberRows.map((m) => ({
+              userId: m.user_id, username: m.username, slot: m.slot,
+              state: farmByUser.get(m.user_id)?.state ?? null,
+              version: farmByUser.get(m.user_id)?.version ?? null,
+            })), config, serverNowMs, user.id);
+          return reply(json({ ok: true, gameId, lobbyId: me.lobby_id,
+            serverNowMs, currencyName,
+            memberCap: MAX_REMOTE_FARM_MEMBERS, members }));
+        }
         const farmView = (state: FarmState, version: number) => ({
           ok: true, gameId, version, serverNowMs, currencyName,
           config: {
             crops: config.crops, plotIds: config.plotIds,
+            plotGroups: config.plotGroups ?? [],
             startingCoins: config.startingCoins,
           },
           state: publicFarmState(state, config, serverNowMs),
@@ -3037,13 +3138,14 @@ export default {
         // silent crop deletion.
         if (state && typeof state === "object" && state.plots
           && typeof state.plots === "object") {
+          const ownedIds = ownedPlotIds(state, config);
           const unknown = Object.keys(state.plots)
-            .filter((id) => !config.plotIds.includes(id));
+            .filter((id) => !ownedIds.includes(id));
           if (unknown.length) {
             return reply(fail(409,
               "Published farm plots changed; stored state needs migration"));
           }
-          for (const plotId of config.plotIds) {
+          for (const plotId of ownedIds) {
             state.plots[plotId] ??= { status: "empty" };
           }
         }
@@ -3111,12 +3213,14 @@ export default {
           ? placeDecoration(state, config, action, serverNowMs)
           : action.type === "remove_decoration"
           ? removeDecoration(state, config, action, serverNowMs)
+          : action.type === "buy_plot_group"
+          ? buyPlotGroup(state, config, action, serverNowMs)
           : applyFarmAction(state, config, action, serverNowMs);
         if (!result.ok) {
           const status = result.code === "idempotency_conflict" ? 409
             : result.code === "invalid_config" ? 422
             : ["invalid_action", "unknown_plot", "unknown_crop",
-               "unknown_decoration", "task_not_found",
+               "unknown_decoration", "unknown_plot_group", "task_not_found",
                "placement_out_of_bounds", "instance_not_found"]
                 .includes(result.code) ? 400
             : 409;
@@ -3165,11 +3269,14 @@ export default {
               "Server farm is not available yet (migration 0016 pending)"));
           }
           if (/CHECK constraint/i.test(String(e))) {
-            // Pre-0018 farm_ledger rejects the new action names; the
-            // D1 batch is transactional, so state was not changed.
-            return reply(fail(503,
-              "Farm daily tasks/decorations are not available yet "
-              + "(migration 0018 pending)"));
+            // Pre-0018/0019 farm_ledger rejects the newer action
+            // names; the D1 batch is transactional, so state was
+            // not changed (no charge without a ledger row).
+            return reply(fail(503, result.event.action === "buy_plot_group"
+              ? "Farm plot-group purchase is not available yet "
+                + "(migration 0019 pending)"
+              : "Farm daily tasks/decorations are not available yet "
+                + "(migration 0018 pending)"));
           }
           if (/UNIQUE/i.test(String(e))) {
             return reply(json({ ok: false,
@@ -3282,6 +3389,125 @@ export default {
         return reply(fail(404, "Not found"));
       }
 
+
+      // ---- Push notifications (migration 0019, DISABLED default) -----
+      // GET    /api/push/status          -> {enabled, provider}
+      // POST   /api/push/subscriptions   -> register device (503
+      //          while no provider is configured; stores nothing)
+      // GET    /api/push/subscriptions   -> own metadata only
+      // DELETE /api/push/subscriptions/:id -> own only
+      // No HTTP send endpoint exists: server events will call sendPush
+      // (push.ts) once a provider is configured, and a send is only
+      // reported ok on a provider 2xx — delivery is never faked.
+      // Tokens/keys/hashes are never returned. Listing/deleting own
+      // subscriptions works even while disabled so tokens a user
+      // registered earlier are never stranded.
+      if (path === "/api/push/status" && req.method === "GET") {
+        return reply(json({ ok: true, ...pushStatus(env) }));
+      }
+      if (path === "/api/push/subscriptions"
+        || path.startsWith("/api/push/subscriptions/")) {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const unavailable = { unavailable: true,
+          error: "Push subscriptions are not available yet"
+            + " (migration 0019 pending)" };
+        if (path === "/api/push/subscriptions" && req.method === "POST") {
+          const config = resolvePushConfig(env);
+          if (!config.enabled) {
+            return reply(json({ ok: false, disabled: true,
+              code: "push_disabled",
+              error: "Push notifications are not enabled"
+                + " (no provider configured)" }, 503));
+          }
+          const validated = validatePushSubscription(await body(req));
+          if (!validated.ok) return reply(fail(400, validated.reason));
+          const sub = validated.subscription;
+          const tokenHash = await hashToken(sub.token);
+          try {
+            const existing = await env.DB.prepare(
+              `SELECT id, user_id FROM push_subscriptions
+                WHERE token_hash = ?`,
+            ).bind(tokenHash).first<{ id: string; user_id: string }>();
+            if (!existing) {
+              const count = await env.DB.prepare(
+                `SELECT COUNT(*) AS n FROM push_subscriptions
+                  WHERE user_id = ?`,
+              ).bind(user.id).first<{ n: number }>();
+              if ((count?.n ?? 0) >= MAX_PUSH_SUBSCRIPTIONS_PER_USER) {
+                return reply(json({ ok: false,
+                  code: "subscription_limit",
+                  error: `At most ${MAX_PUSH_SUBSCRIPTIONS_PER_USER}`
+                    + " push subscriptions per account" }, 409));
+              }
+            }
+            const id = existing?.id ?? newId();
+            // Upsert by token_hash: re-registering the same device is
+            // idempotent and moves it to the registering account.
+            await env.DB.prepare(
+              `INSERT INTO push_subscriptions
+                 (id, user_id, platform, token, token_hash, keys_json,
+                  device_label, last_seen_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
+               ON CONFLICT(token_hash) DO UPDATE SET
+                 user_id = excluded.user_id,
+                 platform = excluded.platform,
+                 token = excluded.token,
+                 keys_json = excluded.keys_json,
+                 device_label = excluded.device_label,
+                 updated_at = datetime('now'),
+                 last_seen_at = datetime('now')`,
+            ).bind(id, user.id, sub.platform, sub.token, tokenHash,
+              sub.keysJson, sub.deviceLabel).run();
+            const row = await env.DB.prepare(
+              `SELECT id, user_id, platform, device_label, created_at,
+                      updated_at, last_seen_at
+                 FROM push_subscriptions WHERE token_hash = ?`,
+            ).bind(tokenHash).first<PushSubscriptionRow>();
+            return reply(json({ ok: true,
+              subscription: row ? publicPushSubscription(row) : null,
+              created: !existing }, existing ? 200 : 201));
+          } catch (e) {
+            if (!isMissingTable(e)) throw e;
+            return reply(json({ ok: false, ...unavailable }, 503));
+          }
+        }
+        if (path === "/api/push/subscriptions" && req.method === "GET") {
+          try {
+            const { results } = await env.DB.prepare(
+              `SELECT id, user_id, platform, device_label, created_at,
+                      updated_at, last_seen_at
+                 FROM push_subscriptions WHERE user_id = ?
+                ORDER BY created_at DESC, id DESC LIMIT ?`,
+            ).bind(user.id, MAX_PUSH_SUBSCRIPTIONS_PER_USER)
+              .all<PushSubscriptionRow>();
+            return reply(json({ ok: true, ...pushStatus(env),
+              subscriptions: (results ?? []).map(publicPushSubscription) }));
+          } catch (e) {
+            if (!isMissingTable(e)) throw e;
+            return reply(json({ ok: true, ...pushStatus(env),
+              subscriptions: [], ...unavailable }));
+          }
+        }
+        const pushDeleteMatch =
+          /^\/api\/push\/subscriptions\/([^/]+)$/.exec(path);
+        if (pushDeleteMatch && req.method === "DELETE") {
+          try {
+            const r = await env.DB.prepare(
+              `DELETE FROM push_subscriptions
+                WHERE id = ? AND user_id = ?`,
+            ).bind(pushDeleteMatch[1], user.id).run();
+            if (!r.meta?.changes) {
+              return reply(fail(404, "Push subscription not found"));
+            }
+            return reply(json({ ok: true, id: pushDeleteMatch[1] }));
+          } catch (e) {
+            if (!isMissingTable(e)) throw e;
+            return reply(json({ ok: false, ...unavailable }, 503));
+          }
+        }
+        return reply(fail(404, "Not found"));
+      }
 
       // ---- Asset download (runtime referencing) ------------------------
       // GET /api/games/:gameId/assets/:assetId/download
