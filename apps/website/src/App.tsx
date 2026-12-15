@@ -381,7 +381,7 @@ function DeployForm({ game, onPublished }: { game: ApiGame; onPublished: () => v
           onChange={(e) => onFile(e.target.files?.[0])} /></label>
       <label>…or paste scene JSON
         <textarea value={sceneText} onChange={(e) => setSceneText(e.target.value)}
-          placeholder='{"spawn":{"x":60,"y":360},"platforms":[{"x":0,"y":420,"w":260,"h":24}],"checkpoints":[],"finish":{"x":400,"y":300,"w":80,"h":120}}'
+          placeholder='{"format":"3d","spawn":{"x":0,"y":10,"z":-2},"platforms":[{"x":0,"y":8.8,"z":0,"w":9,"d":9,"h":1.2}],"checkpoints":[],"finish":{"x":0,"y":10,"z":20,"w":5,"d":5,"h":4},"voidY":-20}'
           rows={6} /></label>
       {error && <p className="error">{error}</p>}
       {notice && <p>{notice}</p>}
