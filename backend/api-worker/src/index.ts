@@ -151,6 +151,9 @@ export function validateDeployManifest(manifest: unknown, gameTitle: string): st
   if (manifest === undefined || manifest === null) return null; // auto-built by client
   if (typeof manifest !== "object" || Array.isArray(manifest)) return "manifest must be an object";
   const m = manifest as Record<string, unknown>;
+  if (m.offlineSupported !== undefined && typeof m.offlineSupported !== "boolean") {
+    return "manifest.offlineSupported must be a boolean";
+  }
   if (m.title !== undefined && m.title !== gameTitle) {
     return "manifest.title must match the game title";
   }
@@ -200,6 +203,93 @@ export function validateDeployManifest(manifest: unknown, gameTitle: string): st
 interface GameRow {
   id: string; developer_id: string; title: string; status: string;
   current_version_id: string | null; max_players: number;
+}
+
+// ---------------------------------------------------------------------------
+// Hybrid local game runtime: downloadable packages.
+// The app downloads the published version's scene payload, verifies its
+// SHA-256 against the manifest, caches it locally and can play offline;
+// multiplayer/economy remain server-authoritative when online. Only a
+// published game whose current version is published is ever downloadable —
+// draft/in_review/rejected/superseded payloads are never served as "latest".
+// ---------------------------------------------------------------------------
+export const ENGINE_VERSION = "1.0.0";
+export const RUNTIME_VERSION = "1.0.0";
+
+export async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+interface PackageVersionRow {
+  id: string; game_id: string; version: string; status: string;
+  scene_json: string | null; content_hash: string | null;
+  package_size: number | null; engine_version: string | null;
+  min_runtime_version: string | null; offline_supported: number | null;
+  published_at: string | null;
+}
+
+/**
+ * Backfill content_hash/package_size for versions deployed before migration
+ * 0006 (or otherwise missing them). The hash is over the exact scene_json
+ * string bytes — the same bytes GET .../package/download serves — so the
+ * app can verify the downloaded payload byte for byte.
+ */
+async function ensurePackageMeta(env: Env, v: PackageVersionRow): Promise<PackageVersionRow> {
+  if (v.scene_json && (!v.content_hash || v.package_size === null || v.package_size === undefined)) {
+    v.content_hash = await sha256Hex(v.scene_json);
+    v.package_size = new TextEncoder().encode(v.scene_json).length;
+    await env.DB.prepare(
+      "UPDATE game_versions SET content_hash = ?, package_size = ? WHERE id = ?",
+    ).bind(v.content_hash, v.package_size, v.id).run();
+  }
+  return v;
+}
+
+export function buildPackageManifest(game: GameRow, v: PackageVersionRow) {
+  return {
+    gameId: game.id,
+    name: game.title,
+    developerId: game.developer_id,
+    packageVersion: v.version,
+    engineVersion: v.engine_version ?? ENGINE_VERSION,
+    minimumRuntimeVersion: v.min_runtime_version ?? RUNTIME_VERSION,
+    entryScene: "scenes/main.scene",
+    assets: [] as string[],
+    scripts: [] as string[],
+    permissions: [] as string[],
+    packageSize: v.package_size
+      ?? (v.scene_json ? new TextEncoder().encode(v.scene_json).length : 0),
+    contentHash: v.content_hash,
+    publishedAt: v.published_at ?? null,
+    offlineSupported: v.offline_supported !== 0,
+    downloadUrl: `/api/games/${game.id}/package/download`,
+  };
+}
+
+interface PublishedPackage {
+  game: GameRow;
+  version: PackageVersionRow & { scene_json: string };
+  manifest: ReturnType<typeof buildPackageManifest>;
+}
+
+/** Published game + published current version with a payload, else null. */
+async function publishedPackage(env: Env, gameId: string): Promise<PublishedPackage | null> {
+  const game = await env.DB.prepare("SELECT * FROM games WHERE id = ?")
+    .bind(gameId).first<GameRow>();
+  if (!game || game.status !== "published" || !game.current_version_id) return null;
+  const version = await env.DB.prepare("SELECT * FROM game_versions WHERE id = ?")
+    .bind(game.current_version_id).first<PackageVersionRow>();
+  if (!version || version.game_id !== game.id || version.status !== "published"
+      || !version.scene_json) {
+    return null;
+  }
+  await ensurePackageMeta(env, version);
+  return {
+    game,
+    version: version as PackageVersionRow & { scene_json: string },
+    manifest: buildPackageManifest(game, version),
+  };
 }
 
 
@@ -516,7 +606,9 @@ export default {
         if (game.developer_id !== user.id) return reply(fail(403, "You can only deploy versions of your own games"));
         if (req.method === "GET") {
           const { results } = await env.DB.prepare(
-            "SELECT id, game_id, version, status, created_at, published_at FROM game_versions WHERE game_id = ? ORDER BY created_at DESC",
+            `SELECT id, game_id, version, status, created_at, published_at,
+                    content_hash, package_size, offline_supported, engine_version
+             FROM game_versions WHERE game_id = ? ORDER BY created_at DESC`,
           ).bind(game.id).all();
           return reply(json({ ok: true, versions: results }));
         }
@@ -525,7 +617,8 @@ export default {
           return reply(fail(400, "version must look like 1.0.0"));
         }
         const sceneJson = JSON.stringify(b.scene ?? null);
-        if (new TextEncoder().encode(sceneJson).length > MAX_SCENE_BYTES) {
+        const sceneBytes = new TextEncoder().encode(sceneJson).length;
+        if (sceneBytes > MAX_SCENE_BYTES) {
           return reply(fail(413, "scene JSON is over 2MB"));
         }
         const sceneErr = validateScene(b.scene);
@@ -538,18 +631,36 @@ export default {
             movement: "platform-controlled", animation: "platform-controlled" },
         };
         const versionId = newId();
+        // Package metadata for the hybrid local runtime. content_hash is
+        // the SHA-256 of the exact scene_json bytes the app will download.
+        // NOTE: the first five bind args keep their historical order
+        // (id, game_id, version, manifest_json, scene_json); package
+        // columns are appended after them.
+        const contentHash = await sha256Hex(sceneJson);
+        const offlineSupported = manifest.offlineSupported === false ? 0 : 1;
+        const releaseNotes = typeof manifest.releaseNotes === "string"
+          ? manifest.releaseNotes.slice(0, 2000) : null;
         try {
           await env.DB.prepare(
-            `INSERT INTO game_versions (id, game_id, version, manifest_json, scene_json, status)
-             VALUES (?, ?, ?, ?, ?, 'in_review')`,
-          ).bind(versionId, game.id, b.version, JSON.stringify(manifest), sceneJson).run();
+            `INSERT INTO game_versions
+               (id, game_id, version, manifest_json, scene_json, status,
+                content_hash, package_size, engine_version,
+                min_runtime_version, offline_supported, release_notes)
+             VALUES (?, ?, ?, ?, ?, 'in_review', ?, ?, ?, ?, ?, ?)`,
+          ).bind(versionId, game.id, b.version, JSON.stringify(manifest), sceneJson,
+            contentHash, sceneBytes, ENGINE_VERSION, RUNTIME_VERSION,
+            offlineSupported, releaseNotes).run();
         } catch (e) {
           if (String(e).includes("UNIQUE")) {
             return reply(fail(409, `Version ${b.version} already exists for this game`));
           }
           throw e;
         }
-        return reply(json({ ok: true, version: { id: versionId, version: b.version, status: "in_review" } }, 201));
+        return reply(json({ ok: true, version: {
+          id: versionId, version: b.version, status: "in_review",
+          contentHash, packageSize: sceneBytes,
+          offlineSupported: offlineSupported === 1,
+        } }, 201));
       }
 
       const publishMatch = /^\/api\/developer\/games\/([^/]+)\/publish$/.exec(path);
@@ -604,6 +715,204 @@ export default {
           game: { id: row.id, title: row.title, version: row.version },
           manifest: row.manifest_json ? JSON.parse(row.manifest_json) : null,
           scene: JSON.parse(row.scene_json) }));
+      }
+
+      // ---- Hybrid local runtime: packages, downloads, installs ----------
+      const packageMatch =
+        /^\/api\/games\/([^/]+)\/package\/(latest|manifest|download|versions)$/.exec(path);
+      if (packageMatch && req.method === "GET") {
+        const pkg = await publishedPackage(env, packageMatch[1]);
+        if (!pkg) return reply(fail(404, "Game not found or not published"));
+        if (packageMatch[2] === "download") {
+          // Raw payload the app caches locally; hash is over these bytes.
+          return reply(new Response(pkg.version.scene_json, {
+            headers: {
+              "content-type": "application/json",
+              "x-content-sha256": pkg.manifest.contentHash ?? "",
+              "x-package-version": pkg.version.version,
+              "content-length":
+                String(new TextEncoder().encode(pkg.version.scene_json).length),
+            },
+          }));
+        }
+        if (packageMatch[2] === "versions") {
+          // Public history: published/superseded only — never in_review,
+          // rejected or draft versions.
+          const { results } = await env.DB.prepare(
+            `SELECT id, game_id, version, status, scene_json, content_hash,
+                    package_size, offline_supported, published_at
+             FROM game_versions
+             WHERE game_id = ? AND status IN ('published', 'superseded')
+             ORDER BY published_at DESC, created_at DESC`,
+          ).bind(pkg.game.id).all<PackageVersionRow>();
+          const versions = [];
+          for (const v of results) {
+            await ensurePackageMeta(env, v);
+            versions.push({
+              id: v.id, version: v.version, status: v.status,
+              publishedAt: v.published_at ?? null,
+              contentHash: v.content_hash, packageSize: v.package_size,
+              offlineSupported: v.offline_supported !== 0,
+            });
+          }
+          return reply(json({ ok: true, versions }));
+        }
+        // latest | manifest
+        return reply(json({ ok: true, manifest: pkg.manifest }));
+      }
+
+      const downloadSessionMatch = /^\/api\/games\/([^/]+)\/download-session$/.exec(path);
+      if (downloadSessionMatch && req.method === "POST") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const pkg = await publishedPackage(env, downloadSessionMatch[1]);
+        if (!pkg) return reply(fail(404, "Game not found or not published"));
+        const downloadId = newId();
+        const expiresAt = new Date(Date.now() + 3600_000).toISOString();
+        await env.DB.prepare(
+          `INSERT INTO game_download_sessions
+             (id, user_id, game_id, version_id, status, expires_at)
+           VALUES (?, ?, ?, ?, 'created', ?)`,
+        ).bind(downloadId, user.id, pkg.game.id, pkg.version.id, expiresAt).run();
+        return reply(json({ ok: true, downloadId, expiresAt,
+          manifest: pkg.manifest, downloadUrl: pkg.manifest.downloadUrl }, 201));
+      }
+
+      const installRecordMatch = /^\/api\/games\/([^/]+)\/install-record$/.exec(path);
+      if (installRecordMatch && req.method === "POST") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const game = await env.DB.prepare("SELECT * FROM games WHERE id = ?")
+          .bind(installRecordMatch[1]).first<GameRow>();
+        if (!game) return reply(fail(404, "Game not found"));
+        const b = await body(req);
+        if (typeof b.version !== "string" || !b.version) {
+          return reply(fail(400, "version is required"));
+        }
+        if (b.packageSize !== undefined
+            && (typeof b.packageSize !== "number" || !Number.isInteger(b.packageSize)
+              || b.packageSize < 0 || b.packageSize > 64 * 1024 * 1024)) {
+          return reply(fail(400, "packageSize must be a non-negative integer"));
+        }
+        const version = await env.DB.prepare(
+          "SELECT * FROM game_versions WHERE game_id = ? AND version = ?",
+        ).bind(game.id, b.version).first<PackageVersionRow>();
+        if (!version || (version.status !== "published" && version.status !== "superseded")) {
+          return reply(fail(400, "version is not a published version of this game"));
+        }
+        await ensurePackageMeta(env, version);
+        const packageSize = typeof b.packageSize === "number"
+          ? b.packageSize : version.package_size;
+        await env.DB.prepare(
+          `INSERT INTO player_installed_games
+             (user_id, game_id, version, package_size, installed_at, last_played_at)
+           VALUES (?, ?, ?, ?, datetime('now'), datetime('now'))
+           ON CONFLICT(user_id, game_id) DO UPDATE SET
+             version = excluded.version,
+             package_size = excluded.package_size,
+             last_played_at = excluded.last_played_at`,
+        ).bind(user.id, game.id, version.version, packageSize).run();
+        return reply(json({ ok: true, installed: {
+          gameId: game.id, version: version.version, packageSize,
+        } }));
+      }
+
+      if (path === "/api/player/installed-games" && req.method === "GET") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const { results } = await env.DB.prepare(
+          `SELECT p.game_id, p.version, p.package_size, p.installed_at,
+                  p.last_played_at, g.title, g.status AS game_status,
+                  v.version AS current_version
+           FROM player_installed_games p
+           JOIN games g ON g.id = p.game_id
+           LEFT JOIN game_versions v ON v.id = g.current_version_id
+           WHERE p.user_id = ?
+           ORDER BY p.last_played_at DESC`,
+        ).bind(user.id).all<{
+          game_id: string; version: string; package_size: number | null;
+          installed_at: string; last_played_at: string | null; title: string;
+          game_status: string; current_version: string | null;
+        }>();
+        return reply(json({ ok: true, installedGames: results.map((r) => ({
+          gameId: r.game_id, title: r.title, gameStatus: r.game_status,
+          version: r.version, currentVersion: r.current_version,
+          updateAvailable: r.current_version !== null && r.current_version !== r.version,
+          packageSize: r.package_size, installedAt: r.installed_at,
+          lastPlayedAt: r.last_played_at,
+        })) }));
+      }
+
+      const installedDeleteMatch =
+        /^\/api\/player\/installed-games\/([^/]+)$/.exec(path);
+      if (installedDeleteMatch && req.method === "DELETE") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        await env.DB.prepare(
+          "DELETE FROM player_installed_games WHERE user_id = ? AND game_id = ?",
+        ).bind(user.id, installedDeleteMatch[1]).run();
+        return reply(json({ ok: true, deleted: installedDeleteMatch[1] }));
+      }
+
+      const updatesMatch = /^\/api\/games\/([^/]+)\/updates$/.exec(path);
+      if (updatesMatch && req.method === "GET") {
+        const pkg = await publishedPackage(env, updatesMatch[1]);
+        if (!pkg) return reply(fail(404, "Game not found or not published"));
+        const installedVersion = url.searchParams.get("installedVersion");
+        return reply(json({ ok: true,
+          updateAvailable: installedVersion !== pkg.version.version,
+          installedVersion, latestVersion: pkg.version.version,
+          manifest: pkg.manifest }));
+      }
+
+      const rollbackMatch = /^\/api\/developer\/games\/([^/]+)\/rollback$/.exec(path);
+      if (rollbackMatch && req.method === "POST") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        if (user.developer_enabled !== 1) return reply(fail(403, "Enable developer access first"));
+        const game = await env.DB.prepare("SELECT * FROM games WHERE id = ?")
+          .bind(rollbackMatch[1]).first<GameRow>();
+        if (!game) return reply(fail(404, "Game not found"));
+        if (game.developer_id !== user.id) {
+          return reply(fail(403, "You can only roll back your own games"));
+        }
+        if (game.status === "taken_down") {
+          return reply(fail(403, "This game was taken down by moderation"));
+        }
+        const b = await body(req);
+        if (typeof b.versionId !== "string" || !b.versionId) {
+          return reply(fail(400, "versionId is required"));
+        }
+        const version = await env.DB.prepare(
+          "SELECT id, game_id, version, status FROM game_versions WHERE id = ?",
+        ).bind(b.versionId)
+          .first<{ id: string; game_id: string; version: string; status: string }>();
+        if (!version || version.game_id !== game.id) {
+          return reply(fail(404, "Version not found for this game"));
+        }
+        // Only a version that was once live can become live again.
+        if (version.status !== "published" && version.status !== "superseded") {
+          return reply(fail(409,
+            "Only a previously published version can be rolled back to"));
+        }
+        await env.DB.batch([
+          env.DB.prepare(
+            "UPDATE game_versions SET status = 'superseded' WHERE game_id = ? AND status = 'published' AND id != ?",
+          ).bind(game.id, version.id),
+          env.DB.prepare(
+            "UPDATE game_versions SET status = 'published', published_at = datetime('now') WHERE id = ?",
+          ).bind(version.id),
+          env.DB.prepare(
+            "UPDATE games SET status = 'published', current_version_id = ?, updated_at = datetime('now') WHERE id = ?",
+          ).bind(version.id, game.id),
+          env.DB.prepare(
+            `INSERT INTO package_validation_logs (id, game_id, version_id, result, detail)
+             VALUES (?, ?, ?, 'rollback', ?)`,
+          ).bind(newId(), game.id, version.id, `Rolled back to ${version.version}`),
+        ]);
+        return reply(json({ ok: true,
+          game: { id: game.id, status: "published", currentVersionId: version.id },
+          version: { id: version.id, version: version.version, status: "published" } }));
       }
 
       return reply(fail(404, "Not found"));
