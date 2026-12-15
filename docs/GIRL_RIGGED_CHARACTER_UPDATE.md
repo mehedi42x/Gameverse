@@ -1,0 +1,66 @@
+# Girl rigged character update
+
+Owner supplied `cartoon_character_finger_rig_and_animations_2_efou.zip`
+(6 GLB files, 28.6 MB uncompressed, no license/readme file inside;
+base model generator metadata: Tripo3D, rig/animations exported via
+Blender glTF I/O). Rights/license were not in the zip — owner supplied
+the asset for the protected Girl character; verify Tripo3D plan terms
+before commercial release.
+
+## Inspection (archive never executed)
+
+- 1 skinned mesh, 24,361 verts, 18,541 tris, 71 joints including
+  full finger joints (thumb/index/middle/ring/pinky x3 per hand).
+- Textures 2048x2048 base color + ORM + normal.
+- Clips: idle 15.375s, walk 2.333s, run 1.25s, sit 7.167s,
+  shoot, swim, dive, prone_idle 1.25s, crawl_forward 1.042s,
+  plus armed/gun variants (rifle prop not used).
+- No jump clip in the zip.
+
+## Conversion (`scripts/build-girl-rigged.py`)
+
+Offline conversion to a compact runtime asset, so the APK does not
+carry six 4-5 MB GLBs:
+
+- `apps/android/www/assets/girl-rigged.gvchar` (1.14 MB): quantized
+  geometry (float pos, int8 normal, uint16 UV, uint8 joints/weights,
+  uint16 indices), inverse bind matrices, and idle/walk/run/sit/
+  prone/crawl clips sampled at 15 fps, int16 TRS. Forward root
+  motion stripped (game physics moves the character).
+- `apps/android/www/assets/girl-rigged.webp` (162 KB): base color
+  downscaled 2048 -> 1024. Normal/ORM maps dropped to keep the
+  mobile fragment shader cheap; diffuse + hemisphere lighting only.
+
+## Runtime (`apps/android/www/index.html`)
+
+- GPU skinning with a 284x1 float bone texture (71 joints x mat4);
+  CPU only samples/blends joint TRS per Girl on screen.
+- One indexed draw call per Girl (18,541 tris vs ~7,552 procedural,
+  but no per-frame CPU geometry generation for Girl).
+- Animation mapping: idle / walk (speed blend) / run (sprint blend) /
+  sit clip (sit + move blends toward walk for crouch-walk) /
+  prone_idle (lie) / crawl_forward (lie + move, prone rotation
+  blended by lieT). Jump: no source clip, so air pose blends
+  run 65% + idle 35% while physics controls height.
+- Scale 1.85 m, facing mapped to game +Z, held farm item drawn at
+  the rigged right-hand joint.
+- Remote Girl players use the same rigged model; Boy unchanged.
+- Fallback: if the asset fails to load or the device lacks
+  OES_texture_float / vertex texture fetch, Girl renders with the
+  previous procedural model. Gameplay never blocks on the asset.
+- Protected character: asset is platform-bundled, developers cannot
+  replace Girl model/animation/movement.
+
+## Verified
+
+- `node scripts/test-girl-rigged.mjs`: asset parse, 71 joints,
+  finger joints present, all clips present, pose blending for
+  idle/walk/run/jump/sit/sit-move/lie/crawl/blends finite, hand
+  joint near player.
+- `node scripts/check-app-undeclared.mjs`: OK.
+- Software-rendered preview of converted asset (idle/walk/run/sit/
+  crawl, front+side) checked visually: correct orientation, texture,
+  seated and prone poses.
+- Not device-tested: M12 FPS with rigged Girl (Show FPS retest
+  needed), float-texture support on the M12 WebView, in-game visual
+  scale/facing confirmation by owner.
