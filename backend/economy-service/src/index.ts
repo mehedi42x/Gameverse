@@ -1,5 +1,12 @@
 /**
- * GV Economy Worker API.
+ * GV Economy API — library module of the single GameVerse backend.
+ *
+ * Single-backend merge: the `gameverse-api` Worker (backend/api-worker)
+ * imports `handleEconomyRequest` and serves every economy route itself
+ * (same D1 binding, same session auth). The standalone `gameverse-economy`
+ * Worker is deprecated — do not deploy it; the default export below is kept
+ * only so this package still works standalone for local testing.
+ *
  * Auth: Bearer session token verified against D1 sessions (hashed), same
  * as api-worker. Identity/role always from the DB, never the client.
  * Real-money payments stay disabled until an admin configures a provider
@@ -69,13 +76,20 @@ export default {
       vary: "origin",
     };
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
-    const res = await handle(req, env);
+    const res = await handleEconomyRequest(req, env);
     for (const [k,v] of Object.entries(cors)) res.headers.set(k, v);
     return res;
   },
 };
 
-async function handle(req: Request, env: Env): Promise<Response> {
+/**
+ * Economy route handler, mounted by the single-backend `gameverse-api`
+ * Worker (backend/api-worker) for every economy path. The caller owns CORS
+ * (api-worker's reply() wraps this response) and must pass the request
+ * through unconsumed — this handler reads the body itself. Auth is verified
+ * here against the shared D1 `sessions` table, exactly as standalone.
+ */
+export async function handleEconomyRequest(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
     const store = new D1EconomyStore(env.DB);
