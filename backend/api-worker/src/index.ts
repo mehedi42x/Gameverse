@@ -114,18 +114,38 @@ export {
 } from "./email-captcha.ts";
 import {
   resolveAuditorConfig, auditorStatus, resolveAuditorCallbackUrl,
-  validateAuditSourceUrl, dispatchAuditJob, verifyAuditorCallbackSecret,
+  validateAuditSourceUrl, dispatchAuditJob, verifyAuditorCallbackAuth,
   normalizeAuditCallback, sanitizeAuditText, publicAuditJob,
-  publicAuditReport, type AuditJobRow, type AuditJobReportRow,
+  publicAuditReport, decodeAuditArchive, auditArchiveSha256,
+  auditSourceR2Key, createAuditSourceDownloadToken,
+  verifyAuditSourceDownloadToken, auditSourceDownloadUrl,
+  auditorCallbackFingerprint, sanitizeAuditorNonce,
+  normalizeAuditorFindingRows, normalizeAuditorToolRows,
+  normalizeAuditorArtifactRows, resolveAuditorPolicyVersion,
+  MAX_AUDIT_SUBMIT_BODY_BYTES,
+  AUDIT_ARCHIVE_CONTENT_TYPES, type AuditJobRow, type AuditJobReportRow,
+  type AuditArchiveFormat,
 } from "./auditor.ts";
 export {
   AUDITOR_REPO, AUDITOR_WORKFLOW, AUDIT_SOURCE_HOSTS, AUDIT_JOB_STATUSES,
   AUDIT_CALLBACK_STATUSES, MAX_AUDIT_SOURCE_URL, MAX_AUDIT_SUMMARY,
   MAX_AUDIT_REPORT_MARKDOWN, MAX_AUDIT_FINDINGS, MAX_AUDIT_TOOLS,
+  MAX_AUDIT_ARCHIVE_BYTES, MAX_AUDIT_SUBMIT_BODY_BYTES,
+  AUDITOR_CALLBACK_WINDOW_MS, AUDIT_SOURCE_DOWNLOAD_TTL_SECONDS,
+  AUDITOR_ENV_VARS, AUDITOR_DETAILED_STATUSES,
+  AUDITOR_DISPATCH_ERROR_CATEGORIES, classifyAuditorDispatchError,
+  createAuditorAppJwt, getAuditorInstallationToken,
+  clearAuditorInstallationTokenCache, resolveAuditorPolicyVersion,
+  buildSignedAuditSourceDownloadUrl,
   resolveAuditorConfig, auditorStatus, resolveAuditorCallbackUrl,
   validateAuditSourceUrl, buildAuditorDispatchRequest, dispatchAuditJob,
-  verifyAuditorCallbackSecret, sanitizeAuditText, sanitizeAuditItems,
-  normalizeAuditCallback, publicAuditJob, publicAuditReport,
+  verifyAuditorCallbackSecret, verifyAuditorCallbackAuth,
+  signAuditorCallback, decodeAuditArchive, sniffAuditArchiveFormat,
+  auditSourceR2Key, createAuditSourceDownloadToken,
+  verifyAuditSourceDownloadToken, sanitizeAuditText, sanitizeAuditItems,
+  normalizeAuditCallback, normalizeAuditorFindingRows,
+  normalizeAuditorToolRows, normalizeAuditorArtifactRows,
+  publicAuditJob, publicAuditReport,
 } from "./auditor.ts";
 import {
   signEd25519PackageHash, normalizeEd25519PublicKeyHex,
@@ -185,19 +205,29 @@ export interface Env {
   PUSH_PROVIDER?: string;
   PUSH_API_KEY?: string;
   PUSH_API_URL?: string;
-  /** Source auditor (migration 0020, see auditor.ts): DISABLED unless
-   *  BOTH secrets below are set. GITHUB_AUDITOR_TOKEN dispatches the
-   *  audit-source.yml workflow in mehedi42x/GameVerse-Auditor;
-   *  AUDITOR_CALLBACK_SECRET authenticates its report callback
-   *  (x-auditor-secret header). Both are Worker secrets (`wrangler
-   *  secret put ...`); never commit values and never serve them.
-   *  AUDITOR_CALLBACK_URL optionally overrides the callback URL handed
-   *  to the workflow (default: request origin + /api/audit/callback).
+  /** Source auditor (migrations 0020+0021, see auditor.ts AUDITOR_ENV_VARS):
+   *  DISABLED unless GitHub auth + AUDITOR_CALLBACK_SECRET are set.
+   *  GitHub auth is either the GitHub App trio (APP_ID +
+   *  INSTALLATION_ID vars, APP_PRIVATE_KEY secret; RS256 JWT ->
+   *  cached installation token, preferred) or legacy
+   *  GITHUB_AUDITOR_TOKEN secret. AUDITOR_CALLBACK_SECRET
+   *  authenticates callbacks (HMAC or legacy header) and keys signed
+   *  source-download tokens. Secrets via `wrangler secret put`; never
+   *  commit values and never serve them. Optional vars:
+   *  GITHUB_AUDITOR_REPO/WORKFLOW/REF, AUDITOR_CALLBACK_URL (default
+   *  request origin + /api/audit/callback), AUDITOR_POLICY_VERSION.
    *  While disabled, submissions are stored as queued_disabled and
    *  nothing is dispatched. */
+  GITHUB_AUDITOR_APP_ID?: string;
+  GITHUB_AUDITOR_INSTALLATION_ID?: string;
+  GITHUB_AUDITOR_APP_PRIVATE_KEY?: string;
   GITHUB_AUDITOR_TOKEN?: string;
+  GITHUB_AUDITOR_REPO?: string;
+  GITHUB_AUDITOR_WORKFLOW?: string;
+  GITHUB_AUDITOR_REF?: string;
   AUDITOR_CALLBACK_SECRET?: string;
   AUDITOR_CALLBACK_URL?: string;
+  AUDITOR_POLICY_VERSION?: string;
 }
 
 const SESSION_DAYS = 30;
@@ -1790,7 +1820,11 @@ export default {
     pruneRateBuckets(rateBuckets);
     // Request-size + rate guards (anti-abuse / anti-DoS first line).
     const clen = Number(req.headers.get("content-length") ?? 0);
-    if (clen > 3_000_000) return reply(fail(413, "Request body too large"));
+    // audit/submit may carry a 10MiB archive as base64 (~13.4MB JSON);
+    // every other route keeps the 3MB cap.
+    const maxBodyBytes = path.endsWith("/audit/submit")
+      ? MAX_AUDIT_SUBMIT_BODY_BYTES : 3_000_000;
+    if (clen > maxBodyBytes) return reply(fail(413, "Request body too large"));
     const clientIp = req.headers.get("cf-connecting-ip") ?? "unknown";
     const sensitive = path.startsWith("/api/auth/") || path.includes("/clogic/")
       || path.endsWith("/versions") || path.includes("/chat")
@@ -3708,16 +3742,25 @@ export default {
           deduplicated: false }, 201));
       }
 
-      // ---- Source auditor (migration 0020, see auditor.ts) --------------
+      // ---- Source auditor (migrations 0020+0021, see auditor.ts) -----
       // GET  /api/developer/audit/status -> {enabled} (boolean only)
-      // POST /api/developer/games/:id/audit/submit {sourceUrl}
-      //   Owner + developer only; https GitHub-host allowlist. Creates
-      //   an audit job and dispatches the GameVerse-Auditor workflow
-      //   ONLY when GITHUB_AUDITOR_TOKEN + AUDITOR_CALLBACK_SECRET are
-      //   set; otherwise the job is honestly queued_disabled.
-      // POST /api/audit/callback (x-auditor-secret header)
-      //   Auditor workflow report intake; 503 while no callback secret
-      //   is configured, 401 on mismatch (constant-time compare).
+      // POST /api/developer/games/:id/audit/submit
+      //   {sourceUrl} (https GitHub-host allowlist) OR
+      //   {archiveBase64, archiveName} (zip/tar magic, decoded cap
+      //   10MiB -> private R2 PACKAGES audit-source/<game>/<job>/...).
+      //   Owner + developer only. Dispatches the GameVerse-Auditor
+      //   workflow ONLY when GITHUB_AUDITOR_TOKEN +
+      //   AUDITOR_CALLBACK_SECRET are set; otherwise queued_disabled.
+      //   Archive dispatch source_url is the backend download endpoint
+      //   below with an expiring HMAC token (no signed R2 URLs).
+      // GET  /api/audit/source/:jobId?token=<exp>.<hmac>
+      //   Workflow-only private archive download (sha256-verified).
+      // POST /api/audit/callback
+      //   HMAC x-auditor-signature/timestamp (5-min window) when a
+      //   signature is present, else legacy x-auditor-secret; replay
+      //   nonce/fingerprint + idempotency claims, expanded
+      //   findings/tools/artifacts rows (0021, best-effort pre-0021).
+      //   503 while no callback secret is configured, 401 on mismatch.
       // GET  /api/developer/games/:id/audit/reports?limit&offset
       // GET  /api/developer/games/:id/audit/reports/:jobId (with markdown)
       //   Owner only. Pre-migration: submit/callback/detail 503, the
@@ -3742,29 +3785,160 @@ export default {
             "You can only audit source for your own games"));
         }
         const b = await body(req);
-        const source = validateAuditSourceUrl(b.sourceUrl);
-        if (!source.ok) return reply(fail(400, source.reason));
+        const hasArchive = b.archiveBase64 !== undefined
+          && b.archiveBase64 !== null && b.archiveBase64 !== "";
+        const hasUrl = b.sourceUrl !== undefined && b.sourceUrl !== null
+          && b.sourceUrl !== "";
+        if (hasArchive && hasUrl) {
+          return reply(fail(400,
+            "Send either sourceUrl or archiveBase64, not both"));
+        }
+        // Optional Idempotency-Key: a retry returns the original job
+        // instead of creating (and re-uploading) a second one.
+        // Best-effort pre-0021 (table missing -> no dedupe).
+        const idemKey = sanitizeAuditorNonce(
+          req.headers.get("idempotency-key"));
+        const idemScope = `submit:${user.id}:${game.id}`;
+        if (idemKey) {
+          try {
+            const prior = await env.DB.prepare(
+              `SELECT job_id FROM auditor_idempotency_keys
+                WHERE scope = ? AND idempotency_key = ?`,
+            ).bind(idemScope, idemKey).first<{ job_id: string | null }>();
+            if (prior?.job_id) {
+              const priorJob = await env.DB.prepare(
+                "SELECT * FROM audit_jobs WHERE id = ?",
+              ).bind(prior.job_id).first<AuditJobRow>();
+              if (priorJob) {
+                return reply(json({ ok: true,
+                  enabled: auditorStatus(env).enabled,
+                  dispatched: priorJob.status === "dispatched"
+                    || priorJob.status === "running"
+                    || priorJob.status === "completed",
+                  deduplicated: true, job: publicAuditJob(priorJob) }));
+              }
+            }
+          } catch { /* pre-0021: proceed without dedupe */ }
+        }
         const config = resolveAuditorConfig(env);
         const jobId = newId();
+        let submissionId = newId();
+        const policyVersion = resolveAuditorPolicyVersion(env);
+        let dispatchSourceUrl: string;
+        let storedSourceUrl: string;
+        let archiveMeta: { sha256: string; r2Key: string; name: string;
+          format: AuditArchiveFormat; sizeBytes: number } | null = null;
+        if (hasArchive) {
+          const decoded = decodeAuditArchive(b.archiveBase64, b.archiveName);
+          if (!decoded.ok) return reply(fail(decoded.status, decoded.reason));
+          if (!env.PACKAGES) {
+            return reply(fail(503,
+              "Archive storage is not configured"
+              + " (R2 PACKAGES binding missing)"));
+          }
+          const sha256 = await auditArchiveSha256(decoded.bytes);
+          const r2Key = auditSourceR2Key(game.id, jobId, sha256, decoded.name);
+          try {
+            await env.PACKAGES.put(r2Key, decoded.bytes, {
+              httpMetadata: { contentType: decoded.contentType },
+              customMetadata: { gameId: game.id, jobId, sha256,
+                name: decoded.name, format: decoded.format },
+            });
+          } catch (e) {
+            console.error("R2 audit source put failed", e);
+            return reply(fail(503, "Archive storage write failed; try again"));
+          }
+          archiveMeta = { sha256, r2Key, name: decoded.name,
+            format: decoded.format, sizeBytes: decoded.bytes.length };
+          // Tokenless path is what we store/show; the dispatch input
+          // below carries the expiring HMAC token, never the R2 key.
+          storedSourceUrl = `/api/audit/source/${jobId}`;
+          dispatchSourceUrl = storedSourceUrl; // token added at dispatch
+        } else {
+          const source = validateAuditSourceUrl(b.sourceUrl);
+          if (!source.ok) return reply(fail(400, source.reason));
+          storedSourceUrl = source.url;
+          dispatchSourceUrl = source.url;
+        }
         try {
-          await env.DB.prepare(
-            `INSERT INTO audit_jobs
-               (id, game_id, developer_id, source_url, status)
-             VALUES (?, ?, ?, ?, ?)`,
-          ).bind(jobId, game.id, user.id, source.url,
-            config.enabled ? "queued" : "queued_disabled").run();
+          if (archiveMeta) {
+            await env.DB.prepare(
+              `INSERT INTO audit_jobs
+                 (id, game_id, developer_id, source_url, status,
+                  source_kind, source_sha256, source_r2_key, source_name,
+                  source_format, source_size_bytes, submission_id,
+                  status_detail, policy_version)
+               VALUES (?, ?, ?, ?, ?, 'archive', ?, ?, ?, ?, ?, ?, ?, ?)`,
+            ).bind(jobId, game.id, user.id, storedSourceUrl,
+              config.enabled ? "queued" : "queued_disabled",
+              archiveMeta.sha256, archiveMeta.r2Key, archiveMeta.name,
+              archiveMeta.format, archiveMeta.sizeBytes, submissionId,
+              config.enabled ? "queued" : "queued_disabled",
+              policyVersion).run();
+          } else {
+            await env.DB.prepare(
+              `INSERT INTO audit_jobs
+                 (id, game_id, developer_id, source_url, status)
+               VALUES (?, ?, ?, ?, ?)`,
+            ).bind(jobId, game.id, user.id, storedSourceUrl,
+              config.enabled ? "queued" : "queued_disabled").run();
+          }
         } catch (e) {
-          if (!isMissingTable(e)) throw e;
-          return reply(fail(503,
-            "Source audits are not available yet (migration 0020 pending)"));
+          // Do not orphan the uploaded archive when the job row failed.
+          if (archiveMeta && env.PACKAGES) {
+            try { await env.PACKAGES.delete(archiveMeta.r2Key); }
+            catch { /* orphan cleanup is best-effort */ }
+          }
+          if (!isMissingTable(e) && !/no such column/i.test(String(e))) {
+            throw e;
+          }
+          return reply(fail(503, archiveMeta
+            ? "Archive audits are not available yet (migration 0021 pending)"
+            : "Source audits are not available yet (migration 0020 pending)"));
+        }
+        if (!archiveMeta) {
+          // 0021 tracking columns, best-effort so URL submits keep
+          // working pre-0021 (submission_id then falls back to jobId).
+          try {
+            await env.DB.prepare(
+              `UPDATE audit_jobs
+                  SET submission_id = ?, status_detail = ?,
+                      policy_version = ?
+                WHERE id = ?`,
+            ).bind(submissionId,
+              config.enabled ? "queued" : "queued_disabled",
+              policyVersion, jobId).run();
+          } catch { submissionId = jobId; }
+        }
+        if (idemKey) {
+          try {
+            await env.DB.prepare(
+              `INSERT INTO auditor_idempotency_keys
+                 (id, scope, idempotency_key, job_id, request_fingerprint,
+                  response_status)
+               VALUES (?, ?, ?, ?, ?, 201)`,
+            ).bind(newId(), idemScope, idemKey, jobId,
+              archiveMeta?.sha256 ?? storedSourceUrl).run();
+          } catch { /* best-effort; UNIQUE race just loses dedupe */ }
         }
         let dispatched = false;
         if (config.enabled) {
           const callbackUrl = resolveAuditorCallbackUrl(env, url.origin);
+          if (archiveMeta && callbackUrl) {
+            const token = await createAuditSourceDownloadToken(
+              env.AUDITOR_CALLBACK_SECRET as string, jobId);
+            dispatchSourceUrl = auditSourceDownloadUrl(
+              new URL(callbackUrl).origin, jobId, token);
+          }
           const result = callbackUrl
             ? await dispatchAuditJob(env, {
-                sourceUrl: source.url, jobId, callbackUrl })
+                sourceUrl: dispatchSourceUrl, jobId, callbackUrl,
+                submissionId,
+                sourceObjectKey: archiveMeta?.r2Key ?? "",
+                sourceSha256: archiveMeta?.sha256 ?? "",
+                policyVersion })
             : { ok: false as const, disabled: false as const,
+                attempts: 0, category: "config" as const,
                 reason: "AUDITOR_CALLBACK_URL is not a valid https URL" };
           dispatched = result.ok;
           await env.DB.prepare(
@@ -3775,15 +3949,38 @@ export default {
                     updated_at = datetime('now')
               WHERE id = ?`,
           ).bind(result.ok ? "dispatched" : "dispatch_failed",
-            result.ok ? null : sanitizeAuditText(result.reason, 500),
+            result.ok ? null : sanitizeAuditText(
+              `[${result.category}] ${result.reason}`, 500),
             result.ok ? 1 : 0, jobId).run();
+          try {
+            await env.DB.prepare(
+              `UPDATE audit_jobs
+                  SET status_detail = ?, dispatch_attempts = ?,
+                      dispatch_error_category = ?
+                WHERE id = ?`,
+            ).bind(result.ok ? "dispatched" : "dispatch_failed",
+              result.attempts,
+              result.ok ? null : result.category, jobId).run();
+          } catch { /* pre-0021 tracking columns */ }
         }
         const job = await env.DB.prepare(
           "SELECT * FROM audit_jobs WHERE id = ?",
         ).bind(jobId).first<AuditJobRow>();
         return reply(json({ ok: true, enabled: config.enabled, dispatched,
+          authMethod: config.authMethod,
           job: job ? publicAuditJob(job) : {
-            id: jobId, jobId, gameId: game.id, sourceUrl: source.url,
+            id: jobId, jobId, gameId: game.id, sourceUrl: storedSourceUrl,
+            sourceKind: archiveMeta ? "archive" : "url",
+            sourceSha256: archiveMeta?.sha256 ?? null,
+            sourceName: archiveMeta?.name ?? null,
+            sourceFormat: archiveMeta?.format ?? null,
+            sourceSizeBytes: archiveMeta?.sizeBytes ?? null,
+            hasArchive: Boolean(archiveMeta),
+            submissionId, statusDetail: config.enabled
+              ? (dispatched ? "dispatched" : "dispatch_failed")
+              : "queued_disabled",
+            policyVersion, dispatchAttempts: 0,
+            dispatchErrorCategory: null,
             status: config.enabled
               ? (dispatched ? "dispatched" : "dispatch_failed")
               : "queued_disabled",
@@ -3792,11 +3989,88 @@ export default {
           } }, 201));
       }
 
+      // GET /api/audit/source/:jobId?token=<exp>.<hmac>
+      // Private archive download for the auditor workflow only: token
+      // is job-bound + expiring (6h), bytes are sha256-verified, and
+      // the R2 key is never exposed. No session auth (the workflow
+      // has none); a bad/expired token is a plain 401.
+      const auditSourceMatch =
+        /^\/api\/audit\/(?:source|jobs\/([^/]+)\/source\/download)$/
+          .exec(path)
+        ?? /^\/api\/audit\/source\/([^/]+)$/.exec(path);
+      if (auditSourceMatch && req.method === "GET") {
+        const jobId = decodeURIComponent(
+          auditSourceMatch[1]
+          ?? path.split("/").pop() as string);
+        if (!env.AUDITOR_CALLBACK_SECRET) {
+          return reply(fail(503,
+            "Auditor source download is not enabled"
+            + " (AUDITOR_CALLBACK_SECRET is not set)"));
+        }
+        const tokenOk = await verifyAuditSourceDownloadToken(
+          env.AUDITOR_CALLBACK_SECRET, jobId,
+          url.searchParams.get("token")
+          ?? req.headers.get("x-auditor-download-token"));
+        if (!tokenOk) return reply(fail(401, "Invalid or expired token"));
+        let job: AuditJobRow | null;
+        try {
+          job = await env.DB.prepare(
+            "SELECT * FROM audit_jobs WHERE id = ?",
+          ).bind(jobId).first<AuditJobRow>();
+        } catch (e) {
+          if (!isMissingTable(e)) throw e;
+          return reply(fail(503,
+            "Source audits are not available yet (migration 0020 pending)"));
+        }
+        if (!job || !job.source_r2_key) {
+          return reply(fail(404, "Audit source archive not found"));
+        }
+        if (!env.PACKAGES) {
+          return reply(fail(503,
+            "Archive storage is not configured"
+            + " (R2 PACKAGES binding missing)"));
+        }
+        const object = await env.PACKAGES.get(job.source_r2_key);
+        if (!object) return reply(fail(404, "Audit source bytes not found"));
+        const bytes = new Uint8Array(await object.arrayBuffer());
+        if (job.source_sha256
+          && await auditArchiveSha256(bytes)
+            !== job.source_sha256.toLowerCase()) {
+          console.error("audit source integrity mismatch", job.id);
+          return reply(fail(502,
+            "Stored archive failed integrity verification"));
+        }
+        const format = (job.source_format ?? "zip") as AuditArchiveFormat;
+        const name = (job.source_name ?? `source.${format}`)
+          .replace(/[^A-Za-z0-9._-]/g, "_");
+        return reply(new Response(bytes as BodyInit, {
+          status: 200,
+          headers: {
+            "content-type": AUDIT_ARCHIVE_CONTENT_TYPES[format]
+              ?? "application/octet-stream",
+            "content-length": String(bytes.length),
+            "content-disposition": `attachment; filename="${name}"`,
+            "cache-control": "no-store",
+            ...(job.source_sha256
+              ? { "x-content-sha256": job.source_sha256 } : {}),
+          },
+        }));
+      }
+
       if (path === "/api/audit/callback" && req.method === "POST") {
-        const auth = verifyAuditorCallbackSecret(
-          env, req.headers.get("x-auditor-secret"));
+        // Raw body first: HMAC is over the exact bytes received.
+        const rawBody = await req.text();
+        let parsed: unknown = null;
+        try { parsed = JSON.parse(rawBody); } catch { parsed = null; }
+        const signatureHeader = req.headers.get("x-auditor-signature");
+        const timestampHeader = req.headers.get("x-auditor-timestamp");
+        const auth = await verifyAuditorCallbackAuth(env, {
+          signature: signatureHeader,
+          timestamp: timestampHeader,
+          legacySecret: req.headers.get("x-auditor-secret"),
+        }, rawBody);
         if (!auth.ok) return reply(fail(auth.status, auth.reason));
-        const normalized = normalizeAuditCallback(await body(req));
+        const normalized = normalizeAuditCallback(parsed);
         if (!normalized.ok) return reply(fail(400, normalized.reason));
         const report = normalized.value;
         let job: AuditJobRow | null;
@@ -3804,39 +4078,177 @@ export default {
           job = await env.DB.prepare(
             "SELECT * FROM audit_jobs WHERE id = ?",
           ).bind(report.jobId).first<AuditJobRow>();
+          if (!job) {
+            try {
+              job = await env.DB.prepare(
+                "SELECT * FROM audit_jobs WHERE submission_id = ?",
+              ).bind(report.jobId).first<AuditJobRow>();
+            } catch { /* pre-0021: no submission_id column */ }
+          }
         } catch (e) {
           if (!isMissingTable(e)) throw e;
           return reply(fail(503,
             "Source audits are not available yet (migration 0020 pending)"));
         }
         if (!job) return reply(fail(404, "Audit job not found"));
+        // Replay / idempotency claims (migration 0021, best-effort
+        // pre-migration): same fingerprint or idempotency key with the
+        // same body = duplicate no-op 200; nonce/key reused with a
+        // DIFFERENT body = 409. Claims are released if processing
+        // throws, so a genuine retry is never burned by our failure.
+        const nonce = sanitizeAuditorNonce(
+          req.headers.get("x-auditor-nonce"));
+        const idemKey = sanitizeAuditorNonce(
+          req.headers.get("x-auditor-idempotency-key")
+          ?? req.headers.get("idempotency-key"));
+        const fingerprint = await auditorCallbackFingerprint(
+          auth.authMethod, timestampHeader, signatureHeader, rawBody);
+        const claimIds: { table: string; id: string }[] = [];
+        const duplicate = () => reply(json({ ok: true, jobId: job.id,
+          status: report.status, duplicate: true,
+          authMethod: auth.authMethod }));
+        try {
+          const prior = await env.DB.prepare(
+            `SELECT fingerprint, nonce FROM auditor_callbacks
+              WHERE fingerprint = ?
+                 OR (nonce IS NOT NULL AND nonce = ?)`,
+          ).bind(fingerprint, nonce).first<
+            { fingerprint: string; nonce: string | null }>();
+          if (prior) {
+            return prior.fingerprint === fingerprint
+              ? duplicate()
+              : reply(fail(409,
+                  "Auditor nonce already used with a different payload"));
+          }
+          if (idemKey) {
+            const priorKey = await env.DB.prepare(
+              `SELECT request_fingerprint FROM auditor_idempotency_keys
+                WHERE scope = ? AND idempotency_key = ?`,
+            ).bind(`callback:${job.id}`, idemKey).first<
+              { request_fingerprint: string }>();
+            if (priorKey) {
+              return priorKey.request_fingerprint === fingerprint
+                ? duplicate()
+                : reply(fail(409,
+                    "Idempotency key already used with a different payload"));
+            }
+          }
+          const callbackId = newId();
+          await env.DB.prepare(
+            `INSERT INTO auditor_callbacks
+               (id, job_id, auth_method, nonce, fingerprint,
+                timestamp_ms, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          ).bind(callbackId, job.id, auth.authMethod, nonce, fingerprint,
+            auth.timestampMs, report.status).run();
+          claimIds.push({ table: "auditor_callbacks", id: callbackId });
+          if (idemKey) {
+            const keyId = newId();
+            await env.DB.prepare(
+              `INSERT INTO auditor_idempotency_keys
+                 (id, scope, idempotency_key, job_id,
+                  request_fingerprint, response_status)
+               VALUES (?, ?, ?, ?, ?, 200)`,
+            ).bind(keyId, `callback:${job.id}`, idemKey, job.id,
+              fingerprint).run();
+            claimIds.push({ table: "auditor_idempotency_keys", id: keyId });
+          }
+        } catch (e) {
+          if (/UNIQUE/i.test(String(e))) return duplicate(); // claim race
+          if (!isMissingTable(e)) throw e;
+          claimIds.length = 0; // pre-0021: no replay store, proceed
+        }
         const previousStatus = job.status;
         const terminal = report.status === "completed"
           || report.status === "failed";
-        // One report row per job; a retried callback upserts in place.
-        await env.DB.prepare(
-          `INSERT INTO audit_reports
-             (id, job_id, game_id, developer_id, status, summary,
-              findings_json, tools_json, report_markdown)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(job_id) DO UPDATE SET
-             status = excluded.status,
-             summary = excluded.summary,
-             findings_json = excluded.findings_json,
-             tools_json = excluded.tools_json,
-             report_markdown = excluded.report_markdown,
-             updated_at = datetime('now')`,
-        ).bind(newId(), job.id, job.game_id, job.developer_id,
-          report.status, report.summary, report.findingsJson,
-          report.toolsJson, report.reportMarkdown).run();
-        await env.DB.prepare(
-          `UPDATE audit_jobs
-              SET status = ?, error = NULL,
-                  completed_at = CASE WHEN ? = 1
-                    THEN datetime('now') ELSE completed_at END,
-                  updated_at = datetime('now')
-            WHERE id = ?`,
-        ).bind(report.status, terminal ? 1 : 0, job.id).run();
+        try {
+          // One report row per job; a retried callback upserts in place.
+          await env.DB.prepare(
+            `INSERT INTO audit_reports
+               (id, job_id, game_id, developer_id, status, summary,
+                findings_json, tools_json, report_markdown)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(job_id) DO UPDATE SET
+               status = excluded.status,
+               summary = excluded.summary,
+               findings_json = excluded.findings_json,
+               tools_json = excluded.tools_json,
+               report_markdown = excluded.report_markdown,
+               updated_at = datetime('now')`,
+          ).bind(newId(), job.id, job.game_id, job.developer_id,
+            report.status, report.summary, report.findingsJson,
+            report.toolsJson, report.reportMarkdown).run();
+          await env.DB.prepare(
+            `UPDATE audit_jobs
+                SET status = ?, error = NULL,
+                    completed_at = CASE WHEN ? = 1
+                      THEN datetime('now') ELSE completed_at END,
+                    updated_at = datetime('now')
+              WHERE id = ?`,
+          ).bind(report.status, terminal ? 1 : 0, job.id).run();
+          try {
+            await env.DB.prepare(
+              "UPDATE audit_jobs SET status_detail = ? WHERE id = ?",
+            ).bind(report.statusDetail, job.id).run();
+          } catch { /* pre-0021 */ }
+          // Expanded rows (0021): replace wholesale per callback so a
+          // newer report supersedes partial running rows and retries
+          // converge. Best-effort pre-migration.
+          try {
+            const findingRows = normalizeAuditorFindingRows(report.findings);
+            const toolRows = normalizeAuditorToolRows(report.tools);
+            const artifactRows =
+              normalizeAuditorArtifactRows(report.artifacts);
+            const stmts = [
+              env.DB.prepare(
+                "DELETE FROM auditor_findings WHERE job_id = ?")
+                .bind(job.id),
+              env.DB.prepare(
+                "DELETE FROM auditor_tool_executions WHERE job_id = ?")
+                .bind(job.id),
+              env.DB.prepare(
+                "DELETE FROM auditor_artifacts WHERE job_id = ?")
+                .bind(job.id),
+              ...findingRows.map((f) => env.DB.prepare(
+                `INSERT OR IGNORE INTO auditor_findings
+                   (id, job_id, fingerprint, tool, rule_id, severity,
+                    category, title, file_path, start_line, end_line,
+                    detail_json)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              ).bind(newId(), job.id, f.fingerprint, f.tool, f.ruleId,
+                f.severity, f.category, f.title, f.filePath, f.startLine,
+                f.endLine, f.detailJson)),
+              ...toolRows.map((t) => env.DB.prepare(
+                `INSERT OR IGNORE INTO auditor_tool_executions
+                   (id, job_id, tool_name, status, exit_code, version,
+                    reason, finding_count, duration_ms, detail_json)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              ).bind(newId(), job.id, t.toolName, t.status, t.exitCode,
+                t.version, t.reason, t.findingCount, t.durationMs,
+                t.detailJson)),
+              ...artifactRows.map((a) => env.DB.prepare(
+                `INSERT OR IGNORE INTO auditor_artifacts
+                   (id, job_id, name, kind, url, sha256, size_bytes,
+                    detail_json)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+              ).bind(newId(), job.id, a.name, a.kind, a.url, a.sha256,
+                a.sizeBytes, a.detailJson)),
+            ];
+            if (env.DB.batch) await env.DB.batch(stmts);
+            else for (const st of stmts) await st.run();
+          } catch (e) {
+            if (!isMissingTable(e)) throw e;
+          }
+        } catch (e) {
+          for (const claim of claimIds) {
+            try {
+              await env.DB.prepare(
+                `DELETE FROM ${claim.table} WHERE id = ?`,
+              ).bind(claim.id).run();
+            } catch { /* release is best-effort */ }
+          }
+          throw e;
+        }
         // Notify the developer best-effort, once per terminal
         // transition (a retried identical callback does not re-notify).
         if (terminal && previousStatus !== report.status) {
@@ -3852,12 +4264,13 @@ export default {
             title: `Source audit ${report.status} for ${gameTitle}`
               .slice(0, 120),
             body: (report.summary
-              || `Audit ${report.status}; open the audit report for details.`)
-              .slice(0, 500),
+              || `Audit ${report.status}; open the audit report for details.`).slice(0, 500),
             data: { gameId: job.game_id, jobId: job.id, auditJobId: job.id },
           });
         }
-        return reply(json({ ok: true, jobId: job.id, status: report.status }));
+        return reply(json({ ok: true, jobId: job.id,
+          status: report.status, authMethod: auth.authMethod,
+          ...(report.verdict ? { verdict: report.verdict } : {}) }));
       }
 
       const auditReportsMatch =
