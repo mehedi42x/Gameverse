@@ -104,18 +104,19 @@ input:focus{border-color:var(--vio)}
 #cv{display:block;width:100vw;height:100vh;background:#6baee8;touch-action:none}
 #hudCenter{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:6;display:flex;gap:8px;align-items:center;background:rgba(13,7,38,.55);backdrop-filter:blur(10px);border:1.5px solid rgba(168,85,247,.45);border-radius:999px;padding:7px 16px;color:#fff;font-size:13.5px;font-weight:800;pointer-events:none;white-space:nowrap}
 #hudCenter .sep{opacity:.45}
-.hudIconBtn{position:fixed;top:calc(12px + env(safe-area-inset-top));z-index:8;width:54px;height:54px;border-radius:50%;border:1.5px solid rgba(196,181,253,.55);background:rgba(23,16,56,.55);backdrop-filter:blur(10px);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 26px rgba(0,0,0,.4);transition:transform .15s ease,background .2s ease}
+.hudIconBtn{position:fixed;top:calc(10px + env(safe-area-inset-top));z-index:8;width:40px;height:40px;border-radius:50%;border:1.5px solid rgba(196,181,253,.55);background:rgba(23,16,56,.55);backdrop-filter:blur(10px);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 26px rgba(0,0,0,.4);transition:transform .15s ease,background .2s ease}
 .hudIconBtn:active{transform:scale(.9);background:rgba(124,58,237,.75)}
-.hudIconBtn svg{width:27px;height:27px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 5px rgba(0,0,0,.55))}
-#chatBtn{left:calc(14px + env(safe-area-inset-left))}
-#micBtn{left:calc(78px + env(safe-area-inset-left))}
+.hudIconBtn svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 5px rgba(0,0,0,.55))}
+#chatBtn{left:calc(10px + env(safe-area-inset-left))}
+#micBtn{left:calc(56px + env(safe-area-inset-left))}
+#micBtn.joining{border-color:#facc15;animation:gvPulse 1s ease-in-out infinite}
 #micBtn .micSlash{display:none}
 #micBtn.muted{opacity:.75}
 #micBtn.muted .micSlash{display:block;stroke:#f43f5e}
 #micBtn.live{border-color:#4ade80;background:rgba(20,83,45,.55)}
 #micBtn.speaking{box-shadow:0 0 0 4px rgba(74,222,128,.55),0 8px 26px rgba(0,0,0,.4)}
-#voiceStatus{position:fixed;top:calc(74px + env(safe-area-inset-top));left:calc(14px + env(safe-area-inset-left));z-index:8;max-width:46vw;background:rgba(13,7,38,.55);backdrop-filter:blur(10px);border:1px solid rgba(168,85,247,.4);border-radius:999px;padding:5px 12px;color:#e9d5ff;font-size:11.5px;font-weight:700;pointer-events:none;display:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#gameSettingsBtn{right:calc(14px + env(safe-area-inset-right))}
+#voiceStatus{display:none!important;position:fixed;top:calc(74px + env(safe-area-inset-top));left:calc(14px + env(safe-area-inset-left));z-index:8;max-width:46vw;background:rgba(13,7,38,.55);backdrop-filter:blur(10px);border:1px solid rgba(168,85,247,.4);border-radius:999px;padding:5px 12px;color:#e9d5ff;font-size:11.5px;font-weight:700;pointer-events:none;display:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gameSettingsBtn{right:calc(10px + env(safe-area-inset-right))}
 #chatDot{position:absolute;top:5px;right:6px;width:13px;height:13px;border-radius:50%;background:#f43f5e;border:2.5px solid #fff;display:none;box-shadow:0 0 12px rgba(244,63,94,.9)}
 .gamePopup{position:fixed;inset:0;z-index:20;display:none;background:rgba(5,2,20,.38)}
 #profilerOverlay{position:fixed;left:10px;top:64px;z-index:15;display:none;background:rgba(5,8,20,.72);color:#a5f3fc;border:1px solid rgba(34,211,238,.45);border-radius:12px;padding:9px 11px;font:11px/1.55 ui-monospace,Menlo,monospace;white-space:pre;pointer-events:none;max-width:78vw}
@@ -157,8 +158,11 @@ input:focus{border-color:var(--vio)}
 .touch button{width:74px;height:74px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(124,58,237,.55);backdrop-filter:blur(6px);color:#fff;font-size:30px;font-weight:900;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 8px 26px rgba(124,58,237,.5)}
 .touch button:active{background:rgba(168,85,247,.9)}
 /* Farming runtime HUD / interact / panels (engine-owned, farming scenes only) */
-#farmHud{position:fixed;top:calc(76px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:7;display:none;gap:8px;align-items:center;max-width:96vw}
-.farmChip{background:rgba(20,45,18,.62);backdrop-filter:blur(10px);border:1.5px solid rgba(134,239,172,.55);border-radius:999px;padding:7px 14px;color:#fff;font-size:13.5px;font-weight:850;white-space:nowrap;box-shadow:0 8px 26px rgba(0,0,0,.4)}
+#farmHud{position:fixed;top:calc(56px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));z-index:7;display:none;flex-direction:column;gap:6px;align-items:flex-end;max-width:46vw}
+.farmChip{background:rgba(20,45,18,.62);backdrop-filter:blur(10px);border:1.5px solid rgba(134,239,172,.55);border-radius:999px;padding:5px 11px;color:#fff;font-size:12.5px;font-weight:850;white-space:nowrap;box-shadow:0 8px 26px rgba(0,0,0,.4)}
+#farmXpChip{display:flex;flex-direction:column;gap:4px;min-width:104px;border-radius:14px}
+#farmXpBar{height:6px;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden}
+#farmXpBar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#a3e635);border-radius:99px}
 button.farmChip{cursor:pointer;font-family:inherit}
 button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 /* Farming inventory hotbar: square boxes along the bottom centre */
@@ -168,6 +172,8 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 .hotBox .hi{font-size:21px;line-height:1.05}
 .hotBox .hc{font-size:10.5px;font-weight:850;line-height:1.1;white-space:nowrap}
 .hotBox.empty{opacity:.45}
+.hotBox.held{border-color:#fde047;background:rgba(22,101,52,.85);box-shadow:0 0 0 2px rgba(253,224,71,.65),0 6px 18px rgba(0,0,0,.4)}
+.hotBox .hb{position:absolute;top:-6px;right:-6px;font-size:13px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
 #farmInteractBtn{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(118px + env(safe-area-inset-bottom));z-index:7;display:none;min-width:132px;max-width:56vw;padding:15px 20px;border-radius:999px;border:2px solid rgba(254,240,138,.85);background:linear-gradient(90deg,#16a34a,#65a30d);color:#fff;font-size:16px;font-weight:900;font-family:inherit;cursor:pointer;box-shadow:0 12px 34px rgba(22,101,52,.65);touch-action:none;user-select:none;-webkit-user-select:none}
 #farmInteractBtn:active{transform:scale(.94)}
 #farmPopup .panel{left:0;right:0;margin:0 auto;width:min(440px,92vw)}
@@ -411,7 +417,7 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
  <button class="hudIconBtn" id="gameSettingsBtn" aria-label="Open settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09c.24.72.86 1.24 1.51 1.51.6.22 1.3.1 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06c-.44.57-.56 1.27-.34 1.87.27.65.79 1.27 1.51 1.51H21a2 2 0 1 1 0 4h-.09c-.72.24-1.24.86-1.51 1.51z"/></svg></button>
  <div id="farmHud">
   <span class="farmChip" id="farmCoinsChip">🪙 0</span>
-  <span class="farmChip" id="farmLevelChip">⭐ Lv 1 · 0 XP</span>
+  <span class="farmChip" id="farmXpChip"><span id="farmLevelChip">⭐ Lv 1</span><span id="farmXpBar"><i id="farmXpFill" style="width:0%"></i></span></span>
  </div>
  <div id="farmHotbar" aria-label="Farm inventory hotbar"></div>
  <canvas id="cv"></canvas>
@@ -427,7 +433,7 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
   <button class="setBtn" id="resumeBtn">▶ Resume</button>
   <button class="setBtn ghost" id="restartBtn">↻ Restart</button>
   <div class="setRow"><span>Camera sensitivity<small>Drag speed for camera</small></span><input type="range" id="camSens" min="0.4" max="2" step="0.1" /></div>
-  <div class="setRow"><span>Camera zoom<small>Distance from character · pinch in game too</small></span><span style="display:flex;align-items:center;gap:8px"><input type="range" id="zoomRange" min="4" max="14" step="0.5" /><b id="zoomVal" style="min-width:34px;text-align:right">9.5</b></span></div>
+  <div class="setRow"><span>Camera zoom<small>100% is the default distance · settings only</small></span><span style="display:flex;align-items:center;gap:8px"><input type="range" id="zoomRange" min="50" max="200" step="5" /><b id="zoomVal" style="min-width:44px;text-align:right">100%</b></span></div>
   <div class="setRow"><span>Invert camera<small>Reverse drag direction</small></span><button class="setSwitch" id="invertToggle" aria-label="Toggle invert camera"></button></div>
   <div class="setRow"><span>Music<small>Background music</small></span><button class="setSwitch" id="musicToggle" aria-label="Toggle music"></button></div>
   <div class="setRow"><span>Sound effects<small>Jump and game sounds</small></span><button class="setSwitch" id="soundToggle" aria-label="Toggle sound effects"></button></div>
@@ -441,7 +447,7 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
     <button id="charBoyGame"><img src="assets/boy.webp" alt="Boy" />Boy</button>
     <button id="charGirlGame"><img src="assets/girl.webp" alt="Girl" />Girl</button>
    </div></div>
-  <div class="howTo"><b>How to play</b><br/>🕹️ Left joystick — move (push far to sprint)<br/>⬆ Right button — jump<br/>👆 Drag screen — move camera · 🤏 Pinch — zoom<br/>Reach the gold FINISH gate. Green pads are checkpoints.</div>
+  <div class="howTo"><b>How to play</b><br/>🕹️ Left joystick — move (push far to sprint)<br/>⬆ Right button — jump<br/>👆 Drag screen — move camera · zoom in ⚙️ Settings<br/>Reach the gold FINISH gate. Green pads are checkpoints.</div>
   <button class="setBtn danger" id="leaveBtn">⏏ Leave game</button>
  </div></div>
  <div class="gamePopup" id="farmPopup"><div class="panel">
@@ -1400,9 +1406,9 @@ function addChatMsg(html){
 }
 function syncGameSettingsUI(){
   $("camSens").value = gameSettings.sens;
-  gameSettings.zoom = gvZoom(gameSettings.zoom);
-  var zr = $("zoomRange"); if (zr) zr.value = gameSettings.zoom;
-  var zv = $("zoomVal"); if (zv) zv.textContent = gameSettings.zoom.toFixed(1);
+  gameSettings.zoomPct = gvZoomPct(gameSettings.zoomPct);
+  var zr = $("zoomRange"); if (zr) zr.value = gameSettings.zoomPct;
+  var zv = $("zoomVal"); if (zv) zv.textContent = gameSettings.zoomPct + "%";
   $("invertToggle").classList.toggle("on", !!gameSettings.invert);
   $("musicToggle").classList.toggle("on", !!gameSettings.music);
   $("soundToggle").classList.toggle("on", !!gameSettings.sound);
@@ -1427,7 +1433,7 @@ function openPopup(id){
   $(id).classList.add("open"); popupOpen = true;
   joy.x = 0; joy.y = 0; keys.jump = false;
   if (id === "chatPopup") { chatSeen = true; $("chatDot").style.display = "none";
-    setTimeout(function(){ try { $("chatInput").focus(); } catch(e) {} }, 60); }
+    /* No autofocus: keyboard opens only when the player taps the input. */ }
   if (id === "settingsPopup") syncGameSettingsUI();
 }
 function closePopups(){
@@ -1456,8 +1462,8 @@ $("chatInput").addEventListener("keydown", function(e){
 });
 addChatMsg("<b>GameVerse:</b> Welcome! Tap ⚙️ for settings, restart or leave.");
 $("camSens").oninput = function(){ gameSettings.sens = Number(this.value) || 1; saveGameSettings(); };
-$("zoomRange").oninput = function(){ gameSettings.zoom = gvZoom(this.value);
-  $("zoomVal").textContent = gameSettings.zoom.toFixed(1); saveGameSettings(); };
+$("zoomRange").oninput = function(){ gameSettings.zoomPct = gvZoomPct(this.value);
+  $("zoomVal").textContent = gameSettings.zoomPct + "%"; saveGameSettings(); };
 $("qualitySel").onchange = function(){ gameSettings.quality = this.value; adapt.level = 0; adapt.dpr = 1; adapt.cull = 1; saveGameSettings(); resize(); syncGameSettingsUI(); };
 on("autoQualityToggle", function(){
   gameSettings.autoQuality = gameSettings.autoQuality === false;
@@ -1492,7 +1498,7 @@ var joy = { x:0, y:0, active:false };
 var cam = { yaw:0, pitch:0.32, dist:9.5, x:0, y:0, z:0, init:false };
 var P = { walk:6.2, sprint:9, grav:22, jump:8.6, half:0.35, height:1.8 };
 var frameDt = 0.016, popupOpen = false;
-var gameSettings = { sens:1, music:true, sound:true, quality:"high", invert:false, autoQuality:true, zoom:9.5, profiler:false };
+var gameSettings = { sens:1, music:true, sound:true, quality:"high", invert:false, autoQuality:true, zoomPct:100, profiler:false };
 try { var _gs = JSON.parse(localStorage.getItem("gv_game_settings") || "{}");
   for (var _k in gameSettings) if (_gs[_k] !== undefined) gameSettings[_k] = _gs[_k]; } catch(e) {}
 function saveGameSettings(){ try { localStorage.setItem("gv_game_settings", JSON.stringify(gameSettings)); } catch(e) {} }
@@ -1561,8 +1567,13 @@ function checkpoints(){ return scene._cps || []; }
    Protected Boy/Girl movement/animation/model are untouched. */
 /* GV4-PURE-START */
 function gvNum(v, d){ v = Number(v); return isFinite(v) ? v : d; }
-function gvZoom(v){ v = Number(v); if (!isFinite(v) || v <= 0) v = 9.5;
-  return Math.max(4, Math.min(14, v)); } // engine camera distance, metres
+/* Camera zoom is a player setting in percent: 100% = the default
+   5 m distance, 200% = twice as close (2.5 m), 50% = twice as far
+   (10 m). Settings slider only - no pinch/wheel zoom on screen. */
+function gvZoomPct(v){ v = Number(v); if (!isFinite(v) || v <= 0) v = 100;
+  return Math.max(50, Math.min(200, Math.round(v / 5) * 5)); }
+function gvCamDist(pct){ return 5 * 100 / gvZoomPct(pct); }
+function gvZoom(v){ return gvCamDist(v); } // legacy alias: percent in, metres out
 var GV_TEX = { none:0, grass:1, brick:2, wood:3, stone:4, metal:5, water:6, lava:7, checker:8 };
 function gvTexId(t){ return GV_TEX[String(t || "none").toLowerCase()] || 0; }
 function gvHexRgb(hex, dflt){
@@ -1751,7 +1762,8 @@ function farmNormConfig(raw, objects){
     p = (p && typeof p === "object") ? p : {};
     var id = String(p.id != null ? p.id : "plot" + i);
     if (seen[id]) return; seen[id] = true;
-    plots.push({ id:id, x:gvNum(p.x, 0), y:gvNum(p.y, 0), z:gvNum(p.z, 0) });
+    plots.push({ id:id, x:gvNum(p.x, 0), y:gvNum(p.y, 0), z:gvNum(p.z, 0),
+      locked:!!p.locked, price:farmCount(p.price) });
   });
   if (!plots.length) objs.forEach(function(o){
     if (o.type !== "plot" || seen[o.id]) return; seen[o.id] = true;
@@ -1768,6 +1780,11 @@ function farmNormConfig(raw, objects){
       growthSec:Math.max(1, gvNum(c.growthSec, 60)),
       yield:Math.max(1, farmCount(c.yield == null ? 1 : c.yield)),
       color:(c.color != null ? String(c.color) : "#22c55e"),
+      shape:(["round","long","bunch","spiky","leafy","tall"].indexOf(c.shape) >= 0
+        ? c.shape : "round"),
+      premium:!!c.premium,
+      tier:(["rare","epic","legendary","mythic"].indexOf(c.tier) >= 0
+        ? c.tier : "common"),
       unlockLevel:Math.max(1, farmCount(c.unlockLevel == null ? 1 : c.unlockLevel)) });
   });
   return { enabled:true,
@@ -1785,11 +1802,25 @@ function farmCrop(cfg, id){
   return null;
 }
 function farmEmptyPlot(){
-  return { state:"empty", cropId:null, plantedAt:null, watered:false, wateredAt:null };
+  return { state:"empty", cropId:null, plantedAt:null, watered:false,
+           wateredAt:null, mutation:null };
+}
+/* Rare crop mutations rolled at planting: golden 3% (sells x5, gold
+   glow), diamond 0.5% (sells x20, cyan sparkle). rng injectable so
+   rates are deterministically testable. */
+var FARM_MUTATION = { golden:{ rate:0.03, mult:5 },
+                      diamond:{ rate:0.005, mult:20 } };
+function farmRollMutation(rng){
+  var r = (typeof rng === "function" ? rng : Math.random)();
+  if (r < FARM_MUTATION.diamond.rate) return "diamond";
+  if (r < FARM_MUTATION.diamond.rate + FARM_MUTATION.golden.rate) return "golden";
+  return null;
 }
 function farmNormState(raw, cfg){
   var st = { coins:0, seeds:{}, cropsInv:{}, plots:{}, xp:0, level:1,
-             starterGranted:false, tutorialStep:0 };
+             starterGranted:false, tutorialStep:0,
+             equip:[null, null], held:null, unlockedPlots:null,
+             mutInv:{ golden:{}, diamond:{} } };
   if (raw && typeof raw === "object") {
     st.coins = farmCount(raw.coins);
     st.xp = farmCount(raw.xp);
@@ -1804,6 +1835,8 @@ function farmNormState(raw, cfg){
     Object.keys(rp).forEach(function(id){
       var p = (rp[id] && typeof rp[id] === "object") ? rp[id] : {};
       var plot = farmEmptyPlot();
+      if (p.mutation === "golden" || p.mutation === "diamond")
+        plot.mutation = p.mutation;
       if (p.state === "prepared") plot.state = "prepared";
       else if (p.state === "planted" && p.cropId != null &&
                isFinite(Number(p.plantedAt)) && Number(p.plantedAt) > 0) {
@@ -1815,13 +1848,56 @@ function farmNormState(raw, cfg){
       }
       st.plots[id] = plot;
     });
+    if (Array.isArray(raw.equip)) st.equip = [0, 1].map(function(i){
+      var e = raw.equip[i];
+      if (!e || typeof e !== "object") return null;
+      if (e.kind === "seed" && e.cropId != null)
+        return { kind:"seed", cropId:String(e.cropId) };
+      if (e.kind === "tool" && ["hoe","water","basket"].indexOf(e.tool) >= 0)
+        return { kind:"tool", tool:e.tool };
+      return null;
+    });
+    st.held = (raw.held === 0 || raw.held === 1) && st.equip[raw.held]
+      ? raw.held : null;
+    if (Array.isArray(raw.unlockedPlots))
+      st.unlockedPlots = raw.unlockedPlots.map(String);
+    var mi = (raw.mutInv && typeof raw.mutInv === "object") ? raw.mutInv : {};
+    ["golden", "diamond"].forEach(function(m){
+      var src = (mi[m] && typeof mi[m] === "object") ? mi[m] : {};
+      Object.keys(src).forEach(function(id){
+        var n = farmCount(src[id]); if (n > 0) st.mutInv[m][id] = n; });
+    });
   }
   if (!st.starterGranted) { // starting coins granted exactly once
     st.coins += cfg ? cfg.startingCoins : 500;
     st.starterGranted = true;
   }
+  if (!Array.isArray(st.unlockedPlots)) {
+    // Start with a small field: only plots the scene leaves unlocked.
+    // A plot already planted in an old save stays unlocked (no loss).
+    st.unlockedPlots = cfg ? cfg.plots.filter(function(pl){
+      return !pl.locked || (st.plots[pl.id]
+        && st.plots[pl.id].state === "planted");
+    }).map(function(pl){ return pl.id; }) : [];
+  }
   st.level = farmLevel(st.xp);
   return st;
+}
+function farmPlotUnlocked(st, cfg, id){
+  var pl = cfg ? cfg.plots.filter(function(q){ return q.id === String(id); })[0] : null;
+  if (pl && !pl.locked) return true;
+  return !!(st && Array.isArray(st.unlockedPlots)
+    && st.unlockedPlots.indexOf(String(id)) >= 0);
+}
+function farmBuyPlot(st, cfg, id){
+  var pl = cfg ? cfg.plots.filter(function(q){ return q.id === String(id); })[0] : null;
+  if (!pl) return { ok:false, code:"no_plot" };
+  if (farmPlotUnlocked(st, cfg, id)) return { ok:false, code:"already_unlocked" };
+  if (st.coins < pl.price) return { ok:false, code:"no_coins", price:pl.price };
+  st.coins -= pl.price;
+  if (!Array.isArray(st.unlockedPlots)) st.unlockedPlots = [];
+  st.unlockedPlots.push(pl.id);
+  return { ok:true, price:pl.price };
 }
 function farmPlotState(st, id){
   return (st && st.plots && st.plots[id]) || farmEmptyPlot();
@@ -1862,22 +1938,27 @@ function farmGainXp(st, amount){
   st.level = farmLevel(st.xp);
   return st.level > before ? st.level : 0; // new level, or 0
 }
-function farmPrepare(st, id){
+function farmPrepare(st, id, cfg){
+  if (cfg && !farmPlotUnlocked(st, cfg, id))
+    return { ok:false, code:"locked_plot" };
   var plot = farmEnsurePlot(st, id);
   if (plot.state !== "empty") return { ok:false, code:"not_empty" };
   plot.state = "prepared"; plot.cropId = null; plot.plantedAt = null;
   plot.watered = false; plot.wateredAt = null;
   return { ok:true };
 }
-function farmPlant(st, cfg, id, cropId, now){
+function farmPlant(st, cfg, id, cropId, now, rng){
   var plot = farmEnsurePlot(st, id), crop = farmCrop(cfg, cropId);
   if (!crop) return { ok:false, code:"no_crop" };
+  if (!farmPlotUnlocked(st, cfg, id)) return { ok:false, code:"locked_plot" };
   if (plot.state !== "prepared") return { ok:false, code:"not_prepared" };
   if (!(st.seeds[crop.id] > 0)) return { ok:false, code:"no_seed" };
   st.seeds[crop.id]--; if (!st.seeds[crop.id]) delete st.seeds[crop.id];
   plot.state = "planted"; plot.cropId = crop.id; plot.plantedAt = now;
   plot.watered = false; plot.wateredAt = null;
-  return { ok:true, crop:crop, leveled:farmGainXp(st, 2) };
+  plot.mutation = farmRollMutation(rng);
+  return { ok:true, crop:crop, mutation:plot.mutation,
+           leveled:farmGainXp(st, 2) };
 }
 function farmWater(st, id, now){
   var plot = farmEnsurePlot(st, id);
@@ -1890,9 +1971,15 @@ function farmHarvest(st, cfg, id, now){
   var plot = farmEnsurePlot(st, id), crop = farmCrop(cfg, plot.cropId);
   if (plot.state !== "planted" || !crop) return { ok:false, code:"not_planted" };
   if (!farmReady(plot, crop, now)) return { ok:false, code:"not_ready" };
-  st.cropsInv[crop.id] = (st.cropsInv[crop.id] || 0) + crop.yield;
+  var mut = (plot.mutation === "golden" || plot.mutation === "diamond")
+    ? plot.mutation : null;
+  if (mut) {
+    if (!st.mutInv) st.mutInv = { golden:{}, diamond:{} };
+    st.mutInv[mut][crop.id] = (st.mutInv[mut][crop.id] || 0) + crop.yield;
+  } else st.cropsInv[crop.id] = (st.cropsInv[crop.id] || 0) + crop.yield;
   st.plots[id] = farmEmptyPlot();
-  return { ok:true, crop:crop, amount:crop.yield, leveled:farmGainXp(st, 10) };
+  return { ok:true, crop:crop, amount:crop.yield, mutation:mut,
+           leveled:farmGainXp(st, 10) };
 }
 function farmBuy(st, cfg, cropId){
   var crop = farmCrop(cfg, cropId);
@@ -1917,17 +2004,56 @@ function farmSell(st, cfg, cropId, count){
   return { ok:true, crop:crop, amount:n, earned:earned,
            leveled:farmGainXp(st, n) }; // +1 XP per crop sold
 }
+function farmSellMutation(st, cfg, mutation, cropId, count){
+  var crop = farmCrop(cfg, cropId);
+  if (!crop || !FARM_MUTATION[mutation]) return { ok:false, code:"no_crop" };
+  if (!st.mutInv) st.mutInv = { golden:{}, diamond:{} };
+  var owned = st.mutInv[mutation][crop.id] || 0;
+  var n = count === "all" ? owned : Math.min(farmCount(count), owned);
+  if (n <= 0) return { ok:false, code:"none_owned", crop:crop };
+  st.mutInv[mutation][crop.id] = owned - n;
+  if (!st.mutInv[mutation][crop.id]) delete st.mutInv[mutation][crop.id];
+  var earned = n * crop.sellPrice * FARM_MUTATION[mutation].mult;
+  st.coins += earned;
+  return { ok:true, crop:crop, amount:n, earned:earned, mutation:mutation,
+           leveled:farmGainXp(st, n) };
+}
+/* Equip: 2 slots (seed or tool). Tapping a slot holds/unequips it;
+   the held item is drawn in the character's hand and used by the
+   interact action on a plot. */
+function farmSetEquip(st, slot, item){
+  if (slot !== 0 && slot !== 1) return { ok:false, code:"bad_slot" };
+  st.equip[slot] = item || null;
+  if (!item && st.held === slot) st.held = null;
+  return { ok:true };
+}
+function farmToggleHeld(st, slot){
+  if (slot !== 0 && slot !== 1 || !st.equip[slot])
+    return { ok:false, code:"empty_slot" };
+  st.held = st.held === slot ? null : slot;
+  return { ok:true, held:st.held, item:st.equip[slot] };
+}
+function farmHeldItem(st){
+  return (st && (st.held === 0 || st.held === 1))
+    ? st.equip[st.held] : null;
+}
 function farmOwnedSeeds(st, cfg){
   if (!cfg) return [];
   return cfg.crops.filter(function(c){ return st.seeds[c.id] > 0; })
     .map(function(c){ return { crop:c, count:st.seeds[c.id] }; });
 }
 /* FARM-PURE-END */
+if (typeof window !== "undefined") window.__gvTest = {
+  zoomPct:gvZoomPct, camDist:gvCamDist };
 if (typeof window !== "undefined") window.__farmTest = {
   normConfig:farmNormConfig, normState:farmNormState, level:farmLevel,
   progress:farmProgress, stage:farmStage, ready:farmReady,
   remainingSec:farmRemainingSec, prepare:farmPrepare, plant:farmPlant,
   water:farmWater, harvest:farmHarvest, buy:farmBuy, sell:farmSell,
+  sellMutation:farmSellMutation, rollMutation:farmRollMutation,
+  mutation:FARM_MUTATION, buyPlot:farmBuyPlot,
+  plotUnlocked:farmPlotUnlocked, setEquip:farmSetEquip,
+  toggleHeld:farmToggleHeld, heldItem:farmHeldItem,
   ownedSeeds:farmOwnedSeeds, crop:farmCrop, plotState:farmPlotState };
 function sceneObjects(){ return scene._objs || []; }
 function prepareSceneRuntime(){ // (re)build v4 runtime state; safe on restart
@@ -1992,8 +2118,9 @@ function prepareSceneRuntime(){ // (re)build v4 runtime state; safe on restart
   game.maxLives = (r && r.lives != null) ? r.lives : null;
   game.lives = game.maxLives != null ? game.maxLives : 3;
   game.showScore = scene._collectTotal > 0 || !!(r && r.scoreTarget);
-  game.showLives = !!(r && r.lives != null) || scene._objs.some(function(o){
-    return o.logic && (o.logic.onTouch === "damage" || o.logic.onTouch === "heal"); });
+  game.showLives = !(scene.farming && scene.farming.enabled)
+    && (!!(r && r.lives != null) || scene._objs.some(function(o){
+    return o.logic && (o.logic.onTouch === "damage" || o.logic.onTouch === "heal"); }));
   if (r && r.timerSec > 0) game.started = true; // countdown runs from entry
   updateObjStates();
   updateHud();
@@ -2101,41 +2228,74 @@ function farmInit(saveFarm, fresh){
     if (ready) farmCfg.plots.forEach(function(p){ farmReadySeen[p.id] = true; });
   }, 650);
 }
-function farmOwner(){
-  return (farmCfg && farmCfg.ownerName)
-    || (currentGame && currentGame.developer_username) || "Farm";
-}
 var FARM_CROP_ICON = { carrot:"🥕", potato:"🥔", tomato:"🍅", wheat:"🌾",
   corn:"🌽", cabbage:"🥬", strawberry:"🍓", pumpkin:"🎃",
-  sunflower:"🌻", watermelon:"🍉" };
+  sunflower:"🌻", watermelon:"🍉", pineapple:"🍍", grape:"🍇",
+  mango:"🥭", dragonfruit:"🐉", coffee:"☕", saffron:"🪻",
+  goldenapple:"🍎", crystalberry:"💎", starfruit:"⭐", moonmelon:"🌙",
+  dragonpepper:"🌶️", rainbowcorn:"🌈", phoenixflower:"🔥",
+  emeraldgrape:"🍇", royalsaffron:"👑", diamondrose:"🌹",
+  cosmicpumpkin:"🎃", auroraberry:"🌌" };
+var FARM_TIER_LABEL = { rare:"💙 RARE", epic:"💜 EPIC",
+  legendary:"🧡 LEGENDARY", mythic:"🌌 MYTHIC" };
+var FARM_TOOL_ICON = { hoe:"⛏️", water:"💧", basket:"🧺" };
+var FARM_TOOL_NAME = { hoe:"Hoe", water:"Watering Can", basket:"Basket" };
+function farmEquipLabel(item){
+  if (!item) return { icon:"＋", text:"" };
+  if (item.kind === "tool")
+    return { icon:FARM_TOOL_ICON[item.tool] || "🧰", text:"" };
+  var c = farmCrop(farmCfg, item.cropId);
+  return { icon:FARM_CROP_ICON[item.cropId] || "🌱",
+           text:"🌱" + (farmState.seeds[item.cropId] || 0),
+           name:c ? c.name : item.cropId };
+}
 function farmUpdateHud(){
   var hud = $("farmHud"), bar = $("farmHotbar"); if (!hud) return;
+  var hc = $("hudCenter");
   if (!farmCfg || !farmState) {
-    hud.style.display = "none"; if (bar) bar.style.display = "none"; return;
+    hud.style.display = "none"; if (bar) bar.style.display = "none";
+    if (hc) hc.style.display = ""; return;
   }
+  if (hc) hc.style.display = "none"; // no timer/health bar while farming
   hud.style.display = "flex";
-  $("farmCoinsChip").textContent = "🪙 " + farmState.coins + " " + farmCfg.currencyName;
-  $("farmLevelChip").textContent = "⭐ Lv " + farmLevel(farmState.xp) +
-    " · " + (farmState.xp % 100) + "/100 XP";
-  if (bar) { // inventory hotbar: coins box + one box per crop (seeds/crops)
-    var html = '<button class="hotBox" data-hot="inv" aria-label="Farm coins, open inventory">'
-      + '<span class="hi">🪙</span><span class="hc">' + farmState.coins + "</span></button>";
-    farmCfg.crops.forEach(function(c){
-      var seeds = farmState.seeds[c.id] || 0, crops = farmState.cropsInv[c.id] || 0;
-      if (!seeds && !crops) return;
-      html += '<button class="hotBox" data-hot="inv" aria-label="'
-        + esc(c.name) + ', open inventory"><span class="hi">'
-        + (FARM_CROP_ICON[c.id] || "🌱") + '</span><span class="hc">'
-        + (seeds ? "🌱" + seeds : "") + (seeds && crops ? " " : "")
-        + (crops ? "🧺" + crops : "") + "</span></button>";
-    });
-    html += '<button class="hotBox" data-hot="inv" aria-label="Open farm bag">'
-      + '<span class="hi">🎒</span><span class="hc">Bag</span></button>';
+  $("farmCoinsChip").textContent = "🪙 " + farmState.coins; // icon + number only
+  $("farmLevelChip").textContent = "⭐ Lv " + farmLevel(farmState.xp);
+  var fill = $("farmXpFill");
+  if (fill) fill.style.width = (farmState.xp % 100) + "%";
+  if (!farmState.equip[0] && !farmState.equip[1]) {
+    farmState.equip = [{ kind:"tool", tool:"hoe" },
+                       { kind:"tool", tool:"water" }];
+  }
+  if (bar) { // exactly 3 slots: 2 equip slots + bag (no coin slot)
+    var mutBadge = "";
+    var mutCount = ["golden","diamond"].reduce(function(n, m){
+      return n + Object.keys(farmState.mutInv[m] || {}).reduce(
+        function(a, id){ return a + farmState.mutInv[m][id]; }, 0);
+    }, 0);
+    if (mutCount) mutBadge = '<span class="hb">✨</span>';
+    var html = [0, 1].map(function(slot){
+      var item = farmState.equip[slot], lab = farmEquipLabel(item);
+      return '<button class="hotBox' + (item ? "" : " empty")
+        + (farmState.held === slot ? " held" : "")
+        + '" data-equip-slot="' + slot + '" aria-label="Equip slot '
+        + (slot + 1) + '"><span class="hi">' + lab.icon
+        + '</span><span class="hc">' + lab.text + "</span></button>";
+    }).join("")
+      + '<button class="hotBox" data-hot="inv" aria-label="Open farm bag">'
+      + mutBadge + '<span class="hi">🎒</span><span class="hc">Bag</span></button>';
     if (bar.innerHTML !== html) {
       bar.innerHTML = html;
-      Array.prototype.forEach.call(bar.querySelectorAll("[data-hot]"), function(el){
-        el.onclick = function(){ openFarmPanel("inventory"); };
-      });
+      Array.prototype.forEach.call(
+        bar.querySelectorAll("[data-equip-slot]"), function(el){
+          el.onclick = function(){
+            var slot = Number(el.getAttribute("data-equip-slot"));
+            var r = farmToggleHeld(farmState, slot);
+            if (!r.ok) { openFarmPanel("inventory"); return; }
+            farmSave(); farmUpdateHud(); farmUpdatePrompt();
+          };
+        });
+      Array.prototype.forEach.call(bar.querySelectorAll("[data-hot]"),
+        function(el){ el.onclick = function(){ openFarmPanel("inventory"); }; });
     }
     bar.style.display = "flex";
   }
@@ -2143,21 +2303,25 @@ function farmUpdateHud(){
 function farmNearTarget(){
   if (!farmCfg || !game) return null;
   var best = null;
-  function consider(kind, id, pt){
+  function consider(kind, id, pt, radius){
     if (!pt) return;
     var d = Math.hypot(game.x - pt.x, game.z - pt.z);
-    if (d <= 3.5 && Math.abs(game.y - pt.y) <= 4.5 &&
+    if (d <= (radius || 3.5) && Math.abs(game.y - pt.y) <= 4.5 &&
         (!best || d < best.dist - 0.001))
       best = { kind:kind, id:id, point:pt, dist:d };
   }
-  farmCfg.plots.forEach(function(p){ consider("plot", p.id, p); });
+  farmCfg.plots.forEach(function(p){ consider("plot", p.id, p, 2.1); });
   consider("shop", null, farmCfg.shop);
   consider("market", null, farmCfg.market);
   return best;
 }
 function farmPromptLabel(near, now){
-  if (near.kind === "shop") return "🏪 " + farmOwner() + "'s STORE — Open";
-  if (near.kind === "market") return "💰 " + farmOwner() + "'s Market — Sell";
+  if (near.kind === "shop") return "🏪 STORE";
+  if (near.kind === "market") return "💰 SELL STORE";
+  if (!farmPlotUnlocked(farmState, farmCfg, near.id)) {
+    var pl = farmCfg.plots.filter(function(q){ return q.id === near.id; })[0];
+    return "🔒 Buy Plot · 🪙 " + (pl ? pl.price : 0);
+  }
   var ps = farmPlotState(farmState, near.id);
   if (ps.state === "empty") return "⛏️ Prepare Soil";
   if (ps.state === "prepared") return "🌱 Plant Seed";
@@ -2232,8 +2396,25 @@ function farmInteract(){
   if (near.kind === "shop") { openFarmPanel("shop"); return; }
   if (near.kind === "market") { openFarmPanel("market"); return; }
   var now = Date.now(), ps = farmPlotState(farmState, near.id), r, tmsg;
+  if (!farmPlotUnlocked(farmState, farmCfg, near.id)) {
+    r = farmBuyPlot(farmState, farmCfg, near.id);
+    if (r.ok) { toast("🔓 Plot unlocked! -" + r.price + " 🪙"); farmAfterAction(); }
+    else toast("🪙 Need " + r.price + " coins for this plot");
+    return;
+  }
+  var held = farmHeldItem(farmState);
+  if (ps.state === "prepared" && held && held.kind === "seed") {
+    r = farmPlant(farmState, farmCfg, near.id, held.cropId, now);
+    if (r.ok) { delete farmReadySeen[near.id];
+      tmsg = farmTutorial("plant");
+      toast((tmsg || ("🌱 Planted " + r.crop.name + "!"))
+        + (r.mutation ? " ✨ " + r.mutation + "!" : "")
+        + farmLevelSuffix(r.leveled)); farmAfterAction(); }
+    else toast("🌱 No " + held.cropId + " seeds left — walk to STORE 🏪");
+    return;
+  }
   if (ps.state === "empty") {
-    r = farmPrepare(farmState, near.id);
+    r = farmPrepare(farmState, near.id, farmCfg);
     if (r.ok) { tmsg = farmTutorial("prepare");
       toast(tmsg || "⛏️ Soil prepared!"); farmAfterAction(); }
   } else if (ps.state === "prepared") {
@@ -2243,8 +2424,10 @@ function farmInteract(){
   } else if (farmReady(ps, farmCrop(farmCfg, ps.cropId), now)) {
     r = farmHarvest(farmState, farmCfg, near.id, now);
     if (r.ok) { delete farmReadySeen[near.id]; tmsg = farmTutorial("harvest");
-      toast((tmsg || ("🌾 Harvested +" + r.amount + " " + r.crop.name + "!")) +
-        farmLevelSuffix(r.leveled)); farmAfterAction(); }
+      toast((tmsg || ("🌾 Harvested +" + r.amount + " " + r.crop.name + "!"))
+        + (r.mutation ? " ✨ " + r.mutation.toUpperCase() + " ×"
+           + FARM_MUTATION[r.mutation].mult + "!" : "")
+        + farmLevelSuffix(r.leveled)); farmAfterAction(); }
   } else if (!ps.watered) {
     r = farmWater(farmState, near.id, now);
     if (r.ok) { tmsg = farmTutorial("water");
@@ -2259,14 +2442,16 @@ function farmInteract(){
 function farmCropRow(crop, rightHtml, sub){
   return '<div class="farmRow"><span class="farmDot" style="background:' +
     farmSafeColor(crop.color) + '"></span><span class="grow"><b>' +
-    esc(crop.name) + '</b><small>' + sub + '</small></span>' + rightHtml + '</div>';
+    esc(crop.name) + (crop.tier && crop.tier !== "common"
+      ? " " + (FARM_TIER_LABEL[crop.tier] || "") : "")
+    + '</b><small>' + sub + '</small></span>' + rightHtml + '</div>';
 }
 function renderFarmPanel(){
   if (!farmCfg || !farmState) return;
   var title = $("farmPanelTitle"), body = $("farmPanelBody"), cur = farmCfg.currencyName;
   var lvl = farmLevel(farmState.xp), html = "";
   if (farmPanelMode === "shop") {
-    title.textContent = "🏪 " + farmOwner() + "'s STORE";
+    title.textContent = "🏪 STORE";
     html = '<p class="farmSub">🪙 ' + farmState.coins + " " + esc(cur) +
       " · ⭐ Lv " + lvl + " — buy seeds, plant them, sell the harvest.</p>";
     html += farmCfg.crops.length ? farmCfg.crops.map(function(c){
@@ -2280,7 +2465,7 @@ function renderFarmPanel(){
         " · Owned seeds: " + (farmState.seeds[c.id] || 0));
     }).join("") : '<div class="farmEmpty">No crops in this game yet.</div>';
   } else if (farmPanelMode === "market") {
-    title.textContent = "💰 " + farmOwner() + "'s Market";
+    title.textContent = "💰 SELL STORE";
     var owned = farmCfg.crops.filter(function(c){ return farmState.cropsInv[c.id] > 0; });
     html = '<p class="farmSub">🪙 ' + farmState.coins + " " + esc(cur) +
       " — sell harvested crops here.</p>";
@@ -2292,6 +2477,19 @@ function renderFarmPanel(){
         "×" + n + " in bag · " + c.sellPrice + " " + esc(cur) + " each · All = " +
         (n * c.sellPrice) + " " + esc(cur));
     }).join("") : '<div class="farmEmpty">🎒 No crops to sell yet.<br/>Plant seeds, water them, then harvest.</div>';
+    ["golden", "diamond"].forEach(function(m){
+      farmCfg.crops.filter(function(c){
+        return farmState.mutInv[m][c.id] > 0; }).forEach(function(c){
+        var n = farmState.mutInv[m][c.id];
+        var each = c.sellPrice * FARM_MUTATION[m].mult;
+        html += farmCropRow(c,
+          '<button class="farmBtn" data-farm-sellmut="' + m + ":" + esc(c.id)
+            + '">Sell All</button>',
+          (m === "golden" ? "✨ GOLDEN" : "💎 DIAMOND") + " ×" + n
+            + " · " + each + " " + esc(cur) + " each · All = "
+            + (n * each) + " " + esc(cur));
+      });
+    });
   } else if (farmPanelMode === "seed") {
     title.textContent = "🌱 Plant a Seed";
     var seeds = farmOwnedSeeds(farmState, farmCfg);
@@ -2302,7 +2500,7 @@ function renderFarmPanel(){
         "×" + s.count + " seeds · Grows " + farmFmtTime(s.crop.growthSec) +
         " · Sells " + s.crop.sellPrice + " " + esc(cur));
     }).join("") : '<div class="farmEmpty">No seeds yet.</div>' +
-      '<p class="farmSub">🏪 Walk to ' + esc(farmOwner()) + "'s STORE to buy seeds.</p>";
+      '<p class="farmSub">🏪 Walk to STORE to buy seeds.</p>';
   } else { // inventory
     title.textContent = "🎒 Farm Bag";
     html = '<p class="farmSub">🪙 ' + farmState.coins + " " + esc(cur) +
@@ -2310,17 +2508,43 @@ function renderFarmPanel(){
       '<div class="farmXpBar"><i style="width:' + (farmState.xp % 100) + '%"></i></div>' +
       '<p class="farmSub">' + (farmState.xp % 100) + "/100 XP to Level " + (lvl + 1) + "</p>";
     var seedRows = farmCfg.crops.filter(function(c){ return farmState.seeds[c.id] > 0; })
-      .map(function(c){ return farmCropRow(c, "<b>×" + farmState.seeds[c.id] + "</b>",
+      .map(function(c){ return farmCropRow(c,
+        "<b>×" + farmState.seeds[c.id] + "</b>"
+          + '<button class="farmBtn ghost" data-farm-equip-seed="'
+          + esc(c.id) + '">Equip</button>',
         "Seeds · Grows " + farmFmtTime(c.growthSec)); }).join("");
+    var toolRows = ["hoe", "water", "basket"].map(function(t){
+      return '<div class="farmRow"><span class="farmDot" style="background:#fef3c7">'
+        + '</span><span class="grow"><b>' + FARM_TOOL_ICON[t] + " "
+        + FARM_TOOL_NAME[t] + '</b><small>Tap its slot to hold it</small></span>'
+        + '<button class="farmBtn ghost" data-farm-equip-tool="' + t
+        + '">Equip</button></div>';
+    }).join("");
+    var mutRows = "";
+    ["golden", "diamond"].forEach(function(m){
+      farmCfg.crops.filter(function(c){
+        return farmState.mutInv[m][c.id] > 0; }).forEach(function(c){
+        mutRows += farmCropRow(c,
+          "<b>×" + farmState.mutInv[m][c.id] + "</b>",
+          (m === "golden" ? "✨ GOLDEN" : "💎 DIAMOND")
+            + " · Sells " + (c.sellPrice * FARM_MUTATION[m].mult)
+            + " " + esc(cur) + " each at SELL STORE");
+      });
+    });
+    var unlockedCount = farmCfg.plots.filter(function(pl){
+      return farmPlotUnlocked(farmState, farmCfg, pl.id); }).length;
     var cropRows = farmCfg.crops.filter(function(c){ return farmState.cropsInv[c.id] > 0; })
       .map(function(c){ return farmCropRow(c, "<b>×" + farmState.cropsInv[c.id] + "</b>",
         "Harvested · Sells " + c.sellPrice + " " + esc(cur) + " each"); }).join("");
-    html += "<h3 style='margin:12px 0 2px'>🌱 Seeds</h3>" +
-      (seedRows || '<div class="farmEmpty">No seeds — walk to the STORE 🏪.</div>') +
+    html += "<h3 style='margin:12px 0 2px'>🧰 Tools</h3>" + toolRows +
+      "<h3 style='margin:12px 0 2px'>🌱 Seeds</h3>" +
+      (seedRows || '<div class="farmEmpty">No seeds — walk to STORE 🏪.</div>') +
       "<h3 style='margin:12px 0 2px'>🌾 Crops</h3>" +
       (cropRows || '<div class="farmEmpty">No crops yet — harvest a ready plot.</div>') +
-      '<p class="farmSub">🏪 Buy seeds at ' + esc(farmOwner()) +
-      "'s STORE and sell crops at the Market — walk there and tap the button that appears.</p>";
+      (mutRows ? "<h3 style='margin:12px 0 2px'>✨ Special</h3>" + mutRows : "") +
+      '<p class="farmSub">🟫 Plots: ' + unlockedCount + "/"
+        + farmCfg.plots.length + " unlocked — walk to a 🔒 plot to buy more land.</p>" +
+      '<p class="farmSub">🏪 STORE = buy · 💰 SELL STORE = sell. Walk there and tap the button.</p>';
   }
   body.innerHTML = html;
   Array.prototype.forEach.call(body.querySelectorAll("[data-farm-buy]"), function(el){
@@ -2329,6 +2553,7 @@ function renderFarmPanel(){
       if (!r.ok) { toast(r.code === "locked"
         ? "🔒 " + r.crop.name + " unlocks at Level " + r.crop.unlockLevel
         : "🪙 Not enough " + cur + " for " + r.crop.name + " seeds"); return; }
+      farmSetEquip(farmState, 0, { kind:"seed", cropId:r.crop.id });
       var tmsg = farmTutorial("buy");
       toast(tmsg || ("🌱 Bought 1 " + r.crop.name + " seed · " +
         farmState.coins + " " + cur + " left"));
@@ -2349,6 +2574,37 @@ function renderFarmPanel(){
   }
   bindSell("data-farm-sell1", 1);
   bindSell("data-farm-sellall", "all");
+  Array.prototype.forEach.call(
+    body.querySelectorAll("[data-farm-sellmut]"), function(el){
+      el.onclick = function(){
+        var parts = el.getAttribute("data-farm-sellmut").split(":");
+        var r = farmSellMutation(farmState, farmCfg, parts[0], parts[1], "all");
+        if (!r.ok) { toast("Nothing to sell."); return; }
+        toast("✨ Sold " + r.amount + " " + r.mutation + " " + r.crop.name
+          + " for +" + r.earned + " " + cur + "!"
+          + farmLevelSuffix(r.leveled));
+        farmSave(); farmUpdateHud(); renderFarmPanel();
+      };
+    });
+  function equipInto(item){
+    // Seeds go to slot 1, tools to slot 2 (keeps both ready).
+    var slot = item.kind === "seed" ? 0 : 1;
+    farmSetEquip(farmState, slot, item);
+    farmState.held = slot; // straight into the hand
+    farmSave(); farmUpdateHud();
+    toast("✋ Equipped — tap the slot to put it away");
+    renderFarmPanel();
+  }
+  Array.prototype.forEach.call(
+    body.querySelectorAll("[data-farm-equip-seed]"), function(el){
+      el.onclick = function(){ equipInto({ kind:"seed",
+        cropId:el.getAttribute("data-farm-equip-seed") }); };
+    });
+  Array.prototype.forEach.call(
+    body.querySelectorAll("[data-farm-equip-tool]"), function(el){
+      el.onclick = function(){ equipInto({ kind:"tool",
+        tool:el.getAttribute("data-farm-equip-tool") }); };
+    });
   Array.prototype.forEach.call(body.querySelectorAll("[data-farm-plant]"), function(el){
     el.onclick = function(){
       var r = farmPlant(farmState, farmCfg, farmSeedPlotId,
@@ -2359,7 +2615,9 @@ function renderFarmPanel(){
       delete farmReadySeen[farmSeedPlotId];
       var tmsg = farmTutorial("plant");
       closePopups();
-      toast((tmsg || ("🌱 Planted " + r.crop.name + "!")) + farmLevelSuffix(r.leveled));
+      toast((tmsg || ("🌱 Planted " + r.crop.name + "!"))
+        + (r.mutation ? " ✨ " + r.mutation + "!" : "")
+        + farmLevelSuffix(r.leveled));
       farmAfterAction();
     };
   });
@@ -2478,27 +2736,22 @@ function respawn(){
    presence. Hearing 20u (bands 0-5/5-10/10-15/15-20), subscribe <18u,
    unsubscribe >22u. STUN only (no TURN/SFU yet): strict-NAT pairs may
    fail to connect - status shows that honestly. */
-var voice = { joined:false, muted:true, stream:null, ctx:null, analyser:null,
-  peers:{}, nearby:[], timers:[], speaking:false, status:"" };
-function voiceSetStatus(msg){
-  voice.status = msg || "";
-  var el = $("voiceStatus"); if (!el) return;
-  el.textContent = voice.status;
-  el.style.display = voice.status && state.currentScreen === "gameScreen" ? "block" : "none";
-}
+var voice = { joined:false, joining:false, muted:true, stream:null,
+  ctx:null, analyser:null, peers:{}, nearby:[], timers:[],
+  speaking:false, status:"" };
+/* No label under the mic icon (owner rule): problems surface as a
+   toast only. voiceSetStatus just records state for diagnostics. */
+function voiceSetStatus(msg){ voice.status = msg || ""; }
 function voiceRenderBtn(){
   var b = $("micBtn"); if (!b) return;
   b.classList.toggle("muted", voice.muted || !voice.joined);
+  b.classList.toggle("joining", !!voice.joining);
   b.classList.toggle("live", voice.joined && !voice.muted);
   b.classList.toggle("speaking", voice.speaking && !voice.muted);
   b.setAttribute("aria-label", !voice.joined ? "Join proximity voice"
     : voice.muted ? "Unmute microphone" : "Mute microphone");
 }
-function voiceOnEnterGame(){
-  voiceRenderBtn();
-  if (!state.token || !state.user) voiceSetStatus("🎙 Voice: log in to talk");
-  else voiceSetStatus("🎙 Tap mic — lobby voice only");
-}
+function voiceOnEnterGame(){ voiceRenderBtn(); }
 function voiceVolumeFor(d){ /* mirrors shared-types proximityVolume */
   if (d > 20) return 0; if (d <= 5) return 1; if (d <= 10) return 0.7;
   if (d <= 15) return 0.4; return 0.15;
@@ -2518,11 +2771,12 @@ function voicePresence(){
   }).then(function(d){
     voice.nearby = d.nearby || [];
     voiceSyncPeers();
-    var names = voice.nearby.filter(function(n){ return n.distance <= 20; })
-      .map(function(n){ return n.username + (n.muted ? " 🔇" : ""); });
-    voiceSetStatus(voice.muted ? "🎙 Muted" + (names.length ? " · near: " + names.join(", ") : "")
-      : "🎙 Live" + (names.length ? " · " + names.join(", ") : " · nobody in earshot"));
-  }).catch(function(){ voiceSetStatus("🎙 Voice connection problem"); });
+    voice._presenceOk = true;
+  }).catch(function(){
+    if (voice._presenceOk !== false)
+      toast("🎙 Voice connection problem — mic is on, retrying…");
+    voice._presenceOk = false;
+  });
 }
 function voiceSyncPeers(){
   var seen = {};
@@ -2570,7 +2824,7 @@ function voiceCreatePeer(userId, username){
   };
   pc.onconnectionstatechange = function(){
     if (pc.connectionState === "failed") {
-      voiceSetStatus("🎙 Couldn't connect to " + peer.username + " (network/NAT)");
+      toast("🎙 Couldn't connect to " + peer.username + " (network)");
       voiceClosePeer(userId);
     }
   };
@@ -2634,21 +2888,46 @@ function voiceSpeakingLoop(){
   if (speaking !== voice.speaking) { voice.speaking = speaking; voiceRenderBtn(); }
 }
 function voiceJoin(){
+  if (voice.joining || voice.joined) return;
   if (!state.token || !state.user) {
-    toast("Log in to use proximity voice chat");
-    voiceSetStatus("🎙 Voice: log in to talk"); return;
+    toast("🎙 Log in to use voice chat"); return;
   }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia
       || typeof RTCPeerConnection === "undefined") {
-    toast("Voice chat is not supported on this device");
-    voiceSetStatus("🎙 Voice not supported here"); return;
+    toast("🎙 Voice chat is not supported on this device"); return;
   }
-  voiceSetStatus("🎙 Asking microphone permission…");
-  navigator.mediaDevices.getUserMedia({ audio:{
-      echoCancellation:true, noiseSuppression:true, autoGainControl:true },
-    video:false })
+  voice.joining = true; voiceRenderBtn();
+  /* Bug fix: strict echo/noise constraints reject with
+     OverconstrainedError on some Android WebViews even AFTER the
+     user grants mic permission, so the mic looked dead. Try the
+     nice constraints first, then fall back to plain audio. */
+  function gum(constraints){
+    return navigator.mediaDevices.getUserMedia(
+      { audio:constraints, video:false });
+  }
+  gum({ echoCancellation:true, noiseSuppression:true,
+        autoGainControl:true })
+  .catch(function(err){
+    if (err && (err.name === "OverconstrainedError"
+        || err.name === "ConstraintNotSatisfiedError"
+        || err.name === "NotReadableError"))
+      return gum(true);
+    throw err;
+  })
   .then(function(stream){
-    voice.stream = stream; voice.joined = true; voice.muted = false;
+    var tracks = stream.getAudioTracks();
+    if (!tracks.length) throw { name:"NoAudioTrack" };
+    tracks.forEach(function(t){
+      t.enabled = true;
+      t.onended = function(){
+        if (voice.stream === stream) {
+          voiceLeave();
+          toast("🎙 Microphone stopped — tap mic to rejoin");
+        }
+      };
+    });
+    voice.stream = stream; voice.joined = true;
+    voice.joining = false; voice.muted = false;
     try {
       if (!voice.ctx) voice.ctx = new (window.AudioContext || window.webkitAudioContext)();
       if (voice.ctx.state === "suspended") voice.ctx.resume();
@@ -2656,15 +2935,20 @@ function voiceJoin(){
       voice.analyser = voice.ctx.createAnalyser(); voice.analyser.fftSize = 512;
       src.connect(voice.analyser); /* analyser only, no local playback */
     } catch(e) {}
-    voiceRenderBtn(); voicePresence().then(voicePollSignals); /* lobby presence first: signaling is lobby-scoped */
+    voiceRenderBtn(); voicePresence().then(voicePollSignals);
     voice.timers.push(setInterval(voicePresence, 2000));
     voice.timers.push(setInterval(voicePollSignals, 1500));
     voice.timers.push(setInterval(voiceSpeakingLoop, 150));
-    toast("🎙 Lobby voice on — nearby lobby players can hear you");
-  }).catch(function(){
-    voice.joined = false; voice.muted = true; voiceRenderBtn();
-    voiceSetStatus("🎙 Microphone permission denied");
-    toast("Microphone permission denied — voice stays off");
+    /* No success toast/label: green mic = live (owner rule). */
+  }).catch(function(err){
+    voice.joining = false; voice.joined = false; voice.muted = true;
+    voiceRenderBtn();
+    var name = err && err.name ? err.name : "";
+    toast(name === "NotAllowedError" || name === "SecurityError"
+      ? "🎙 Microphone permission denied — allow it in app settings"
+      : name === "NotFoundError" || name === "NoAudioTrack"
+      ? "🎙 No microphone found on this device"
+      : "🎙 Microphone failed (" + (name || "unknown") + ") — tap to retry");
   });
 }
 function voiceSetMuted(m){
@@ -2678,13 +2962,15 @@ function voiceLeave(){
   voice.timers.forEach(clearInterval); voice.timers = [];
   Object.keys(voice.peers).forEach(voiceClosePeer);
   if (voice.stream) voice.stream.getTracks().forEach(function(t){ t.stop(); });
-  voice.stream = null; voice.joined = false; voice.muted = true;
+  voice.stream = null; voice.joined = false; voice.joining = false;
+  voice.muted = true;
   voice.speaking = false; voice.nearby = [];
   voiceRenderBtn(); voiceSetStatus("");
   if (gid && state.token) api("/api/voice/presence?gameId="
     + encodeURIComponent(gid) + "&roomId=main", { method:"DELETE" }).catch(function(){});
 }
 on("micBtn", function(){
+  if (voice.joining) return; // permission dialog already open
   if (!voice.joined) voiceJoin();
   else voiceSetMuted(!voice.muted);
 });
@@ -2835,11 +3121,13 @@ function step(dt){
     plats.push({ x:so._pos.x, z:so._pos.z, y:bb.minY,
       w:bb.maxX - bb.minX, d:bb.maxZ - bb.minZ, h:so.sy, _obj:so });
   }
-  var sub = Math.max(2, Math.min(8,
-    Math.ceil(Math.abs(game.vy) * dt / 0.22))), sdt = dt / sub, i, p, top;
+  var sub = Math.max(2, Math.min(12, Math.ceil(Math.max(
+    Math.abs(game.vy) * dt / 0.22,
+    Math.hypot(game.vx, game.vz) * dt / 0.09)))), sdt = dt / sub, i, p, top;
   for (var s = 0; s < sub; s++) {
     // Horizontal move + side collision (step-up allowance 0.35).
     game.x += game.vx * sdt; game.z += game.vz * sdt;
+    for (var pass = 0; pass < 2; pass++)
     for (i = 0; i < plats.length; i++) {
       p = plats[i]; top = p.y + p.h;
       if (!overlapXZ(p, game.x, game.z)) continue;
@@ -3523,59 +3811,124 @@ function drawObject(o){
         oBox(0, sy/2 + 0.015, i * sz * 0.28, sx * 0.86, 0.05, sz * 0.13,
              fixedCol("#5f3a1c"));                              // furrows
       break; }
-    case "shop": { // house-like seed shop: awning + sign + crates
-      var wallH2 = sy*0.60, wallY2 = -sy/2 + wallH2/2;
-      oBox(0, wallY2, 0, sx, wallH2, sz, objCol(o, "#fef3c7"));
-      var roofY2 = -sy/2 + wallH2 + sy*0.17;
-      oBox(0, roofY2, sz*0.24, sx*1.12, sy*0.09, sz*0.62, fixedCol("#16a34a"), 0.62);
-      oBox(0, roofY2, -sz*0.24, sx*1.12, sy*0.09, sz*0.62, fixedCol("#15803d"), -0.62);
-      // striped awning over the front (+Z)
-      for (i = 0; i < 6; i++)
-        oBox(-sx*0.42 + i*sx*0.168, -sy/2 + wallH2*0.86, sz/2 + sz*0.13,
-             sx*0.17, 0.07, sz*0.34,
-             fixedCol(i % 2 ? "#ffffff" : "#22c55e"), 0.5);
-      // sign board above the awning with painted lines
-      oBox(0, -sy/2 + wallH2 + sy*0.02, sz/2 + 0.10, sx*0.72, sy*0.20, 0.10,
-           fixedCol("#7c4a21"));
-      oBox(0, -sy/2 + wallH2 + sy*0.02, sz/2 + 0.17, sx*0.62, sy*0.13, 0.04,
+    case "shop": { // STORE: open storefront, counter, shelves, awning
+      var wall = objCol(o, "#fef3c7"), trim = fixedCol("#166534");
+      var floorY = -sy/2;
+      oBox(0, floorY + 0.06, 0, sx*1.04, 0.12, sz*1.04,
+           fixedCol("#d6a35c"));                              // shop floor
+      // Back + side walls only: the front is fully open (storefront).
+      oBox(0, floorY + sy*0.36, -sz/2 + 0.15, sx, sy*0.72, 0.3, wall);
+      [-1,1].forEach(function(sd){
+        oBox(sd*(sx/2 - 0.15), floorY + sy*0.36, 0, 0.3, sy*0.72, sz, wall);
+        oBox(sd*(sx/2 - 0.15), floorY + sy*0.36, sz/2 - 0.15,
+             0.34, sy*0.72, 0.34, trim);                      // front posts
+      });
+      // Flat roof + parapet (commercial, not a house roof).
+      oBox(0, floorY + sy*0.76, 0, sx*1.08, sy*0.09, sz*1.08, trim);
+      oBox(0, floorY + sy*0.86, sz/2 - 0.1, sx*1.08, sy*0.14, 0.22, trim);
+      // Big STORE sign board on the parapet (text via prompt: "STORE").
+      oBox(0, floorY + sy*0.88, sz/2 + 0.06, sx*0.78, sy*0.24, 0.12,
            fixedCol("#fef9c3"));
-      oBox(0, -sy/2 + wallH2 + sy*0.045, sz/2 + 0.20, sx*0.42, 0.06, 0.03,
+      oBox(0, floorY + sy*0.88, sz/2 + 0.14, sx*0.52, sy*0.09, 0.04,
            fixedCol("#166534"));
-      oBox(0, -sy/2 + wallH2 - sy*0.015, sz/2 + 0.20, sx*0.28, 0.06, 0.03,
+      oBox(0, floorY + sy*0.88, sz/2 + 0.14, sx*0.30, sy*0.045, 0.04,
            fixedCol("#65a30d"));
-      oBox(-sx*0.22, -sy/2 + wallH2*0.34, sz/2 + 0.03, sx*0.26, wallH2*0.68, 0.08,
-           fixedCol("#7c4a21"));                                          // door
-      oSph(-sx*0.13, -sy/2 + wallH2*0.34, sz/2 + 0.09, 0.045,0.045,0.045,
-           fixedCol("#fbbf24"), 8);                                       // knob
-      oBox(sx*0.26, wallY2 + wallH2*0.10, sz/2 + 0.03, sx*0.30, wallH2*0.36, 0.07,
-           fixedCol("#7dd3fc"));                                          // window
-      [-1,1].forEach(function(sd){                                        // seed crates
-        oBox(sd*sx*0.38, -sy/2 + 0.26, sz/2 + 0.42, 0.62, 0.52, 0.62,
+      // Striped awning over the open front.
+      for (i = 0; i < 8; i++)
+        oBox(-sx*0.46 + i*sx*0.132, floorY + sy*0.66, sz/2 + sz*0.14,
+             sx*0.135, 0.07, sz*0.36,
+             fixedCol(i % 2 ? "#ffffff" : "#22c55e"), 0.45);
+      // Counter across the front (keeper stands behind it).
+      oBox(0, floorY + sy*0.20, sz/2 - sz*0.16, sx*0.88, sy*0.34, 0.55,
+           fixedCol("#92400e"));
+      oBox(0, floorY + sy*0.39, sz/2 - sz*0.16, sx*0.94, 0.09, 0.75,
+           fixedCol("#d6a35c"));                              // counter top
+      // Seed bags + produce on the counter.
+      var bagCols = ["#f97316","#dc2626","#eab308","#ec4899","#84cc16"];
+      for (i = 0; i < 5; i++) {
+        var bx = -sx*0.34 + i*sx*0.17;
+        oBox(bx, floorY + sy*0.39 + 0.22, sz/2 - sz*0.16,
+             0.42, 0.44, 0.34, fixedCol("#e7c98a"));          // seed bag
+        oSph(bx, floorY + sy*0.39 + 0.5, sz/2 - sz*0.16,
+             0.15, 0.13, 0.15, fixedCol(bagCols[i]), 9);      // crop label
+      }
+      // Shelves on the back wall with jars/bags.
+      for (var sh = 0; sh < 3; sh++) {
+        var shelfY = floorY + sy*(0.28 + sh*0.17);
+        oBox(0, shelfY, -sz/2 + 0.55, sx*0.84, 0.08, 0.5,
+             fixedCol("#92400e"));
+        for (i = 0; i < 6; i++)
+          oBox(-sx*0.36 + i*sx*0.145, shelfY + 0.24, -sz/2 + 0.55,
+               0.36, 0.4, 0.36,
+               fixedCol(bagCols[(i + sh) % bagCols.length]));
+      }
+      // Display plants in pots flanking the entrance.
+      [-1,1].forEach(function(sd){
+        var px = sd*sx*0.42, pz = sz/2 + 0.55;
+        oCyl(px, floorY + 0.3, pz, 0.42, 0.42, 0.6, fixedCol("#b45309"));
+        oSph(px, floorY + 1.05, pz, 0.55, 0.6, 0.55,
+             fixedCol("#22c55e"), 11);
+        oSph(px, floorY + 1.5, pz, 0.2, 0.2, 0.2,
+             fixedCol(sd < 0 ? "#ec4899" : "#facc15"), 9);    // flower
+        // Crates of produce beside the pots.
+        oBox(sd*sx*0.30, floorY + 0.3, sz/2 + 0.5, 0.75, 0.6, 0.75,
              fixedCol("#a16207"));
-        oSph(sd*sx*0.38, -sy/2 + 0.56, sz/2 + 0.42, 0.26, 0.14, 0.26,
-             fixedCol(sd < 0 ? "#f59e0b" : "#84cc16"), 9);                // produce
+        oSph(sd*sx*0.30, floorY + 0.72, sz/2 + 0.5, 0.3, 0.18, 0.3,
+             fixedCol(sd < 0 ? "#f59e0b" : "#84cc16"), 9);
+      });
+      // Hanging lanterns under the awning.
+      [-0.3, 0, 0.3].forEach(function(fx){
+        oSph(fx*sx, floorY + sy*0.58, sz/2 + sz*0.2, 0.14, 0.17, 0.14,
+             fixedCol("#fde68a"), 9);
       });
       break; }
-    case "market": { // stall: posts, counter, crates, striped canopy
+    case "market": { // SELL STORE: market stall, counter, produce, sign
       var post = fixedCol("#7c4a21");
+      oBox(0, -sy/2 + 0.06, 0, sx*1.04, 0.12, sz*1.04,
+           fixedCol("#d6a35c"));                              // stall floor
       [-1,1].forEach(function(sdx){ [-1,1].forEach(function(sdz){
-        oCyl(sdx*sx*0.44, 0, sdz*sz*0.40, 0.09, 0.09, sy, post); }); });
-      oBox(0, -sy/2 + sy*0.34, 0, sx*0.96, sy*0.10, sz*0.88, fixedCol("#a16207")); // counter
-      oBox(0, -sy/2 + sy*0.16, sz*0.30, sx*0.96, sy*0.32, 0.10, fixedCol("#92400e")); // front
-      for (i = 0; i < 6; i++)                                             // canopy stripes
-        oBox(-sx*0.46 + i*sx*0.184, sy/2 - sy*0.06, 0, sx*0.19, 0.08, sz*1.18,
-             fixedCol(i % 2 ? "#ffffff" : "#dc2626"), 0.16);
-      var fruit = ["#ef4444", "#f59e0b", "#84cc16"];
-      for (i = 0; i < 3; i++) {                                           // crates of produce
-        var cx2 = -sx*0.30 + i*sx*0.30;
-        oBox(cx2, -sy/2 + sy*0.34 + 0.28, sz*0.08, sx*0.26, 0.42, sz*0.42,
+        oCyl(sdx*sx*0.46, 0, sdz*sz*0.44, 0.1, 0.1, sy, post); }); });
+      // Back shelf wall with crates.
+      oBox(0, -sy/2 + sy*0.3, -sz*0.42, sx*0.94, sy*0.6, 0.18,
+           fixedCol("#92400e"));
+      for (var sh2 = 0; sh2 < 2; sh2++) {
+        oBox(0, -sy/2 + sy*(0.3 + sh2*0.24), -sz*0.3, sx*0.9, 0.08, 0.45,
+             fixedCol("#a16207"));
+        for (i = 0; i < 5; i++)
+          oSph(-sx*0.36 + i*sx*0.18, -sy/2 + sy*(0.3 + sh2*0.24) + 0.22,
+               -sz*0.3, 0.17, 0.17, 0.17,
+               fixedCol(["#ef4444","#f59e0b","#84cc16","#ec4899","#facc15"]
+                 [(i + sh2) % 5]), 9);
+      }
+      // Counter across the front (keeper behind it).
+      oBox(0, -sy/2 + sy*0.22, sz*0.34, sx*0.96, sy*0.36, 0.55,
+           fixedCol("#92400e"));
+      oBox(0, -sy/2 + sy*0.42, sz*0.34, sx*1.0, 0.09, 0.8,
+           fixedCol("#d6a35c"));
+      var fruit = ["#ef4444", "#f59e0b", "#84cc16", "#ec4899"];
+      for (i = 0; i < 4; i++) { // produce crates on the counter
+        var cx2 = -sx*0.36 + i*sx*0.24;
+        oBox(cx2, -sy/2 + sy*0.42 + 0.24, sz*0.34, sx*0.2, 0.4, 0.55,
              fixedCol("#b45309"));
         for (var fj = 0; fj < 3; fj++)
-          oSph(cx2 - sx*0.07 + fj*sx*0.07, -sy/2 + sy*0.34 + 0.55, sz*0.08,
-               0.13, 0.13, 0.13, fixedCol(fruit[i]), 8);
+          oSph(cx2 - sx*0.05 + fj*sx*0.05, -sy/2 + sy*0.42 + 0.52,
+               sz*0.34, 0.13, 0.13, 0.13, fixedCol(fruit[i]), 8);
       }
-      oBox(0, sy/2 - sy*0.24, sz*0.52, sx*0.5, sy*0.16, 0.08, fixedCol("#fef9c3")); // sign
-      oBox(0, sy/2 - sy*0.24, sz*0.52 + 0.06, sx*0.34, 0.06, 0.03, fixedCol("#b45309"));
+      // Striped canopy + big SELL STORE sign board.
+      for (i = 0; i < 8; i++)
+        oBox(-sx*0.47 + i*sx*0.135, sy/2 - sy*0.08, 0, sx*0.14, 0.08,
+             sz*1.22, fixedCol(i % 2 ? "#ffffff" : "#dc2626"), 0.14);
+      oBox(0, sy/2 - sy*0.26, sz*0.52, sx*0.72, sy*0.22, 0.1,
+           fixedCol("#fef9c3"));
+      oBox(0, sy/2 - sy*0.26, sz*0.52 + 0.07, sx*0.5, sy*0.08, 0.04,
+           fixedCol("#b45309"));
+      // Display plants at the sides.
+      [-1,1].forEach(function(sd){
+        oCyl(sd*sx*0.44, -sy/2 + 0.3, sz*0.52, 0.4, 0.4, 0.6,
+             fixedCol("#b45309"));
+        oSph(sd*sx*0.44, -sy/2 + 1.0, sz*0.52, 0.5, 0.55, 0.5,
+             fixedCol("#22c55e"), 11);
+      });
       break; }
     case "barn": { // big red barn: gambrel-ish roof, X door, silo
       var wallH3 = sy*0.58, wallY3 = -sy/2 + wallH3/2;
@@ -3820,49 +4173,390 @@ function drawFarm(){
       _pos:{ x:pt.x, y:pt.y + spec[3] / 2, z:pt.z, rotY:0 } });
   });
   curTex = 0;
-  var offsets = [[0,0],[-0.58,-0.58],[0.58,-0.58],[-0.58,0.58],[0.58,0.58]];
-  var heights = [0.28, 0.52, 0.78, 1.02, 1.12]; // by growth stage 0..4
+  var offsets = [[0,0],[-0.95,-0.95],[0.95,-0.95],[-0.95,0.95],[0.95,0.95]];
+  var heights = [0.3, 0.58, 0.88, 1.15, 1.28]; // by growth stage 0..4
   farmCfg.plots.forEach(function(p){
     if (Math.hypot(p.x - game.x, p.z - game.z) > range) return;
     var ps = farmPlotState(farmState, p.id);
-    // Soil top: matching plot object if present, else ground + bed.
-    var topY = p.y + 0.18;
+    var topY = p.y + 0.18, plotSize = 4;
     for (var i = 0; i < objs.length; i++) {
       var o = objs[i];
       if (o.type === "plot" && (o.id === p.id ||
-          Math.hypot(o.x - p.x, o.z - p.z) < 0.75)) { topY = o.y + o.sy / 2; break; }
+          Math.hypot(o.x - p.x, o.z - p.z) < 0.75)) {
+        topY = o.y + o.sy / 2; plotSize = o.sx; break; }
+    }
+    var pk = plotSize / 4; // crop/soil scale follows plot size
+    if (!farmPlotUnlocked(farmState, farmCfg, p.id)) {
+      // Locked land: pale untilled soil, crossed planks, price sign.
+      pushBox(p.x, topY + 0.035, p.z, plotSize * 0.88, 0.07, plotSize * 0.88,
+        hexCol("#a8a29e", 1), 0, 0);
+      pushBox(p.x, topY + 0.16, p.z, plotSize * 0.8, 0.09, 0.34 * pk + 0.1,
+        hexCol("#78716c", 1), 0.7, 0);
+      pushBox(p.x, topY + 0.16, p.z, plotSize * 0.8, 0.09, 0.34 * pk + 0.1,
+        hexCol("#78716c", 1), -0.7, 0);
+      CT = { x:p.x, y:topY, z:p.z, yaw:0, cos:1, sin:0, sx:1, sy:1 };
+      oCyl(0.55, 0.45, 0.55, 0.05, 0.05, 0.9, fixedCol("#7c4a21"));
+      oBox(0.55, 0.95, 0.55, 0.7, 0.42, 0.07, fixedCol("#fef3c7"));
+      oBox(0.55, 0.95, 0.6, 0.45, 0.08, 0.03, fixedCol("#b45309"));
+      offsets.forEach(function(off){
+        oCone(off[0] * pk, 0.18, off[1] * pk, 0.22 * pk + 0.06, 0.22 * pk + 0.06, 0.36,
+          fixedCol("#65a30d")); // weeds on locked land
+      });
+      return;
     }
     var soil = ps.state === "empty" ? "#96682f"
       : ps.state === "prepared" ? "#6b4423"
-      : ps.watered ? "#452a12" : "#7a4a21"; // darker soil when watered
-    pushBox(p.x, topY + 0.035, p.z, 2.05, 0.07, 2.05, hexCol(soil, 1), 0, 0);
+      : ps.watered ? "#452a12" : "#7a4a21";
+    pushBox(p.x, topY + 0.035, p.z, plotSize * 0.88, 0.07, plotSize * 0.88, hexCol(soil, 1), 0, 0);
     if (ps.state !== "empty") for (i = -1; i <= 1; i++)
-      pushBox(p.x, topY + 0.085, p.z + i * 0.58, 1.8, 0.04, 0.24,
+      pushBox(p.x, topY + 0.085, p.z + i * 0.95 * pk, plotSize * 0.78, 0.04, 0.4 * pk + 0.08,
         hexCol(ps.watered ? "#33200e" : "#5f3a1c", 1), 0, 0); // furrows
     if (ps.state !== "planted") return;
     var crop = farmCrop(farmCfg, ps.cropId);
     if (!crop) return;
     lodScale = lodFor(p, Math.hypot(p.x - game.x, p.z - game.z));
-    var stage = farmStage(ps, crop, now), h = heights[stage];
-    var fruitCol = objCol({ color:crop.color }, "#ef4444");
+    var stage = farmStage(ps, crop, now);
+    var h = heights[stage] * (0.55 + pk * 0.45) * (crop.premium ? 1.35 : 1)
+      * (crop.shape === "tall" ? 1.3 : 1);
+    var mut = ps.mutation;
+    var fruitCol = mut === "golden" ? fixedCol("#fbbf24")
+      : mut === "diamond" ? fixedCol("#a5f3fc")
+      : objCol({ color:crop.color }, "#ef4444");
     CT = { x:p.x, y:topY + 0.07, z:p.z, yaw:0, cos:1, sin:0, sx:1, sy:1 };
     offsets.forEach(function(off, oi){
-      var ox = off[0], oz = off[1];
-      var leaf = fixedCol(stage >= 3 ? "#16a34a" : oi % 2 ? "#22c55e" : "#4ade80");
-      oCone(ox, h / 2, oz, 0.10 + stage * 0.055, 0.10 + stage * 0.055, h, leaf);
+      var ox = off[0] * pk, oz = off[1] * pk;
+      var leaf = fixedCol(mut === "golden" ? "#eab308"
+        : mut === "diamond" ? "#67e8f9"
+        : stage >= 3 ? "#16a34a" : oi % 2 ? "#22c55e" : "#4ade80");
+      var leafD = fixedCol("#15803d"), stem = fixedCol("#3f6212");
+      var fc = fruitCol; // crop colour, or gold/diamond when mutated
+      function fruitTex(){ curTex = mut === "golden" ? 9
+        : mut === "diamond" ? 10
+        : crop.tier === "mythic" || crop.tier === "legendary" ? 10
+        : crop.tier === "epic" || crop.tier === "rare" ? 9 : 0; }
+      // Stage 0: sprout. Stage 1: leaves. Stage 2: flower buds.
+      // Stage 3: small fruit. Stage 4: ripe, full-size original shape.
       if (stage === 0) {
-        oSph(ox, h + 0.05, oz, 0.09, 0.09, 0.09, fixedCol("#86efac"), 8);
-      } else {
-        var fr = 0.16 + stage * 0.055; // foliage ball grows with stage
-        oSph(ox, h + fr * 0.35, oz, fr, fr * 0.9, fr, leaf, 9);
-        if (stage >= 2)
-          oSph(ox + fr * 0.8, h * 0.72, oz + fr * 0.4, fr * 0.62, fr * 0.55,
-               fr * 0.62, fixedCol("#15803d"), 8);
-        if (stage >= 4) { // ripe fruit in the crop's colour
-          oSph(ox - fr * 0.85, h * 0.82, oz + fr * 0.55, 0.115, 0.115, 0.115, fruitCol, 8);
-          oSph(ox + fr * 0.75, h * 0.95, oz - fr * 0.35, 0.115, 0.115, 0.115, fruitCol, 8);
-          oSph(ox, h + fr * 0.95, oz + fr * 0.3, 0.12, 0.12, 0.12, fruitCol, 8);
+        oCone(ox, h / 2, oz, 0.07, 0.07, h, stem);
+        oSph(ox - 0.09, h + 0.03, oz, 0.1, 0.05, 0.06, leaf, 8);
+        oSph(ox + 0.09, h + 0.03, oz, 0.1, 0.05, 0.06, leaf, 8);
+        return;
+      }
+      var fs = stage >= 4 ? 1 : stage >= 3 ? 0.55 : 0; // fruit scale
+      function flower(x, y, z, col){
+        if (stage !== 2) return;
+        oSph(x, y, z, 0.07, 0.07, 0.07, fixedCol(col), 8);
+        oSph(x, y + 0.06, z, 0.045, 0.045, 0.045, fixedCol("#fef9c3"), 7);
+      }
+      function leafyTop(scale){
+        oCone(ox, h / 2, oz, 0.07, 0.07, h, stem);
+        var fr = (0.18 + stage * 0.06) * (scale || 1);
+        oSph(ox, h + fr * 0.25, oz, fr, fr * 0.8, fr, leaf, 10);
+        oSph(ox + fr * 0.8, h * 0.68, oz + fr * 0.3, fr * 0.6,
+             fr * 0.5, fr * 0.6, leafD, 9);
+        oSph(ox - fr * 0.75, h * 0.55, oz - fr * 0.3, fr * 0.5,
+             fr * 0.45, fr * 0.5, leaf, 9);
+        return fr;
+      }
+      switch (crop.id) {
+        case "carrot": { // orange root shoulder + feathery green top
+          fruitTex();
+          oCone(ox, 0.1, oz, 0.13, 0.13, 0.24, fc); // root tip down-ish
+          oSph(ox, 0.2, oz, 0.14, 0.09, 0.14, fc, 9); // orange shoulder
+          curTex = 0;
+          [-0.5, 0, 0.5].forEach(function(a){
+            oCone(ox + a * 0.14, 0.2 + h / 2, oz, 0.07, 0.07, h, leaf);
+          });
+          flower(ox, 0.25 + h, oz, "#ffffff");
+          break; }
+        case "potato": { // brown tubers at base, leafy top
+          leafyTop(1);
+          fruitTex();
+          if (fs) [[-0.16,0.1],[0.15,0.14],[0,0.22]].forEach(function(q){
+            oSph(ox + q[0], 0.09, oz + q[1], 0.13 * fs + 0.05,
+                 0.1 * fs + 0.04, 0.12 * fs + 0.05, fc, 9); });
+          curTex = 0;
+          flower(ox, h + 0.3, oz, "#c4b5fd");
+          break; }
+        case "tomato": { // vine with red round tomatoes
+          oCyl(ox, h / 2, oz, 0.045, 0.045, h, stem);
+          leafyTop(0.95);
+          flower(ox + 0.18, h * 0.8, oz, "#facc15");
+          fruitTex();
+          if (fs) [[-0.2,0.65,0.12],[0.2,0.8,-0.08],[0,0.95,0.18]]
+          .forEach(function(q){
+            oSph(ox + q[0], h * q[1], oz + q[2], 0.13 * fs + 0.04,
+                 0.13 * fs + 0.04, 0.13 * fs + 0.04, fc, 10);
+            oCone(ox + q[0], h * q[1] + 0.13 * fs, oz + q[2],
+                  0.06, 0.06, 0.07, leafD); // green calyx
+          });
+          curTex = 0;
+          break; }
+        case "wheat": { // golden stalks with grain heads
+          [-0.14, 0, 0.14].forEach(function(dx, wi){
+            oCyl(ox + dx, h / 2, oz + (wi - 1) * 0.08, 0.03, 0.03, h,
+                 fixedCol(stage >= 2 ? "#d97706" : "#65a30d"));
+            fruitTex();
+            oCone(ox + dx, h + 0.14, oz + (wi - 1) * 0.08,
+                  0.09, 0.09, 0.3, stage >= 2 ? fc : leaf);
+            curTex = 0;
+          });
+          break; }
+        case "corn": { // tall stalk, long leaves, yellow cob
+          oCyl(ox, h / 2, oz, 0.06, 0.06, h, fixedCol("#65a30d"));
+          [-1, 1].forEach(function(sd){
+            oCone(ox + sd * 0.22, h * 0.62, oz, 0.09, 0.05, h * 0.55, leaf);
+            oCone(ox, h * 0.78, oz + sd * 0.2, 0.05, 0.09, h * 0.45, leafD);
+          });
+          oCone(ox, h + 0.12, oz, 0.1, 0.1, 0.26, fixedCol("#eab308"));
+          flower(ox, h * 0.5, oz + 0.15, "#fef9c3");
+          fruitTex();
+          if (fs) {
+            oSph(ox + 0.17, h * 0.55, oz + 0.05, 0.1 * fs + 0.04,
+                 0.24 * fs + 0.06, 0.1 * fs + 0.04, fc, 10); // cob
+            oCone(ox + 0.17, h * 0.55 - 0.24 * fs, oz + 0.05,
+                  0.11, 0.11, 0.18, leaf); // husk
+          }
+          curTex = 0;
+          break; }
+        case "cabbage": { // layered green ball
+          var cr = 0.16 + stage * 0.07;
+          oSph(ox, cr * 0.75, oz, cr * 1.25, cr * 0.7, cr * 1.25, leafD, 10);
+          oSph(ox, cr * 0.95, oz, cr, cr * 0.8, cr, leaf, 11);
+          fruitTex();
+          oSph(ox, cr * 1.15, oz, cr * 0.68, cr * 0.58, cr * 0.68,
+               stage >= 3 ? fc : fixedCol("#86efac"), 10);
+          curTex = 0;
+          break; }
+        case "strawberry": { // low mound, small red berries
+          oSph(ox, 0.16 + stage * 0.03, oz, 0.3, 0.18, 0.3, leaf, 10);
+          flower(ox + 0.16, 0.36, oz, "#ffffff");
+          fruitTex();
+          if (fs) [[-0.2,0.16],[0.18,0.2],[0,0.3],[-0.08,0.26]]
+          .forEach(function(q){
+            oCone(ox + q[0], 0.16, oz + q[1], 0.08 * fs + 0.03,
+                  0.08 * fs + 0.03, 0.16 * fs + 0.05, fc); // berry
+          });
+          curTex = 0;
+          break; }
+        case "pumpkin": { // large orange ribbed pumpkin on vine
+          oSph(ox, 0.14, oz, 0.34, 0.14, 0.34, leaf, 10); // vine leaves
+          flower(ox + 0.24, 0.3, oz, "#facc15");
+          if (fs) {
+            var pr = 0.2 + 0.16 * fs;
+            fruitTex();
+            oSph(ox, pr * 0.82, oz, pr, pr * 0.82, pr, fc, 12);
+            [-0.55, 0, 0.55].forEach(function(a){ // ribs
+              oSph(ox + a * pr, pr * 0.82, oz, pr * 0.34, pr * 0.84,
+                   pr * 0.96, fc, 10); });
+            curTex = 0;
+            oCyl(ox, pr * 1.72, oz, 0.05, 0.05, 0.16, stem); // stem
+          }
+          break; }
+        case "sunflower": { // tall stem, big yellow head, brown centre
+          oCyl(ox, h / 2, oz, 0.05, 0.05, h, stem);
+          oSph(ox - 0.2, h * 0.45, oz, 0.18, 0.08, 0.12, leaf, 9);
+          oSph(ox + 0.2, h * 0.62, oz, 0.18, 0.08, 0.12, leafD, 9);
+          if (stage >= 2) {
+            var hr = stage >= 4 ? 0.3 : stage >= 3 ? 0.2 : 0.12;
+            fruitTex();
+            oSph(ox, h + hr * 0.6, oz, hr, hr, hr * 0.32,
+                 stage >= 3 ? fc : fixedCol("#facc15"), 12); // petals
+            curTex = 0;
+            oSph(ox, h + hr * 0.6, oz + hr * 0.3, hr * 0.55, hr * 0.55,
+                 hr * 0.2, fixedCol("#78350f"), 10); // centre
+          }
+          break; }
+        case "watermelon": { // green striped oval on vine
+          oSph(ox, 0.13, oz, 0.36, 0.13, 0.36, leaf, 10);
+          flower(ox - 0.24, 0.28, oz, "#facc15");
+          if (fs) {
+            var wr = 0.16 + 0.15 * fs;
+            fruitTex();
+            oSph(ox, wr * 0.85, oz, wr * 1.25, wr * 0.88, wr,
+                 mut ? fc : fixedCol("#22c55e"), 12);
+            curTex = 0;
+            if (!mut) [-0.6, -0.2, 0.2, 0.6].forEach(function(a){
+              oSph(ox + a * wr * 1.2, wr * 0.85, oz, wr * 0.16,
+                   wr * 0.9, wr * 1.01, fixedCol("#14532d"), 9); }); // stripes
+            oCyl(ox + wr * 1.2, wr * 1.1, oz, 0.035, 0.035, 0.14, stem);
+          }
+          break; }
+        case "pineapple": {
+          leafyTop(0.8);
+          if (fs) { fruitTex();
+            oSph(ox, 0.3 * fs + 0.12, oz, 0.17 * fs + 0.05,
+                 0.26 * fs + 0.06, 0.17 * fs + 0.05, fc, 10);
+            curTex = 0;
+            [-0.4, 0, 0.4].forEach(function(a){
+              oCone(ox + a * 0.16, 0.62 * fs + 0.3, oz, 0.07, 0.07, 0.3, leaf); });
+          }
+          flower(ox, h + 0.25, oz, "#c4b5fd");
+          break; }
+        case "grape": case "coffee": { // bunch fruit on bush/vine
+          leafyTop(1.05);
+          flower(ox + 0.2, h * 0.75, oz, "#ffffff");
+          fruitTex();
+          if (fs) [[-0.18,0.7],[0.18,0.82]].forEach(function(q){
+            [[0,0,0],[-0.09,-0.13,0.04],[0.09,-0.13,-0.04],[0,-0.26,0]]
+            .forEach(function(b){
+              oSph(ox + q[0] + b[0] * fs, h * q[1] + b[1] * fs,
+                   oz + b[2] * fs, 0.085 * fs + 0.035, 0.085 * fs + 0.035,
+                   0.085 * fs + 0.035, fc, 9); }); });
+          curTex = 0;
+          break; }
+        case "mango": { // small tree, oval orange fruit
+          oCyl(ox, h * 0.3, oz, 0.07, 0.07, h * 0.6, fixedCol("#7c4a21"));
+          oSph(ox, h * 0.85, oz, 0.42, 0.36, 0.42, leaf, 11);
+          flower(ox + 0.3, h * 0.9, oz, "#fef9c3");
+          fruitTex();
+          if (fs) [[-0.3,0.68],[0.28,0.78],[0,0.6]].forEach(function(q){
+            oSph(ox + q[0], h * q[1], oz + 0.18, 0.12 * fs + 0.04,
+                 0.16 * fs + 0.05, 0.12 * fs + 0.04, fc, 10); });
+          curTex = 0;
+          break; }
+        case "dragonfruit": { // cactus-like, pink spiky fruit
+          oCyl(ox, h / 2, oz, 0.11, 0.11, h, fixedCol("#16a34a"));
+          oCyl(ox - 0.2, h * 0.55, oz, 0.08, 0.08, h * 0.5, leafD);
+          oCyl(ox + 0.2, h * 0.65, oz, 0.08, 0.08, h * 0.4, leaf);
+          flower(ox, h + 0.15, oz, "#ffffff");
+          fruitTex();
+          if (fs) [[-0.2,0.85],[0.2,0.9],[0,1.02]].forEach(function(q){
+            oSph(ox + q[0], h * q[1], oz + 0.1, 0.12 * fs + 0.04,
+                 0.17 * fs + 0.05, 0.12 * fs + 0.04, fc, 10);
+            oCone(ox + q[0], h * q[1] + 0.18 * fs, oz + 0.1,
+                  0.07, 0.07, 0.12, leaf); });
+          curTex = 0;
+          break; }
+        case "saffron": { // purple crocus flower, red stigmas
+          [-0.12, 0, 0.12].forEach(function(dx){
+            oCone(ox + dx, h / 2, oz, 0.05, 0.05, h, leaf);
+          });
+          if (stage >= 2) {
+            fruitTex();
+            oCone(ox, h + 0.14, oz, 0.16, 0.16, 0.3,
+                  stage >= 3 ? fc : fixedCol("#c4b5fd"));
+            curTex = 0;
+            oSph(ox, h + 0.3, oz, 0.06, 0.1, 0.06,
+                 fixedCol("#dc2626"), 8); // saffron threads
+          }
+          break; }
+        case "goldenapple": case "moonmelon": { // glowing tree fruit
+          oCyl(ox, h * 0.3, oz, 0.07, 0.07, h * 0.6, fixedCol("#7c4a21"));
+          oSph(ox, h * 0.85, oz, 0.44, 0.38, 0.44,
+               crop.id === "moonmelon" ? fixedCol("#312e81") : leaf, 11);
+          flower(ox + 0.3, h * 0.95, oz, "#fef9c3");
+          fruitTex();
+          if (fs) [[-0.3,0.68],[0.28,0.8],[0,0.58]].forEach(function(q){
+            oSph(ox + q[0], h * q[1], oz + 0.2, 0.15 * fs + 0.05,
+                 0.15 * fs + 0.05, 0.15 * fs + 0.05, fc, 11); });
+          curTex = 0;
+          break; }
+        case "crystalberry": case "emeraldgrape": case "auroraberry": {
+          leafyTop(1.1);
+          flower(ox + 0.2, h * 0.8, oz, "#ffffff");
+          fruitTex();
+          if (fs) [[-0.18,0.7],[0.18,0.84]].forEach(function(q){
+            [[0,0,0],[-0.1,-0.14,0.04],[0.1,-0.14,-0.04],[0,-0.28,0]]
+            .forEach(function(b){
+              if (crop.id === "crystalberry")
+                oCone(ox + q[0] + b[0] * fs, h * q[1] + b[1] * fs,
+                      oz + b[2] * fs, 0.09 * fs + 0.04, 0.09 * fs + 0.04,
+                      0.2 * fs + 0.06, fc);
+              else oSph(ox + q[0] + b[0] * fs, h * q[1] + b[1] * fs,
+                   oz + b[2] * fs, 0.1 * fs + 0.04, 0.1 * fs + 0.04,
+                   0.1 * fs + 0.04, fc, 10); }); });
+          curTex = 0;
+          break; }
+        case "starfruit": { // star-shaped glowing fruit
+          leafyTop(1);
+          flower(ox, h + 0.3, oz, "#fef9c3");
+          fruitTex();
+          if (fs) [[-0.2,0.78],[0.2,0.92]].forEach(function(q){
+            oSph(ox + q[0], h * q[1], oz + 0.14, 0.1 * fs + 0.04,
+                 0.1 * fs + 0.04, 0.1 * fs + 0.04, fc, 10);
+            for (var si = 0; si < 5; si++) {
+              var sa = si * Math.PI * 2 / 5;
+              oCone(ox + q[0] + Math.cos(sa) * 0.16 * fs,
+                    h * q[1] + Math.sin(sa) * 0.16 * fs, oz + 0.14,
+                    0.06, 0.06, 0.14, fc);
+            } });
+          curTex = 0;
+          break; }
+        case "dragonpepper": { // curved red peppers, flame leaves
+          leafyTop(1);
+          flower(ox + 0.18, h * 0.8, oz, "#ffffff");
+          fruitTex();
+          if (fs) [[-0.2,0.8],[0.2,0.9]].forEach(function(q){
+            oCone(ox + q[0], h * q[1] - 0.14 * fs, oz + 0.14,
+                  0.09 * fs + 0.04, 0.09 * fs + 0.04, 0.42 * fs + 0.1, fc);
+            oCone(ox + q[0], h * q[1] + 0.12 * fs, oz + 0.14,
+                  0.08, 0.08, 0.12, fixedCol("#f97316")); });
+          curTex = 0;
+          break; }
+        case "rainbowcorn": { // tall stalk, rainbow cob
+          oCyl(ox, h / 2, oz, 0.06, 0.06, h, fixedCol("#65a30d"));
+          [-1, 1].forEach(function(sd){
+            oCone(ox + sd * 0.22, h * 0.62, oz, 0.09, 0.05, h * 0.55, leaf); });
+          flower(ox, h + 0.15, oz, "#e879f9");
+          if (fs) {
+            var rb = ["#ef4444","#f97316","#facc15","#22c55e","#38bdf8","#a855f7"];
+            rb.forEach(function(col, ri){
+              curTex = 9;
+              oSph(ox + 0.18, h * 0.42 + ri * 0.09 * fs, oz + 0.05,
+                   0.11 * fs + 0.04, 0.07 * fs + 0.03, 0.11 * fs + 0.04,
+                   fixedCol(col), 10); });
+            curTex = 0;
+          }
+          break; }
+        case "phoenixflower": case "diamondrose": case "royalsaffron": {
+          [-0.12, 0, 0.12].forEach(function(dx){
+            oCone(ox + dx, h / 2, oz, 0.05, 0.05, h, leaf); });
+          if (stage >= 2) {
+            fruitTex();
+            for (var pi = 0; pi < 6; pi++) { // petals
+              var pa = pi * Math.PI / 3;
+              oCone(ox + Math.cos(pa) * 0.16, h + 0.18,
+                    oz + Math.sin(pa) * 0.16, 0.09, 0.09, 0.3, fc);
+            }
+            oSph(ox, h + 0.22, oz, 0.13, 0.13, 0.13, fc, 11);
+            curTex = 0;
+            oSph(ox, h + 0.38, oz, 0.06, 0.1, 0.06,
+                 fixedCol("#fde68a"), 8);
+          }
+          break; }
+        case "cosmicpumpkin": { // dark cosmic pumpkin + stars
+          oSph(ox, 0.14, oz, 0.36, 0.14, 0.36, fixedCol("#312e81"), 10);
+          flower(ox + 0.24, 0.3, oz, "#c4b5fd");
+          if (fs) {
+            var cpr = 0.22 + 0.18 * fs;
+            fruitTex();
+            oSph(ox, cpr * 0.82, oz, cpr, cpr * 0.82, cpr, fc, 12);
+            [-0.55, 0, 0.55].forEach(function(a){
+              oSph(ox + a * cpr, cpr * 0.82, oz, cpr * 0.34, cpr * 0.84,
+                   cpr * 0.96, fc, 10); });
+            curTex = 10;
+            [[-0.15,1.0,0.2],[0.14,0.8,0.22],[0,1.15,0.1]].forEach(function(q){
+              oSph(ox + q[0], cpr * q[1], oz + q[2], 0.045, 0.045, 0.045,
+                   fixedCol("#fef9c3"), 7); });
+            curTex = 0;
+            oCyl(ox, cpr * 1.72, oz, 0.05, 0.05, 0.16, stem);
+          }
+          break; }
+        default: { // generic round fruit bush
+          leafyTop(1);
+          flower(ox + 0.18, h * 0.8, oz, "#ffffff");
+          fruitTex();
+          if (fs) [[-0.2,0.75],[0.2,0.9],[0,1.0]].forEach(function(q){
+            oSph(ox + q[0], h * q[1], oz + 0.12, 0.13 * fs + 0.04,
+                 0.13 * fs + 0.04, 0.13 * fs + 0.04, fc, 10); });
+          curTex = 0;
         }
+      }
+      if (mut && stage >= 3) { // sparkle above mutated plant
+        curTex = mut === "golden" ? 9 : 10;
+        oSph(ox, h + 0.55, oz, 0.08, 0.08, 0.08, fc, 8);
+        curTex = 0;
       }
     });
   });
@@ -3883,7 +4577,9 @@ function farmSig(){
       var crop = farmCrop(farmCfg, ps.cropId);
       stage = crop ? farmStage(ps, crop, now) : -1;
     }
-    parts.push(ps.state + (ps.watered ? "w" : "") + ":" + (ps.cropId || "") + ":" + stage);
+    parts.push(ps.state + (ps.watered ? "w" : "") + ":" + (ps.cropId || "")
+      + ":" + stage + ":" + (ps.mutation || "")
+      + ":" + (farmPlotUnlocked(farmState, farmCfg, p.id) ? "u" : "L"));
   });
   return parts.join("|");
 }
@@ -4001,6 +4697,7 @@ function drawCharacter(){
   if (girl) cRing(L(0,1.45,0), 0.13, 0.03, hexCol("#ec4899",1), 0.02);      // collar
 
   // --- arms: sleeve upper arm + skin forearm + hand ---
+  var handR = null;
   [-1, 1].forEach(function(side){
     var sh = L(side*0.30, 1.36, 0);
     var upA = side < 0 ? armAngL : armAngR;
@@ -4011,7 +4708,36 @@ function drawCharacter(){
     cCapsule(sh, elbow, 0.10, top);          // sleeve
     cCapsule(elbow, hand, 0.075, skin);      // forearm
     cSphere(hand, [0.09,0.10,0.09], skin, 10); // hand
+    if (side > 0) handR = hand;
   });
+  // Equipped item held in the right hand (farming equip slots).
+  var heldItem = (typeof farmCfg !== "undefined" && farmCfg && farmState)
+    ? farmHeldItem(farmState) : null;
+  if (heldItem && handR) {
+    var hx = handR[0], hy2 = handR[1], hz = handR[2];
+    if (heldItem.kind === "seed") {
+      var hc = farmCrop(farmCfg, heldItem.cropId);
+      cBox([hx, hy2 - 0.08, hz + 0.05], [0.2, 0.26, 0.12],
+           hexCol("#d6a35c", 1), 0);                       // seed bag
+      cSphere([hx, hy2 + 0.08, hz + 0.05], [0.09, 0.09, 0.09],
+              hexCol(hc ? hc.color : "#22c55e", 1), 9);   // crop on bag
+    } else if (heldItem.tool === "hoe") {
+      cCapsule([hx, hy2 - 0.25, hz], [hx, hy2 + 0.45, hz + 0.12],
+               0.035, hexCol("#92400e", 1));               // handle
+      cBox([hx, hy2 + 0.48, hz + 0.2], [0.2, 0.06, 0.16],
+           hexCol("#9ca3af", 1), 0);                       // blade
+    } else if (heldItem.tool === "water") {
+      cSphere([hx, hy2 - 0.12, hz + 0.08], [0.16, 0.15, 0.16],
+              hexCol("#0284c7", 1), 10);                   // can body
+      cCapsule([hx, hy2 - 0.08, hz + 0.18], [hx, hy2 + 0.02, hz + 0.42],
+               0.04, hexCol("#0369a1", 1));                // spout
+    } else if (heldItem.tool === "basket") {
+      cFrustum(hx, hz + 0.05, hy2 - 0.3, hy2 - 0.02,
+               [0.15, 0.15], [0.2, 0.2], hexCol("#b45309", 1));
+      cSphere([hx, hy2 + 0.02, hz + 0.05], [0.13, 0.09, 0.13],
+              hexCol("#84cc16", 1), 9);                    // produce
+    }
+  }
 
   // --- head & face (big cute-cartoon head) ---
   var headBob = moving ? Math.sin(phase*2)*0.012 : Math.sin(game.animT*1.8)*0.01;
@@ -4116,7 +4842,7 @@ function draw(dt){
   gl.clearColor(sky[0], sky[1], sky[2], 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   // Third-person orbit camera behind the player, smoothed.
-  cam.dist = gvZoom(gameSettings.zoom); // engine/player setting only
+  cam.dist = gvCamDist(gameSettings.zoomPct); // settings slider only
   var tx = game.x - Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist;
   var ty = game.y + 2.2 + Math.sin(cam.pitch) * cam.dist;
   var tz = game.z - Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist;
@@ -4353,31 +5079,14 @@ window.addEventListener("pagehide", saveProgressNow);
   });
 
   var dragId = null, lastX = 0, lastY = 0;
-  var cvPointers = {}, pinch = null; // pinch zoom: two fingers on canvas
-  function pinchDist(){
-    var pts = Object.keys(cvPointers).map(function(k){ return cvPointers[k]; });
-    return pts.length < 2 ? 0
-      : Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-  }
+  /* No pinch zoom on screen (owner rule): camera distance changes
+     only from the Settings zoom slider. Extra fingers are ignored. */
   cv.addEventListener("pointerdown", function(e){
-    if (popupOpen) return;
-    cvPointers[e.pointerId] = { x:e.clientX, y:e.clientY };
+    if (popupOpen || dragId !== null) return;
     try { cv.setPointerCapture(e.pointerId); } catch(err) {}
-    if (Object.keys(cvPointers).length === 2) {
-      dragId = null; // pinch takes over from camera drag
-      pinch = { d0:Math.max(1, pinchDist()), zoom0:gvZoom(gameSettings.zoom) };
-    } else if (!pinch) {
-      dragId = e.pointerId; lastX = e.clientX; lastY = e.clientY;
-    }
+    dragId = e.pointerId; lastX = e.clientX; lastY = e.clientY;
   });
   cv.addEventListener("pointermove", function(e){
-    if (cvPointers[e.pointerId])
-      cvPointers[e.pointerId] = { x:e.clientX, y:e.clientY };
-    if (pinch && Object.keys(cvPointers).length >= 2) {
-      // Spread fingers = zoom in (smaller camera distance), clamp 4-14.
-      gameSettings.zoom = gvZoom(pinch.zoom0 * pinch.d0 / Math.max(1, pinchDist()));
-      return;
-    }
     if (e.pointerId !== dragId) return;
     var inv = gameSettings.invert ? -1 : 1;
     cam.yaw -= (e.clientX - lastX) * 0.0055 * gameSettings.sens * inv;
@@ -4387,18 +5096,9 @@ window.addEventListener("pagehide", saveProgressNow);
   });
   ["pointerup","pointercancel"].forEach(function(ev){
     cv.addEventListener(ev, function(e){
-      delete cvPointers[e.pointerId];
-      if (pinch && Object.keys(cvPointers).length < 2) {
-        pinch = null; saveGameSettings(); // persist pinch zoom
-      }
       if (e.pointerId === dragId) dragId = null;
     });
   });
-  cv.addEventListener("wheel", function(e){ // desktop convenience
-    if (popupOpen) return;
-    gameSettings.zoom = gvZoom(gvZoom(gameSettings.zoom) + (e.deltaY > 0 ? 0.7 : -0.7));
-    saveGameSettings(); e.preventDefault();
-  }, { passive:false });
 })();
 document.addEventListener("keydown", function(e){
   if (popupOpen) return;
