@@ -156,11 +156,18 @@ input:focus{border-color:var(--vio)}
 .charSwitch button img{display:block;width:100%;height:74px;object-fit:cover;object-position:center 12%;border-radius:11px;margin-bottom:6px}
 .charSwitch button.on{border-color:var(--vio);background:#2a1660;box-shadow:0 0 20px rgba(168,85,247,.55)}
 .howTo{font-size:13.5px;line-height:1.65;color:#ddd2ff;background:rgba(255,255,255,.07);border:1px solid rgba(196,181,253,.25);border-radius:16px;padding:13px 15px;margin-top:14px}
-#joyBase{position:fixed;left:22px;bottom:calc(26px + env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;background:rgba(23,16,56,.36);border:2px solid rgba(255,255,255,.45);z-index:6;touch-action:none;backdrop-filter:blur(4px)}
-#joyKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:linear-gradient(145deg,var(--pur),var(--vio));border:2px solid rgba(255,255,255,.65);pointer-events:none;box-shadow:0 0 22px rgba(168,85,247,.7)}
+/* Floating joystick: hidden until a touch-drag starts anywhere on the
+   left half of the game screen; it appears centred on that touch. */
+#joyBase{position:fixed;left:0;top:0;width:96px;height:96px;border-radius:50%;background:rgba(23,16,56,.36);border:2px solid rgba(255,255,255,.45);z-index:6;touch-action:none;backdrop-filter:blur(4px);pointer-events:none;opacity:0;transform:scale(.82);transition:opacity .12s ease,transform .12s ease}
+#joyBase.on{opacity:1;transform:scale(1)}
+#joyKnob{position:absolute;left:50%;top:50%;width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:50%;background:linear-gradient(145deg,var(--pur),var(--vio));border:2px solid rgba(255,255,255,.65);pointer-events:none;box-shadow:0 0 18px rgba(168,85,247,.7)}
 .touch{position:fixed;right:18px;bottom:calc(26px + env(safe-area-inset-bottom));z-index:6;display:flex;flex-direction:column;gap:14px;align-items:center}
 .touch button{width:74px;height:74px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(124,58,237,.55);backdrop-filter:blur(6px);color:#fff;font-size:30px;font-weight:900;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 8px 26px rgba(124,58,237,.5)}
 .touch button:active{background:rgba(168,85,247,.9)}
+.poseRow{display:flex;gap:10px}
+.touch button.poseBtn{width:46px;height:46px;font-size:0;padding:3px;background:rgba(23,16,56,.55)}
+.touch button.poseBtn img{width:100%;height:100%;border-radius:50%;object-fit:cover;pointer-events:none}
+.touch button.poseBtn.on{border-color:#fde047;background:rgba(124,58,237,.85);box-shadow:0 0 0 2px rgba(253,224,71,.7),0 8px 22px rgba(124,58,237,.55)}
 /* Farming runtime HUD / interact / panels (engine-owned, farming scenes only) */
 #farmHud{position:fixed;top:calc(56px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));z-index:7;display:none;flex-direction:column;gap:6px;align-items:flex-end;max-width:46vw}
 .farmChip{background:rgba(20,45,18,.62);backdrop-filter:blur(10px);border:1.5px solid rgba(134,239,172,.55);border-radius:999px;padding:5px 11px;color:#fff;font-size:12.5px;font-weight:850;white-space:nowrap;box-shadow:0 8px 26px rgba(0,0,0,.4)}
@@ -535,7 +542,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
  </div></div>
  <div id="joyBase"><div id="joyKnob"></div></div>
  <button id="farmInteractBtn" aria-label="Interact"></button>
- <div class="touch"><button id="btnJump">⬆</button></div>
+ <div class="touch"><div class="poseRow"><button class="poseBtn" id="btnSit" aria-label="Sit"><img src="assets/icons/sit.png" alt="" /></button><button class="poseBtn" id="btnLie" aria-label="Lie down"><img src="assets/icons/lie.png" alt="" /></button></div><button id="btnJump">⬆</button></div>
  <div id="winOverlay"><div class="box">
   <div class="big" id="winTitle"><img class="gvIcon " src="assets/icons/trophy.png" alt="" /> Finished!</div><p class="muted" id="winText"></p>
   <button id="againBtn" class="btn">Play again</button>
@@ -1944,6 +1951,7 @@ function openPopup(id){
   closePopups();
   if (typeof closeBagGrid === "function") closeBagGrid();
   $(id).classList.add("open"); popupOpen = true;
+  if (typeof resetJoystick === "function") resetJoystick();
   joy.x = 0; joy.y = 0; keys.jump = false;
   if (id === "chatPopup") { chatSeen = true; $("chatDot").style.display = "none";
     /* No autofocus: keyboard opens only when the player taps the input. */ }
@@ -2007,6 +2015,7 @@ var cv = $("cv"), gl = cv.getContext("webgl") || cv.getContext("experimental-web
 var game = null, raf = 0, lastTs = 0;
 var keys = { f:false, b:false, l:false, r:false, jump:false, sprint:false };
 var joy = { x:0, y:0, active:false };
+var resetJoystick = null; /* installed by the controls block below */
 var cam = { yaw:0, pitch:0.32, dist:9.5, x:0, y:0, z:0, init:false };
 var P = { walk:6.2, sprint:9, grav:22, jump:8.6, half:0.35, height:1.8 };
 var frameDt = 0.016, popupOpen = false;
@@ -2840,7 +2849,7 @@ function lobbyApplyState(d, first){
     if (!m || m.userId == null) return;
     m = { userId:String(m.userId), username:m.username, slot:m.slot,
       character:m.character, x:gvNum(m.x, 0), y:gvNum(m.y, 0),
-      z:gvNum(m.z, 0), rot:gvNum(m.rot, 0) };
+      z:gvNum(m.z, 0), rot:gvNum(m.rot, 0), pose:m.pose };
     seen[m.userId] = true;
     var r = lobby.members[m.userId];
     if (!r) r = lobby.members[m.userId] = { rx:m.x, ry:m.y, rz:m.z,
@@ -2848,6 +2857,8 @@ function lobbyApplyState(d, first){
     r.userId = m.userId; r.username = m.username; r.slot = m.slot;
     r.character = m.character; r.tx = m.x; r.ty = m.y; r.tz = m.z;
     r.tyaw = m.rot || 0;
+    if (m.pose === "sit" || m.pose === "lie" || m.pose === "stand")
+      r.pose = m.pose;
     if (Math.hypot(r.rx - m.x, r.rz - m.z) > 30) {
       r.rx = m.x; r.ry = m.y; r.rz = m.z; r.ryaw = r.tyaw;
     }
@@ -2885,7 +2896,9 @@ var net = { ws:null, state:"DISCONNECTED", seq:0, pingSeq:0,
 function netEncodeMove(){
   var buf = new ArrayBuffer(24), dv = new DataView(buf);
   dv.setUint8(0, 1); dv.setUint8(1, 1);
-  dv.setUint8(2, game && game.grounded ? (Math.hypot(game.vx||0, game.vz||0) > 7 ? 2 : 1) : 3);
+  dv.setUint8(2, game && game.pose === "sit" ? 4
+    : game && game.pose === "lie" ? 5
+    : game && game.grounded ? (Math.hypot(game.vx||0, game.vz||0) > 7 ? 2 : 1) : 3);
   dv.setUint32(4, (++net.seq) >>> 0, true);
   dv.setFloat32(8, game.x, true); dv.setFloat32(12, game.y, true);
   dv.setFloat32(16, game.z, true); dv.setFloat32(20, game.yaw, true);
@@ -2911,6 +2924,7 @@ function netOnSnapshot(buf){
     var x = dv.getFloat32(o + 8, true), y = dv.getFloat32(o + 12, true);
     var z = dv.getFloat32(o + 16, true), rot = dv.getFloat32(o + 20, true);
     var vx = dv.getFloat32(o + 24, true), vz = dv.getFloat32(o + 28, true);
+    var st = dv.getUint8(o + 1);
     if (slot === lobby.slot) { net.ackSeq = ack; continue; }
     var r = netSlotMember(slot); if (!r) continue;
     if (!r.snaps) r.snaps = [];
@@ -2919,6 +2933,7 @@ function netOnSnapshot(buf){
     r.snaps.push({ t:now, ack:ack, x:x, y:y, z:z, rot:rot, vx:vx, vz:vz });
     while (r.snaps.length > 20) r.snaps.shift();
     r.tx = x; r.ty = y; r.tz = z; r.tyaw = rot;
+    r.pose = st === 4 ? "sit" : st === 5 ? "lie" : "stand";
   }
 }
 function netConnect(wsUrl){
@@ -3004,7 +3019,8 @@ function netConnected(){ return !!(net.ws && net.ws.readyState === 1); }
 
 function lobbyPayload(){
   return { x:game ? game.x : 0, y:game ? game.y : 0, z:game ? game.z : 0,
-    rot:game ? game.yaw : 0, character:state.character };
+    rot:game ? game.yaw : 0, character:state.character,
+    pose:game ? game.pose : "stand" };
 }
 function lobbyJoin(){
   if (!farmCfg || !farmCfg.multiplayer || !currentGame) return;
@@ -3088,6 +3104,11 @@ function lobbyStepRemotes(dt){
   Object.keys(lobby.members).forEach(function(id){
     var r = lobby.members[id];
     if (state.user && id === state.user.id) return;
+    var _pr2 = dt * 4.5;
+    r.sitT = (r.sitT || 0) + Math.max(-_pr2, Math.min(_pr2,
+      (r.pose === "sit" ? 1 : 0) - (r.sitT || 0)));
+    r.lieT = (r.lieT || 0) + Math.max(-_pr2, Math.min(_pr2,
+      (r.pose === "lie" ? 1 : 0) - (r.lieT || 0)));
     if (r.snaps && r.snaps.length) {
       var snaps = r.snaps;
       while (snaps.length > 2 && snaps[1].t <= renderT) snaps.shift();
@@ -3359,6 +3380,7 @@ function renderBagGrid(){
 }
 function openBagGrid(giftTarget){
   if (!farmCfg || !farmState) return;
+  if (typeof resetJoystick === "function") resetJoystick();
   bagGiftTarget = giftTarget || null;
   bagSel = null; bagOpen = true;
   renderBagGrid(); updateNearActions();
@@ -3942,13 +3964,30 @@ function newGame(){
     yaw:0, grounded:false, coyote:0, jumpBuf:0, cp:-1, time:0, falls:0,
     won:false, lost:false, started:false, animT:0, speed2d:0, groundY:sp.y,
     score:0, collected:0, lives:3, maxLives:null, invuln:0, animClock:0,
-    kbX:0, kbZ:0, teleCd:0, groundObj:null, showScore:false, showLives:false };
+    kbX:0, kbZ:0, teleCd:0, groundObj:null, showScore:false, showLives:false,
+    pose:"stand", sitT:0, lieT:0 };
+}
+/* Sit / lie poses (engine-controlled): tap toggles, moving or jumping
+   stands back up. sitT/lieT blend 0..1 for smooth animation; pose is
+   synced to the room via the movement state byte (4=sit, 5=lie). */
+function syncPoseButtons(){
+  var sb = $("btnSit"), lb = $("btnLie");
+  if (sb) sb.classList.toggle("on", !!(game && game.pose === "sit"));
+  if (lb) lb.classList.toggle("on", !!(game && game.pose === "lie"));
+}
+function setPose(name){
+  if (!game || popupOpen) return;
+  if (game.pose === name) name = "stand";
+  if (name !== "stand" && !game.grounded) return; // no sitting mid-air
+  game.pose = name;
+  syncPoseButtons();
 }
 function respawn(){
   var cps = checkpoints();
   var at = gvPoint(game.cp >= 0 && cps[game.cp] ? cps[game.cp] : scene.spawn, 0, 2, 0);
   game.x = at.x; game.y = at.y + 0.05; game.z = at.z;
   game.vx = 0; game.vy = 0; game.vz = 0; game.groundY = at.y;
+  game.pose = "stand"; game.sitT = 0; game.lieT = 0; syncPoseButtons();
   // Face the next checkpoint (or finish) so the player sees the way on.
   var target = cps[game.cp + 1] || scene.finish;
   if (target) { game.yaw = Math.atan2(target.x - game.x, target.z - game.z); cam.yaw = game.yaw; }
@@ -4377,6 +4416,7 @@ function startGame(gameInfo, sceneData){
   }
 }
 function stopGame(){
+  if (typeof resetJoystick === "function") resetJoystick();
   if (game && game.cp >= 0 && !game.won && !game.lost) recordProgress();
   else if (farmCfg && farmState) farmSave(true); // flush farm + cloud sync
   var fb = $("farmInteractBtn"); if (fb) fb.style.display = "none";
@@ -4436,6 +4476,14 @@ function step(dt){
   var ix = joy.x + (keys.r ? 1 : 0) - (keys.l ? 1 : 0);
   var iy = joy.y + (keys.f ? 1 : 0) - (keys.b ? 1 : 0);
   var mag = Math.min(1, Math.hypot(ix, iy));
+  if (game.pose !== "stand" && (mag > 0.05 || keys.jump)) {
+    game.pose = "stand"; syncPoseButtons(); // move/jump stands up
+  }
+  var _pr = dt * 4.5;
+  game.sitT += Math.max(-_pr, Math.min(_pr,
+    (game.pose === "sit" ? 1 : 0) - game.sitT));
+  game.lieT += Math.max(-_pr, Math.min(_pr,
+    (game.pose === "lie" ? 1 : 0) - game.lieT));
   if (mag > 0.05 || keys.jump) game.started = true;
   if (game.started) game.time += dt;
   var sprint = keys.sprint || mag > 0.92;
@@ -4955,10 +5003,19 @@ function pushBox(cx, cy, cz, sx, sy, sz, color, yaw, pitch, pivotY){
    no external model files. Platform-controlled movement/animation.
    Local space: +Z = facing, +X = character right, Y up from feet. */
 var CT = null; // current character transform
+/* Lie-down pose: rotate the whole local body onto its back (head goes
+   to -Z, face/front turns up), blended by CT.lieT 0..1. */
+function poseYZ(y, z){
+  var t = CT.lieT || 0;
+  if (!t) return [y, z];
+  return [y + (0.34 + z * 0.85 - y) * t, z + (0.1 - y - z) * t];
+}
 function cPt(q){
   var lx = q[0] * CT.sx, lz = q[2] * CT.sx;
+  var yz = poseYZ(q[1], q[2]);
+  lz = yz[1] * CT.sx;
   return [CT.x + (-lx * CT.cos + lz * CT.sin),
-          CT.y + q[1] * CT.sy,
+          CT.y + yz[0] * CT.sy,
           CT.z + (lx * CT.sin + lz * CT.cos)];
 }
 var LIGHT = [-0.45, 0.82, 0.5];
@@ -4996,7 +5053,12 @@ function pushTriW(a, b, c, color){
   pushTriS(a[0],a[1],a[2], b[0],b[1],b[2], c[0],c[1],c[2], color);
 }
 function triLocal(ax,ay,az, bx,by,bz, cx,cy,cz, color){
-  // local -> world via CT, scalar
+  // local -> world via CT, scalar (lie pose folds Y/Z first)
+  if (CT.lieT) {
+    var pa = poseYZ(ay, az); ay = pa[0]; az = pa[1];
+    var pb = poseYZ(by, bz); by = pb[0]; bz = pb[1];
+    var pc = poseYZ(cy, cz); cy = pc[0]; cz = pc[1];
+  }
   var lax = ax*CT.sx, laz = az*CT.sx, lbx = bx*CT.sx, lbz = bz*CT.sx,
       lcx = cx*CT.sx, lcz = cz*CT.sx;
   pushTriS(CT.x + (-lax*CT.cos + laz*CT.sin), CT.y + ay*CT.sy,
@@ -5095,7 +5157,7 @@ function cRing(c, R, tube, color, tilt){ // hairband / collar (beaded torus)
 function cBox(c, size, color, pitch){
   var w = cPt(c);
   pushBox(w[0], w[1], w[2], size[0]*CT.sx, size[1]*CT.sy, size[2]*CT.sx,
-          color, CT.yaw, pitch || 0, w[1]);
+          color, CT.yaw, (pitch || 0) - (Math.PI / 2) * (CT.lieT || 0), w[1]);
 }
 function joint(pivot, len, angle){ // limb endpoint, angle from hanging down
   return [pivot[0], pivot[1] - len*Math.cos(angle), pivot[2] + len*Math.sin(angle)];
@@ -6121,7 +6183,10 @@ function drawCharacter(remote){
   var white  = hexCol("#ffffff",1), dark = hexCol("#1f2937",1);
   var x = remote ? remote.rx : game.x, y = remote ? remote.ry : game.y,
       z = remote ? remote.rz : game.z, yaw = remote ? remote.ryaw : game.yaw;
-  var _speed = remote ? remote.speed : game.speed2d;
+  var sitT = remote ? (remote.sitT || 0) : (game.sitT || 0);
+  var lieT = remote ? (remote.lieT || 0) : (game.lieT || 0);
+  var _speed = (sitT > 0.02 || lieT > 0.02) ? 0
+    : remote ? remote.speed : game.speed2d;
   var _grounded = remote ? true : game.grounded;
   var _animT = remote ? remote.animT : game.animT;
 
@@ -6140,7 +6205,7 @@ function drawCharacter(remote){
     game._squash = Math.max(0, (game._squash || 0) - frameDt * 5.5);
   }
   var sq = remote ? 0 : game._squash * game._squash;
-  CT = { x:x, y:y + bob, z:z, yaw:yaw,
+  CT = { x:x, y:y + bob - 0.58 * sitT, z:z, yaw:yaw, lieT:lieT,
          cos:Math.cos(yaw), sin:Math.sin(yaw),
          sy:1 - 0.16*sq + (rising ? 0.04 : 0), sx:1 + 0.11*sq };
   var lean = moving ? 0.10 + 0.10*run : (air ? 0.07 : 0.015);
@@ -6160,6 +6225,23 @@ function drawCharacter(remote){
                      legAngL=0.03; legAngR=-0.03; kneeL=kneeR=0.05;
                      armAngL=0.08+sway; armAngR=0.08-sway; elbL=elbR=0.22; }
 
+  /* Sit: thighs forward, shins down, hands resting toward knees.
+     Lie: legs straight, arms relaxed by the sides. Blended. */
+  if (sitT > 0.001) {
+    var _st = sitT;
+    legAngL += (1.42 - legAngL) * _st; legAngR += (1.42 - legAngR) * _st;
+    kneeL += (1.42 - kneeL) * _st; kneeR += (1.42 - kneeR) * _st;
+    armAngL += (0.62 - armAngL) * _st; armAngR += (0.62 - armAngR) * _st;
+    elbL += (0.35 - elbL) * _st; elbR += (0.35 - elbR) * _st;
+  }
+  if (lieT > 0.001) {
+    var _lt = lieT;
+    legAngL += (0.02 - legAngL) * _lt; legAngR += (-0.02 - legAngR) * _lt;
+    kneeL += (0.03 - kneeL) * _lt; kneeR += (0.03 - kneeR) * _lt;
+    armAngL += (0.05 - armAngL) * _lt; armAngR += (0.05 - armAngR) * _lt;
+    elbL += (0.12 - elbL) * _lt; elbR += (0.12 - elbR) * _lt;
+  }
+
   // --- legs: thigh + shin (two-segment) + shoes ---
   [-1, 1].forEach(function(side){
     var hip = [side*0.13, 0.88, 0];
@@ -6167,6 +6249,13 @@ function drawCharacter(remote){
     var knB = side < 0 ? kneeL : kneeR;
     var knee = joint(hip, 0.42, thA);
     var ankle = joint(knee, 0.40, thA - knB);
+    if (sitT > 0.001) { /* cross-legged on the ground */
+      var kT = [side * 0.38, 0.70, 0.30], aT = [-side * 0.10, 0.66, 0.42];
+      for (var _pi = 0; _pi < 3; _pi++) {
+        knee[_pi] += (kT[_pi] - knee[_pi]) * sitT;
+        ankle[_pi] += (aT[_pi] - ankle[_pi]) * sitT;
+      }
+    }
     cCapsule(hip, knee, 0.115, legCol);
     cCapsule(knee, ankle, 0.09, legCol);
     var shoeC = [ankle[0], Math.max(0.085, ankle[1]-0.01), ankle[2]+0.055];
@@ -6355,7 +6444,8 @@ function updateNameplates(mvp){
       var r = lobby.members[id];
       var dist = Math.hypot(r.rx - game.x, r.rz - game.z);
       if (dist > 45) return;
-      var x = r.rx, y = (r.ry || 0) + 2.25, z = r.rz;
+      var x = r.rx, y = (r.ry || 0) + 2.25 - 0.58 * (r.sitT || 0)
+        - 1.45 * (r.lieT || 0), z = r.rz;
       var cw = mvp[3] * x + mvp[7] * y + mvp[11] * z + mvp[15];
       if (cw <= 0.1) return; // behind camera
       var cx = (mvp[0] * x + mvp[4] * y + mvp[8] * z + mvp[12]) / cw;
@@ -6616,48 +6706,85 @@ document.addEventListener("visibilitychange", function(){
 });
 window.addEventListener("pagehide", saveProgressNow);
 
-/* ---------------- Controls: joystick, jump, camera drag, keys ---------------- */
+/* ---------------- Controls: joystick, jump, camera drag, keys ----------------
+   Half-screen floating joystick: a touch-drag anywhere on the LEFT half
+   of the canvas makes the (smaller) joystick appear centred on the touch
+   point and drive movement; releasing hides and resets it. The RIGHT
+   half drags the camera. Buttons/popups sit above the canvas, so touches
+   on them never reach this handler. Each pointer is tracked by id, so
+   move + camera + jump work at the same time (multi-touch). */
 (function(){
   var joyBase = $("joyBase"), joyKnob = $("joyKnob"), joyId = null;
+  var joyCx = 0, joyCy = 0;
+  var JOY_MAX = 34; /* knob travel px; full speed at this drag distance */
   function joyMove(e){
-    var r = joyBase.getBoundingClientRect();
-    var dx = e.clientX - (r.left + r.width / 2);
-    var dy = e.clientY - (r.top + r.height / 2);
-    var max = r.width / 2 - 8, len = Math.hypot(dx, dy);
-    if (len > max) { dx *= max / len; dy *= max / len; }
-    joy.x = dx / max; joy.y = -dy / max;
+    var dx = e.clientX - joyCx, dy = e.clientY - joyCy;
+    var len = Math.hypot(dx, dy);
+    if (len > JOY_MAX) { dx *= JOY_MAX / len; dy *= JOY_MAX / len; }
+    /* Small deadzone so a resting thumb does not drift the player. */
+    var mag = Math.min(1, Math.hypot(dx, dy) / JOY_MAX);
+    if (mag < 0.1) { joy.x = 0; joy.y = 0; }
+    else { joy.x = dx / JOY_MAX; joy.y = -dy / JOY_MAX; }
     joyKnob.style.transform = "translate(" + dx + "px," + dy + "px)";
   }
-  function joyEnd(){
+  function joyEnd(e){
+    if (e && joyId !== null && e.pointerId !== joyId) return;
     joyId = null; joy.x = 0; joy.y = 0; joy.active = false;
     joyKnob.style.transform = "translate(0,0)";
+    joyBase.classList.remove("on");
   }
-  joyBase.addEventListener("pointerdown", function(e){
-    if (popupOpen) return;
+  resetJoystick = function(){ joyEnd(null); };
+  function joyStart(e){
+    var r = joyBase.offsetWidth / 2 || 48;
+    /* Centre on the touch, clamped so the whole base stays on screen. */
+    joyCx = Math.max(r, Math.min(window.innerWidth - r, e.clientX));
+    joyCy = Math.max(r, Math.min(window.innerHeight - r, e.clientY));
+    joyBase.style.left = (joyCx - r) + "px";
+    joyBase.style.top = (joyCy - r) + "px";
     joyId = e.pointerId; joy.active = true;
-    joyBase.setPointerCapture(e.pointerId); joyMove(e); e.preventDefault();
-  });
-  joyBase.addEventListener("pointermove", function(e){
-    if (e.pointerId === joyId) joyMove(e);
-  });
-  joyBase.addEventListener("pointerup", joyEnd);
-  joyBase.addEventListener("pointercancel", joyEnd);
+    joyBase.classList.add("on");
+    joyMove(e);
+  }
 
-  var jumpBtn = $("btnJump");
-  jumpBtn.addEventListener("pointerdown", function(e){ if (popupOpen) return; keys.jump = true; e.preventDefault(); });
-  ["pointerup","pointercancel","pointerleave"].forEach(function(ev){
-    jumpBtn.addEventListener(ev, function(){ keys.jump = false; });
+  var jumpBtn = $("btnJump"), jumpId = null;
+  jumpBtn.addEventListener("pointerdown", function(e){
+    if (popupOpen) return;
+    jumpId = e.pointerId; keys.jump = true;
+    try { jumpBtn.setPointerCapture(e.pointerId); } catch(err) {}
+    e.preventDefault();
+  });
+  ["pointerup","pointercancel"].forEach(function(ev){
+    jumpBtn.addEventListener(ev, function(e){
+      if (e.pointerId === jumpId) { jumpId = null; keys.jump = false; }
+    });
+  });
+
+  [["btnSit", "sit"], ["btnLie", "lie"]].forEach(function(pair){
+    var b = $(pair[0]); if (!b) return;
+    b.addEventListener("pointerdown", function(e){
+      e.preventDefault();
+      if (!popupOpen) setPose(pair[1]);
+    });
   });
 
   var dragId = null, lastX = 0, lastY = 0;
   /* No pinch zoom on screen (owner rule): camera distance changes
      only from the Settings zoom slider. Extra fingers are ignored. */
   cv.addEventListener("pointerdown", function(e){
-    if (popupOpen || dragId !== null) return;
-    try { cv.setPointerCapture(e.pointerId); } catch(err) {}
-    dragId = e.pointerId; cam.dragging = true; lastX = e.clientX; lastY = e.clientY;
+    if (popupOpen || (typeof bagOpen !== "undefined" && bagOpen)) return;
+    if (e.clientX < window.innerWidth / 2) {
+      if (joyId !== null) return; /* one movement thumb at a time */
+      try { cv.setPointerCapture(e.pointerId); } catch(err) {}
+      joyStart(e); e.preventDefault();
+    } else {
+      if (dragId !== null) return; /* one camera finger at a time */
+      try { cv.setPointerCapture(e.pointerId); } catch(err) {}
+      dragId = e.pointerId; cam.dragging = true;
+      lastX = e.clientX; lastY = e.clientY;
+    }
   });
   cv.addEventListener("pointermove", function(e){
+    if (e.pointerId === joyId) { joyMove(e); return; }
     if (e.pointerId !== dragId) return;
     var inv = gameSettings.invert ? -1 : 1;
     cam.yaw -= (e.clientX - lastX) * 0.0055 * gameSettings.sens * inv;
@@ -6665,10 +6792,14 @@ window.addEventListener("pagehide", saveProgressNow);
       cam.pitch + (e.clientY - lastY) * 0.004 * gameSettings.sens * inv));
     lastX = e.clientX; lastY = e.clientY;
   });
-  ["pointerup","pointercancel"].forEach(function(ev){
+  ["pointerup","pointercancel","lostpointercapture"].forEach(function(ev){
     cv.addEventListener(ev, function(e){
+      if (e.pointerId === joyId) joyEnd(e);
       if (e.pointerId === dragId) { dragId = null; cam.dragging = false; }
     });
+  });
+  document.addEventListener("visibilitychange", function(){
+    if (document.hidden) { joyEnd(null); dragId = null; cam.dragging = false; }
   });
 })();
 document.addEventListener("keydown", function(e){
