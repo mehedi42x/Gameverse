@@ -7,6 +7,7 @@ import {
   api, economyApi, getToken, ApiError,
   type ApiAdminStats, type ApiAdminUser, type ApiGame, type ApiUser,
   type AdminOverview, type LooseRow,
+  type ApiSecurityEvent, type ApiSecurityRetention, type ApiSecurityRisk,
 } from "./api";
 import "./admin.css";
 
@@ -36,7 +37,7 @@ function looseText(row: LooseRow, keys: string[]): string {
     .map(String).join(" · ");
 }
 
-type Section = "dashboard" | "users" | "games" | "reports" | "audit" | "economy";
+type Section = "dashboard" | "users" | "games" | "reports" | "audit" | "economy" | "security";
 const SECTIONS: Array<{ id: Section; label: string; icon: string }> = [
   { id: "dashboard", label: "Dashboard", icon: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" },
   { id: "users", label: "Users", icon: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8" },
@@ -44,6 +45,7 @@ const SECTIONS: Array<{ id: Section; label: string; icon: string }> = [
   { id: "reports", label: "Reports", icon: "M4 22V4c4-2 8 2 12 0v10c-4 2-8-2-12 0" },
   { id: "audit", label: "Audit log", icon: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" },
   { id: "economy", label: "Economy", icon: "M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" },
+  { id: "security", label: "Security", icon: "M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10zM9 11.5l2 2 4-4.5" },
 ];
 const sectionFromHash = (): Section => {
   const h = window.location.hash.replace("#", "") as Section;
@@ -478,6 +480,248 @@ function Economy() {
   );
 }
 
+
+/* -------------------------------------------------------------- security */
+
+// Filter values the backend accepts (SECURITY_SEVERITIES /
+// SECURITY_CATEGORIES in backend/api-worker/src/security-hardening.ts).
+const SECURITY_SEVERITIES = ["info", "low", "medium", "high", "critical"] as const;
+const SECURITY_CATEGORIES = [
+  "auth", "csrf", "package", "code_scan", "multiplayer", "economy",
+  "admin", "rate_limit", "other",
+] as const;
+
+const severityBadge = (severity: string) =>
+  severity === "critical" || severity === "high" ? " danger"
+    : severity === "medium" ? " accent" : "";
+const riskAlert = (level: string) => level === "high" || level === "critical";
+
+/**
+ * Read-only security dashboard over GET /api/admin/security/{events,risk,
+ * retention}. Each panel loads and fails independently; `unavailable`
+ * sources reported by the server are shown as such rather than as zeroes.
+ * Retention is the server's dry-run plan only — executing deletion is not
+ * offered here (the API requires an explicit DELETE_EXPIRED confirmation).
+ */
+function Security() {
+  const [severity, setSeverity] = useState("");
+  const [category, setCategory] = useState("");
+  const [events, setEvents] = useState<ApiSecurityEvent[] | null>(null);
+  const [eventsUnavailable, setEventsUnavailable] = useState<string[]>([]);
+  const [eventsError, setEventsError] = useState("");
+  const [eventsLoading, setEventsLoading] = useState(true);
+  const [risk, setRisk] = useState<ApiSecurityRisk | null>(null);
+  const [riskError, setRiskError] = useState("");
+  const [riskLoading, setRiskLoading] = useState(true);
+  const [retention, setRetention] = useState<ApiSecurityRetention | null>(null);
+  const [retentionError, setRetentionError] = useState("");
+  const [retentionLoading, setRetentionLoading] = useState(true);
+
+  const loadEvents = useCallback((sev: string, cat: string) => {
+    setEventsLoading(true);
+    api.adminSecurityEvents(sev, cat)
+      .then((r) => {
+        setEvents(r.events ?? []);
+        setEventsUnavailable(r.unavailable ?? []);
+        setEventsError("");
+      })
+      .catch((e) => setEventsError(errMsg(e, "Security events")))
+      .finally(() => setEventsLoading(false));
+  }, []);
+  const loadRisk = useCallback(() => {
+    setRiskLoading(true);
+    api.adminSecurityRisk()
+      .then((r) => { setRisk(r); setRiskError(""); })
+      .catch((e) => setRiskError(errMsg(e, "Security risk")))
+      .finally(() => setRiskLoading(false));
+  }, []);
+  const loadRetention = useCallback(() => {
+    setRetentionLoading(true);
+    api.adminSecurityRetention()
+      .then((r) => { setRetention(r); setRetentionError(""); })
+      .catch((e) => setRetentionError(errMsg(e, "Retention plan")))
+      .finally(() => setRetentionLoading(false));
+  }, []);
+  const loadAll = useCallback(() => {
+    loadEvents(severity, category); loadRisk(); loadRetention();
+  }, [loadEvents, loadRisk, loadRetention, severity, category]);
+  useEffect(() => { loadEvents("", ""); loadRisk(); loadRetention(); },
+    [loadEvents, loadRisk, loadRetention]);
+
+  const unavailableNote = (sources: string[]) => sources.length > 0 && (
+    <div className="adm-banner" role="status">
+      <span>Some data is unavailable on the server ({sources.join(", ")}) —
+        the figures below exclude it and may understate the real totals.</span>
+    </div>
+  );
+  const selectStyle: React.CSSProperties = {
+    padding: ".62rem .85rem", borderRadius: 10, background: "var(--adm-panel)",
+    color: "var(--adm-text)", border: "1px solid var(--adm-border)", font: "inherit",
+  };
+  const subHead = (title: string) => (
+    <h2 style={{ fontSize: "1.15rem", margin: "1.6rem 0 .7rem" }}>{title}</h2>
+  );
+
+  return (
+    <>
+      <SectionHead title="Security"
+        sub="Security events, aggregate risk and the data-retention plan (read-only)."
+        onRefresh={loadAll}
+        refreshing={eventsLoading || riskLoading || retentionLoading} />
+
+      {subHead("Risk overview")}
+      {riskError && <ErrorBox msg={riskError} onRetry={loadRisk} />}
+      {riskLoading && !risk && !riskError && <Loading what="security risk" />}
+      {risk && (
+        <>
+          {unavailableNote(risk.unavailable ?? [])}
+          <div className="adm-cards">
+            <article className={`adm-card${riskAlert(risk.risk.level) ? " alert" : ""}`}>
+              <p className="adm-stat">{fmtNum(risk.risk.score)}<span className="adm-muted">/100</span></p>
+              <p className="adm-muted">Risk score · {risk.risk.level}
+                {" "}({fmtNum(risk.risk.eventCount)} events, last 30 days)</p>
+            </article>
+            <article className={`adm-card${risk.blockedCodeScans > 0 ? " alert" : ""}`}>
+              <p className="adm-stat">{fmtNum(risk.blockedCodeScans)}</p>
+              <p className="adm-muted">Blocked code scans (7 days)</p>
+            </article>
+            <article className={`adm-card${risk.openFraudFlags > 0 ? " alert" : ""}`}>
+              <p className="adm-stat">{fmtNum(risk.openFraudFlags)}</p>
+              <p className="adm-muted">Open economy fraud flags</p>
+            </article>
+            <article className={`adm-card${risk.reconciliation && !risk.reconciliation.ok ? " alert" : ""}`}>
+              <p className="adm-stat">
+                {risk.reconciliation
+                  ? (risk.reconciliation.ok ? "OK" : fmtNum(risk.reconciliation.difference))
+                  : "—"}
+              </p>
+              <p className="adm-muted">
+                {risk.reconciliation
+                  ? `GV ledger reconciliation (ledger ${fmtNum(risk.reconciliation.expected)}`
+                    + ` vs wallets ${fmtNum(risk.reconciliation.actual)})`
+                  : "GV ledger reconciliation unavailable"}
+              </p>
+            </article>
+          </div>
+          <p className="adm-muted adm-small">
+            Events by severity:{" "}
+            {SECURITY_SEVERITIES
+              .map((s) => `${s} ${fmtNum(risk.risk.bySeverity?.[s] ?? 0)}`)
+              .join(" · ")}
+          </p>
+        </>
+      )}
+      {!riskLoading && !risk && !riskError &&
+        <Empty>No risk data returned by the server.</Empty>}
+
+      {subHead("Security events")}
+      <form className="adm-toolbar" onSubmit={(e) => {
+        e.preventDefault(); loadEvents(severity, category);
+      }}>
+        <select aria-label="Severity filter" style={selectStyle} value={severity}
+          onChange={(e) => setSeverity(e.target.value)}>
+          <option value="">All severities</option>
+          {SECURITY_SEVERITIES.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
+        <select aria-label="Category filter" style={selectStyle} value={category}
+          onChange={(e) => setCategory(e.target.value)}>
+          <option value="">All categories</option>
+          {SECURITY_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <button className="adm-btn" type="submit" disabled={eventsLoading}>
+          {eventsLoading ? "Loading…" : "Apply filters"}
+        </button>
+        {(severity || category) && (
+          <button className="adm-btn ghost" type="button" onClick={() => {
+            setSeverity(""); setCategory(""); loadEvents("", "");
+          }}>Clear</button>
+        )}
+      </form>
+      {eventsError && (
+        <ErrorBox msg={eventsError} onRetry={() => loadEvents(severity, category)} />
+      )}
+      {unavailableNote(eventsUnavailable)}
+      {eventsLoading && events === null && !eventsError &&
+        <Loading what="security events" />}
+      {events?.length === 0 && !eventsLoading && (
+        <Empty>
+          {eventsUnavailable.length > 0
+            ? "Security events are not available on the server yet."
+            : "No security events match these filters."}
+        </Empty>
+      )}
+      <div className="adm-rows">
+        {events?.map((ev) => (
+          <div className="adm-row" key={ev.id}>
+            <div className="adm-row-main">
+              <p><strong>{ev.action}</strong>
+                <span className={`adm-badge${severityBadge(ev.severity)}`}>
+                  {ev.severity}</span>
+                <span className="adm-badge">{ev.category}</span>
+              </p>
+              {(ev.target_type || ev.target_id || ev.actor_id) && (
+                <p className="adm-muted adm-small adm-mono">
+                  {[ev.target_type, ev.target_id].filter(Boolean).join(" ")}
+                  {ev.actor_id ? ` · actor ${ev.actor_id}` : ""}
+                </p>
+              )}
+              {ev.detail && <p className="adm-small adm-prewrap">{ev.detail}</p>}
+              <p className="adm-muted adm-small">
+                {ev.created_at ? fmtDateTime(ev.created_at) : ""}
+              </p>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {subHead("Data retention plan")}
+      {retentionError && <ErrorBox msg={retentionError} onRetry={loadRetention} />}
+      {retentionLoading && !retention && !retentionError &&
+        <Loading what="retention plan" />}
+      {retention && (
+        <>
+          <p className="adm-muted adm-small">
+            Dry-run plan from the server — nothing has been deleted. Executing
+            retention is deliberately not offered in this panel; the API
+            requires an explicit confirmation and economy ledgers are never
+            in the plan.
+          </p>
+          {retention.statements.length === 0
+            ? <Empty>The server returned an empty retention plan.</Empty>
+            : (
+              <div className="adm-rows">
+                {retention.statements.map((s) => (
+                  <div className="adm-row" key={s.table}>
+                    <div className="adm-row-main">
+                      <p><strong className="adm-mono">{s.table}</strong>
+                        <span className="adm-badge">
+                          keep {fmtNum(s.retainDays)}d</span>
+                      </p>
+                      <p className="adm-muted adm-small">
+                        Delete rows before {s.cutoff}
+                        {s.reason ? ` · ${s.reason}` : ""}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          {retention.protectedTables.length > 0 && (
+            <p className="adm-muted adm-small" style={{ marginTop: "1rem" }}>
+              Protected (never deleted by retention):{" "}
+              <span className="adm-mono">
+                {retention.protectedTables.join(", ")}
+              </span>
+            </p>
+          )}
+        </>
+      )}
+      {!retentionLoading && !retention && !retentionError &&
+        <Empty>No retention plan returned by the server.</Empty>}
+    </>
+  );
+}
+
 /* ------------------------------------------------------------- login gate */
 
 type Gate =
@@ -653,6 +897,7 @@ function AdminApp() {
         {section === "reports" && <Reports />}
         {section === "audit" && <Audit />}
         {section === "economy" && <Economy />}
+        {section === "security" && <Security />}
       </main>
     </div>
   );

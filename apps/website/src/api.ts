@@ -182,7 +182,48 @@ export const api = {
     call(`/api/admin/reports/${encodeURIComponent(id)}/resolve`,
       { method: "POST", body: "{}" }),
   adminAudit: () => call<{ logs: LooseRow[] }>("/api/admin/audit"),
+
+  // Security dashboard (Phase 14). Shapes mirror the handlers in
+  // backend/api-worker/src/index.ts; `unavailable` lists data sources the
+  // server could not read (e.g. table not migrated yet) so the UI can say
+  // so instead of showing misleading zeroes.
+  adminSecurityEvents: (severity = "", category = "", limit = 100) => {
+    const q = new URLSearchParams();
+    if (severity) q.set("severity", severity);
+    if (category) q.set("category", category);
+    q.set("limit", String(limit));
+    return call<{ events: ApiSecurityEvent[]; unavailable?: string[] }>(
+      `/api/admin/security/events?${q.toString()}`);
+  },
+  adminSecurityRisk: () => call<ApiSecurityRisk>("/api/admin/security/risk"),
+  adminSecurityRetention: () =>
+    call<ApiSecurityRetention>("/api/admin/security/retention"),
 };
+
+export interface ApiSecurityEvent {
+  id: string; category: string; severity: string; action: string;
+  actor_id?: string | null; target_type?: string | null;
+  target_id?: string | null; detail?: string | null; created_at?: string;
+}
+export interface ApiSecurityRisk {
+  risk: {
+    score: number; level: string;
+    bySeverity: Record<string, number>; eventCount: number;
+  };
+  blockedCodeScans: number;
+  openFraudFlags: number;
+  reconciliation: {
+    ok: boolean; expected: number; actual: number; difference: number;
+  } | null;
+  unavailable: string[];
+}
+export interface ApiSecurityRetention {
+  dryRun: boolean;
+  statements: Array<{
+    table: string; retainDays: number; cutoff: string; reason?: string;
+  }>;
+  protectedTables: string[];
+}
 
 // ---- GV Economy (same single backend + session token as the API) ----------
 export type Row = Record<string, string | number | null>;
