@@ -1,26 +1,35 @@
 #!/usr/bin/env node
 /**
- * Generates games/parkour/scene.json — a very long parkour course
- * (~30+ minutes for a typical player) deployable from a developer account.
- * Deterministic (seeded PRNG). Every consecutive jump is asserted makeable
- * against the Android runtime physics (apps/android/www/index.html):
- *   SPEED = 330 u/s, GRAV = 1700 u/s^2, JUMP = 720 u/s, player 30x46.
- * Max jump height = 720^2/(2*1700) = 152.5u.
- * Airtime to land `rise` units higher: t = (720 + sqrt(720^2 - 2*1700*rise))/1700.
- * Safety margins: gap <= 80% of max horizontal distance at that rise,
- * rise <= 80% of max jump height (<= 122u).
+ * Generates games/parkour/scene.json — Sky Parkour v3, a very long 3D
+ * third-person parkour course (~30+ minutes for a typical player),
+ * deployable from a developer account. Deterministic (seeded PRNG).
+ *
+ * Scene format v3 (consumed by the Android app's generic 3D runtime;
+ * NO level data is built into the app):
+ *   { format:"3d", spawn:{x,y,z}, platforms:[{x,y,z,w,d,h,color}],
+ *     checkpoints:[{x,y,z}], finish:{x,y,z,w,d,h}, voidY }
+ * Platform x/z are the box CENTER, y is the box base, top = y + h.
+ * Spawn/checkpoint y is the player's feet height (standing on a pad top).
+ *
+ * Runtime physics (apps/android/www/index.html), units ~metres:
+ *   walk 6.2 u/s, sprint 9 u/s, gravity 22 u/s^2, jump velocity 8.6 u/s,
+ *   player AABB half-width 0.35, height 1.8.
+ * Max jump height = 8.6^2/(2*22) = 1.68u.
+ * Airtime to land `rise` higher: t = (8.6 + sqrt(8.6^2 - 2*22*rise))/22.
+ * Every jump is validated at WALK speed (no sprint needed) with margin:
+ * edge-to-edge AABB gap (incl. lateral offset) <= 75% of max walk jump
+ * distance at that rise, rise <= 70% of max jump height.
  */
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SPEED = 330, GRAV = 1700, JUMP = 720;
-const MAX_RISE = (JUMP * JUMP) / (2 * GRAV); // 152.5
-const TOTAL = 1400;               // platforms (incl. start + finish pads)
-const CHECKPOINT_EVERY = 50;      // platforms between checkpoints
-const Y_MIN = 190, Y_MAX = 430;   // keep course inside fixed camera band
+const WALK = 6.2, SPRINT = 9, GRAV = 22, JUMP = 8.6;
+const MAX_RISE = (JUMP * JUMP) / (2 * GRAV); // 1.68
+const TOTAL = 1400;
+const CHECKPOINT_EVERY = 50;
+const TOP_MIN = 0, TOP_MAX = 70;
 
-// Deterministic PRNG (mulberry32)
 let seed = 0x9e3779b9;
 const rand = () => {
   seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
@@ -30,117 +39,134 @@ const rand = () => {
 };
 const between = (a, b) => a + rand() * (b - a);
 const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+const r2 = (v) => Math.round(v * 100) / 100;
 
-function maxJumpDistance(rise) {
+function maxJumpDistance(rise, speed = WALK) {
   const disc = JUMP * JUMP - 2 * GRAV * rise;
   if (disc < 0) return 0;
-  return SPEED * ((JUMP + Math.sqrt(disc)) / GRAV);
+  return speed * ((JUMP + Math.sqrt(disc)) / GRAV);
+}
+function aabbGap(a, b) {
+  const dx = Math.max(0, Math.abs(b.x - a.x) - (a.w + b.w) / 2);
+  const dz = Math.max(0, Math.abs(b.z - a.z) - (a.d + b.d) / 2);
+  return Math.hypot(dx, dz);
 }
 
-// 10 sections of 140 platforms, difficulty ramps up.
 const SECTIONS = [
-  { name: "Warm-up flats",    gap: [45, 75],   width: [130, 180], dy: [-25, 25] },
-  { name: "First gaps",       gap: [60, 95],   width: [110, 150], dy: [-40, 40] },
-  { name: "Rolling hills",    gap: [70, 105],  width: [100, 140], dy: [-60, 60] },
-  { name: "Stair climbs",     gap: [60, 90],   width: [90, 130],  dy: "stairs" },
-  { name: "Narrow ledges",    gap: [80, 115],  width: [65, 95],   dy: [-55, 55] },
-  { name: "High drops",       gap: [85, 125],  width: [80, 115],  dy: [-95, 45] },
-  { name: "Long jumps",       gap: [115, 150], width: [80, 120],  dy: [-35, 35] },
-  { name: "Precision steps",  gap: [85, 120],  width: [60, 85],   dy: [-70, 70] },
-  { name: "Sky stairs",       gap: [75, 110],  width: [70, 105],  dy: "stairs-hard" },
-  { name: "Final gauntlet",   gap: [95, 135],  width: [65, 100],   dy: [-80, 80] },
+  { name: "Warm-up flats",    color: "#4a6fd6", gap: [1.2, 1.9], size: [4.5, 6],   dy: [-0.4, 0.4],  turn: 0.004, lat: 0.3 },
+  { name: "First gaps",       color: "#4a9ed6", gap: [1.6, 2.3], size: [4, 5.5],   dy: [-0.6, 0.6],  turn: 0.010, lat: 0.5 },
+  { name: "Rolling hills",    color: "#3fbfae", gap: [1.8, 2.5], size: [3.8, 5],   dy: [-0.9, 0.9],  turn: 0.016, lat: 0.7 },
+  { name: "Stair climbs",     color: "#57c785", gap: [1.5, 2.2], size: [3.5, 4.8], dy: "stairs",      turn: 0.012, lat: 0.5 },
+  { name: "Narrow ledges",    color: "#a8c256", gap: [2.0, 2.7], size: [2.8, 3.8], dy: [-0.8, 0.8],  turn: 0.020, lat: 0.9 },
+  { name: "High drops",       color: "#d6a84a", gap: [2.0, 2.8], size: [3.2, 4.5], dy: [-1.6, 0.6],  turn: 0.018, lat: 0.8 },
+  { name: "Long jumps",       color: "#d67c4a", gap: [2.5, 3.2], size: [3.2, 4.5], dy: [-0.5, 0.5],  turn: 0.008, lat: 0.4 },
+  { name: "Precision steps",  color: "#d65a6e", gap: [2.1, 2.8], size: [2.8, 3.4], dy: [-1.0, 1.0],  turn: 0.024, lat: 1.1 },
+  { name: "Sky stairs",       color: "#9a5cd6", gap: [1.8, 2.6], size: [2.8, 4],   dy: "stairs-hard", turn: 0.020, lat: 0.8 },
+  { name: "Final gauntlet",   color: "#6e4ad6", gap: [2.3, 3.1], size: [2.8, 4], dy: [-1.2, 1.1],  turn: 0.028, lat: 1.2 },
 ];
 const PER_SECTION = TOTAL / SECTIONS.length;
+const H = 1.2;
 
 const platforms = [];
 const checkpoints = [];
-let x = 0, y = 420;
-platforms.push({ x: 0, y, w: 280, h: 24 }); // start pad
-x = 280;
-let stairDir = -1, stairRun = 0;
+let top = 10;
+platforms.push({ x: 0, y: r2(top - H), z: 0, w: 9, d: 9, h: H, color: "#7c5cff" });
+let heading = 0;
+let turnDir = 1, turnRun = 0;
+let stairDir = 1, stairRun = 0;
+let pathLength = 0;
 
 for (let i = 1; i < TOTAL; i++) {
   const section = SECTIONS[Math.min(SECTIONS.length - 1, Math.floor(i / PER_SECTION))];
   const isCheckpoint = i % CHECKPOINT_EVERY === 0;
   const isFinish = i === TOTAL - 1;
-
-  // Vertical delta (positive dy = next platform lower; rise = -dy)
+  if (turnRun <= 0) { turnDir = pick([-1, 1]); turnRun = 18 + Math.floor(rand() * 30); }
+  turnRun--;
+  heading += turnDir * section.turn * between(0.4, 1.4);
+  const dirX = Math.sin(heading), dirZ = Math.cos(heading);
+  const perpX = dirZ, perpZ = -dirX;
   let dy;
   if (section.dy === "stairs" || section.dy === "stairs-hard") {
     if (stairRun <= 0) { stairDir = pick([-1, 1]); stairRun = 6 + Math.floor(rand() * 6); }
     stairRun--;
-    dy = stairDir * between(section.dy === "stairs" ? 22 : 34, section.dy === "stairs" ? 38 : 55);
+    dy = stairDir * between(section.dy === "stairs" ? 0.3 : 0.45, section.dy === "stairs" ? 0.55 : 0.8);
   } else {
     dy = between(section.dy[0], section.dy[1]);
   }
-  let nextY = Math.round(Math.min(Y_MAX, Math.max(Y_MIN, y + dy)));
-  const rise = y - nextY;
-  if (rise > 0.8 * MAX_RISE) nextY = Math.round(y - 0.8 * MAX_RISE);
-
-  const width = isFinish ? 320 : isCheckpoint ? 170
-    : Math.round(between(section.width[0], section.width[1]));
-  const maxGap = 0.8 * maxJumpDistance(y - nextY);
-  let gap = between(section.gap[0], section.gap[1]);
-  gap = Math.round(Math.min(gap, maxGap));
-  if (gap < 35) gap = 35;
-
-  const p = { x: Math.round(x + gap), y: nextY, w: width, h: 24 };
-  platforms.push(p);
-  if (isCheckpoint && !isFinish) {
-    checkpoints.push({ x: p.x + 24, y: p.y - 46 }); // respawn standing on pad
+  let nextTop = Math.min(TOP_MAX, Math.max(TOP_MIN, top + dy));
+  if (nextTop - top > 0.7 * MAX_RISE) nextTop = top + 0.7 * MAX_RISE;
+  const size = isFinish ? 11 : isCheckpoint ? 6.5 : between(section.size[0], section.size[1]);
+  const w = r2(size * between(0.85, 1.25));
+  const d = r2(size * between(0.85, 1.25));
+  const prev = platforms[platforms.length - 1];
+  const extent = (p) => (p.w * Math.abs(dirX) + p.d * Math.abs(dirZ)) / 2;
+  const maxGap = 0.75 * maxJumpDistance(nextTop - top);
+  const gap = Math.min(between(section.gap[0], section.gap[1]), maxGap);
+  const step = extent(prev) + gap + extent({ w, d });
+  const lat = isCheckpoint || isFinish ? 0 : between(-section.lat, section.lat);
+  const p = {
+    x: r2(prev.x + dirX * step + perpX * lat),
+    y: r2(nextTop - H),
+    z: r2(prev.z + dirZ * step + perpZ * lat),
+    w, d, h: H,
+    color: isCheckpoint ? "#2fbf71" : isFinish ? "#ffd23f" : section.color,
+  };
+  let guard = 0;
+  while (aabbGap(prev, p) > 0.75 * maxJumpDistance(nextTop - top) && guard++ < 40) {
+    p.x = r2(p.x - dirX * 0.15); p.z = r2(p.z - dirZ * 0.15);
   }
-  x = p.x + p.w;
-  y = p.y;
+  platforms.push(p);
+  if (isCheckpoint && !isFinish) checkpoints.push({ x: p.x, y: r2(nextTop), z: p.z });
+  pathLength += Math.hypot(p.x - prev.x, p.z - prev.z);
+  top = nextTop;
 }
 
 const finishPad = platforms[platforms.length - 1];
+const finishTop = finishPad.y + finishPad.h;
+const minTop = Math.min(...platforms.map((p) => p.y + p.h));
 const scene = {
-  name: "Sky Parkour — The Long Run",
-  version: "2.0.0",
-  spawn: { x: 60, y: platforms[0].y - 46 },
-  finish: { x: finishPad.x + 170, y: finishPad.y - 140, w: 90, h: 140 },
-  voidY: 640,
+  format: "3d",
+  name: "Sky Parkour — The Long Run 3D",
+  version: "3.0.0",
+  spawn: { x: 0, y: r2(platforms[0].y + platforms[0].h), z: -2 },
+  finish: { x: finishPad.x, y: r2(finishTop), z: finishPad.z, w: 5, d: 5, h: 4 },
+  voidY: r2(minTop - 30),
   platforms,
   checkpoints,
 };
 
-// ---- Validate every consecutive jump ----
-let worstGapRatio = 0, worstRiseRatio = 0, totalPitch = 0;
+let worstGapRatio = 0, worstRiseRatio = 0;
 for (let i = 1; i < platforms.length; i++) {
   const a = platforms[i - 1], b = platforms[i];
-  const gap = b.x - (a.x + a.w);
-  const rise = a.y - b.y;
+  const rise = (b.y + b.h) - (a.y + a.h);
+  const gap = aabbGap(a, b);
   const maxDist = maxJumpDistance(rise);
-  if (!(gap > 0)) throw new Error(`platform ${i}: non-positive gap ${gap}`);
-  if (gap > 0.8 * maxDist) throw new Error(`platform ${i}: gap ${gap} > 80% of max ${maxDist.toFixed(1)} (rise ${rise})`);
-  if (rise > 0.8 * MAX_RISE) throw new Error(`platform ${i}: rise ${rise} too high`);
-  if (b.w < 48) throw new Error(`platform ${i}: width ${b.w} too narrow for 30-wide player`);
+  if (gap > 0.75 * maxDist) throw new Error(`platform ${i}: gap ${gap.toFixed(2)} > 75% of max ${maxDist.toFixed(2)} (rise ${rise.toFixed(2)})`);
+  if (rise > 0.7 * MAX_RISE) throw new Error(`platform ${i}: rise ${rise.toFixed(2)} too high`);
+  if (b.w < 2 || b.d < 2) throw new Error(`platform ${i}: too narrow for player`);
   worstGapRatio = Math.max(worstGapRatio, gap / maxDist);
   worstRiseRatio = Math.max(worstRiseRatio, Math.max(0, rise) / MAX_RISE);
-  totalPitch += b.x - a.x;
 }
 for (const cp of checkpoints) {
-  const onPad = platforms.some((p) => cp.x >= p.x && cp.x + 30 <= p.x + p.w && cp.y + 46 === p.y);
-  if (!onPad) throw new Error(`checkpoint at ${cp.x} not standing on a platform`);
+  const onPad = platforms.some((p) =>
+    Math.abs(cp.x - p.x) <= p.w / 2 && Math.abs(cp.z - p.z) <= p.d / 2
+    && Math.abs(cp.y - (p.y + p.h)) < 0.01);
+  if (!onPad) throw new Error(`checkpoint at ${cp.x},${cp.z} not standing on a platform`);
 }
 
-const courseLength = finishPad.x + finishPad.w;
-const pureRunSec = courseLength / SPEED;
-// Typical mobile player: aim/land/turn per platform ~1.3s average
-// (vs 0.55s/platform at full speed), before fall retries.
-const typicalSec = platforms.length * 1.3;
 const bytes = Buffer.byteLength(JSON.stringify(scene));
-
 const out = join(dirname(fileURLToPath(import.meta.url)), "..", "games", "parkour", "scene.json");
 writeFileSync(out, JSON.stringify(scene, null, 1) + "\n");
 console.log(JSON.stringify({
+  format: "3d",
   platforms: platforms.length,
   checkpoints: checkpoints.length,
-  courseLengthUnits: courseLength,
+  pathLengthUnits: Math.round(pathLength),
   sceneJsonBytesCompact: bytes,
-  worstGapPctOfMax: Math.round(worstGapRatio * 100),
+  worstGapPctOfWalkMax: Math.round(worstGapRatio * 100),
   worstRisePctOfMax: Math.round(worstRiseRatio * 100),
-  pureRunMinutesAtMaxSpeed: +(pureRunSec / 60).toFixed(1),
-  typicalMinutesAt1_3sPerPlatform: +(typicalSec / 60).toFixed(1),
+  pureSprintMinutes: +(pathLength / SPRINT / 60).toFixed(1),
+  pureWalkMinutes: +(pathLength / WALK / 60).toFixed(1),
+  typicalMinutesAt1_4sPerPlatform: +(platforms.length * 1.4 / 60).toFixed(1),
   sections: SECTIONS.map((s) => s.name),
 }, null, 2));
