@@ -2848,8 +2848,8 @@ function respawn(){
    unsubscribe >22u. STUN only (no TURN/SFU yet): strict-NAT pairs may
    fail to connect - status shows that honestly. */
 var voice = { joined:false, joining:false, muted:true, stream:null,
-  ctx:null, analyser:null, peers:{}, nearby:[], timers:[],
-  speaking:false, status:"" };
+  ctx:null, analyser:null, source:null, peers:{}, nearby:[], timers:[],
+  speaking:false, status:"", _gen:0 };
 /* No label under the mic icon (owner rule): problems surface as a
    toast only. voiceSetStatus just records state for diagnostics. */
 function voiceSetStatus(msg){ voice.status = msg || ""; }
@@ -2912,8 +2912,13 @@ function voiceCreatePeer(userId, username){
   var peer = { pc:pc, username:username || "Player", gain:null,
     audio:null, pendingIce:[], distance:99 };
   voice.peers[userId] = peer;
-  if (voice.stream) voice.stream.getAudioTracks().forEach(function(t){
+  if (voice.stream && !voice.muted) voice.stream.getAudioTracks().forEach(function(t){
     pc.addTrack(t, voice.stream); });
+  else if (pc.addTransceiver) {
+    /* Muted join: reserve the audio m-line/sender now so unmute can
+       replaceTrack(newTrack) without renegotiation. No mic is held. */
+    try { pc.addTransceiver("audio", { direction:"sendrecv" }); } catch(e) {}
+  }
   pc.onicecandidate = function(e){
     if (e.candidate) voiceSignal(userId, "ice", { candidate:e.candidate.toJSON() });
   };
@@ -2926,6 +2931,7 @@ function voiceCreatePeer(userId, username){
     try {
       if (!voice.ctx) voice.ctx = new (window.AudioContext || window.webkitAudioContext)();
       var src = voice.ctx.createMediaStreamSource(stream);
+      peer.source = src;
       peer.gain = voice.ctx.createGain();
       peer.gain.gain.value = voiceVolumeFor(peer.distance);
       src.connect(peer.gain); peer.gain.connect(voice.ctx.destination);
@@ -2953,7 +2959,11 @@ function voiceClosePeer(userId){
   var peer = voice.peers[userId]; if (!peer) return;
   delete voice.peers[userId];
   try { peer.pc.close(); } catch(e) {}
-  if (peer.audio) peer.audio.remove();
+  [peer.source, peer.gain, peer.analyser].forEach(function(n){
+    if (n) try { n.disconnect(); } catch(e) {}
+  });
+  peer.source = peer.gain = peer.analyser = null;
+  if (peer.audio) { peer.audio.srcObject = null; peer.audio.remove(); }
 }
 function voicePollSignals(){
   if (!voice.joined || !currentGame) return;
@@ -2998,25 +3008,23 @@ function voiceSpeakingLoop(){
   }
   if (speaking !== voice.speaking) { voice.speaking = speaking; voiceRenderBtn(); }
 }
-function voiceJoin(){
-  if (voice.joining || voice.joined) return;
-  if (!state.token || !state.user) {
-  toast("Log in to use voice chat"); return;
-  }
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia
-      || typeof RTCPeerConnection === "undefined") {
-  toast("Voice chat is not supported on this device"); return;
-  }
-  voice.joining = true; voiceRenderBtn();
-  /* Bug fix: strict echo/noise constraints reject with
-     OverconstrainedError on some Android WebViews even AFTER the
-     user grants mic permission, so the mic looked dead. Try the
+function voiceMicErrorToast(err){
+  var name = err && err.name ? err.name : "";
+  toast(name === "NotAllowedError" || name === "SecurityError"
+    ? "Microphone permission denied — allow it in app settings"
+    : name === "NotFoundError" || name === "NoAudioTrack"
+    ? "No microphone found on this device"
+    : "Microphone failed (" + (name || "unknown") + ") — tap to retry");
+}
+function voiceAcquireMic(){
+  /* Strict echo/noise constraints reject with OverconstrainedError on
+     some Android WebViews even AFTER permission is granted, so try the
      nice constraints first, then fall back to plain audio. */
   function gum(constraints){
     return navigator.mediaDevices.getUserMedia(
       { audio:constraints, video:false });
   }
-  gum({ echoCancellation:true, noiseSuppression:true,
+  return gum({ echoCancellation:true, noiseSuppression:true,
         autoGainControl:true })
   .catch(function(err){
     if (err && (err.name === "OverconstrainedError"
@@ -3024,60 +3032,162 @@ function voiceJoin(){
         || err.name === "NotReadableError"))
       return gum(true);
     throw err;
-  })
-  .then(function(stream){
-    var tracks = stream.getAudioTracks();
-    if (!tracks.length) throw { name:"NoAudioTrack" };
-    tracks.forEach(function(t){
-      t.enabled = true;
-      t.onended = function(){
-        if (voice.stream === stream) {
-          voiceLeave();
-     toast("Microphone stopped — tap mic to rejoin");
-        }
-      };
+  }).then(function(stream){
+    if (!stream.getAudioTracks().length) {
+      stream.getTracks().forEach(function(t){ t.stop(); });
+      throw { name:"NoAudioTrack" };
+    }
+    return stream;
+  });
+}
+function voiceStopStream(stream){
+  if (!stream) return;
+  stream.getTracks().forEach(function(t){
+    t.onended = null;
+    try { t.enabled = false; } catch(e) {}
+    try { t.stop(); } catch(e) {}
+    try { stream.removeTrack(t); } catch(e) {}
+  });
+}
+/* Fully release the microphone so Android drops the mic-in-use
+   indicator: detach from every peer sender (replaceTrack(null)),
+   disconnect the local analyser graph, then STOP every track.
+   track.enabled=false alone keeps the capture session alive, which
+   is why other apps still saw the mic as in use after muting. */
+function voiceReleaseMic(){
+  Object.keys(voice.peers).forEach(function(id){
+    var pc = voice.peers[id].pc;
+    if (!pc.getSenders) return;
+    pc.getSenders().forEach(function(sender){
+      if (!sender.track || sender.track.kind === "audio") {
+        try {
+          var r = sender.replaceTrack(null);
+          if (r && r.catch) r.catch(function(){});
+        } catch(e) {}
+      }
     });
-    voice.stream = stream; voice.joined = true;
-    voice.joining = false; voice.muted = false;
-    try {
-      if (!voice.ctx) voice.ctx = new (window.AudioContext || window.webkitAudioContext)();
-      if (voice.ctx.state === "suspended") voice.ctx.resume();
-      var src = voice.ctx.createMediaStreamSource(stream);
-      voice.analyser = voice.ctx.createAnalyser(); voice.analyser.fftSize = 512;
-      src.connect(voice.analyser); /* analyser only, no local playback */
-    } catch(e) {}
+  });
+  if (voice.source) try { voice.source.disconnect(); } catch(e) {}
+  if (voice.analyser) try { voice.analyser.disconnect(); } catch(e) {}
+  voice.source = null; voice.analyser = null;
+  voiceStopStream(voice.stream);
+  voice.stream = null;
+  voice.speaking = false;
+}
+function voiceAttachStream(stream){
+  voice.stream = stream;
+  stream.getAudioTracks().forEach(function(t){
+    t.enabled = true;
+    t.onended = function(){
+      if (voice.stream === stream) {
+        voiceLeave();
+        toast("Microphone stopped — tap mic to rejoin");
+      }
+    };
+  });
+  /* Hand the fresh track to existing peers without renegotiation. */
+  var track = stream.getAudioTracks()[0];
+  Object.keys(voice.peers).forEach(function(id){
+    var pc = voice.peers[id].pc, done = false;
+    if (pc.getSenders) pc.getSenders().forEach(function(sender){
+      if (!done && (!sender.track || sender.track.kind === "audio")
+          && sender.replaceTrack) {
+        done = true;
+        try {
+          var r = sender.replaceTrack(track);
+          if (r && r.catch) r.catch(function(){});
+        } catch(e) {}
+      }
+    });
+    if (!done) try { pc.addTrack(track, stream); } catch(e) {}
+  });
+  try {
+    if (!voice.ctx) voice.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (voice.ctx.state === "suspended") voice.ctx.resume();
+    voice.source = voice.ctx.createMediaStreamSource(stream);
+    voice.analyser = voice.ctx.createAnalyser(); voice.analyser.fftSize = 512;
+    voice.source.connect(voice.analyser); /* analyser only, no local playback */
+  } catch(e) { voice.source = null; voice.analyser = null; }
+}
+function voiceJoin(){
+  if (voice.joining || voice.joined) return;
+  if (!state.token || !state.user) {
+    toast("Log in to use voice chat"); return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia
+      || typeof RTCPeerConnection === "undefined") {
+    toast("Voice chat is not supported on this device"); return;
+  }
+  voice.joining = true; voiceRenderBtn();
+  var gen = voice._gen;
+  voiceAcquireMic().then(function(stream){
+    if (gen !== voice._gen) { voiceStopStream(stream); return; }
+    voice.joined = true; voice.joining = false; voice.muted = false;
+    voiceAttachStream(stream);
     voiceRenderBtn(); voicePresence().then(voicePollSignals);
     voice.timers.push(setInterval(voicePresence, 2000));
     voice.timers.push(setInterval(voicePollSignals, 1500));
     voice.timers.push(setInterval(voiceSpeakingLoop, 150));
     /* No success toast/label: green mic = live (owner rule). */
   }).catch(function(err){
+    if (gen !== voice._gen) return;
     voice.joining = false; voice.joined = false; voice.muted = true;
+    voiceReleaseMic();
     voiceRenderBtn();
-    var name = err && err.name ? err.name : "";
-  toast(name === "NotAllowedError"|| name === "SecurityError"
-   ? "Microphone permission denied — allow it in app settings"
-      : name === "NotFoundError" || name === "NoAudioTrack"
-   ? "No microphone found on this device"
-   : "Microphone failed ("+ (name || "unknown") + ") — tap to retry");
+    voiceMicErrorToast(err);
   });
 }
 function voiceSetMuted(m){
-  voice.muted = m;
-  if (voice.stream) voice.stream.getAudioTracks().forEach(function(t){ t.enabled = !m; });
-  voiceRenderBtn(); voicePresence();
+  if (m) {
+    /* Mute = release the mic completely (see voiceReleaseMic). */
+    voice._gen++;
+    voice.muted = true; voice.joining = false;
+    voiceReleaseMic();
+    voiceRenderBtn(); voicePresence();
+    return;
+  }
+  if (!voice.joined || voice.joining) return;
+  if (voice.stream) { /* already live */
+    voice.muted = false;
+    voice.stream.getAudioTracks().forEach(function(t){ t.enabled = true; });
+    voiceRenderBtn(); voicePresence();
+    return;
+  }
+  /* Unmute re-acquires the microphone from scratch. */
+  voice.joining = true; voiceRenderBtn();
+  var gen = voice._gen;
+  voiceAcquireMic().then(function(stream){
+    if (gen !== voice._gen || !voice.joined) {
+      voiceStopStream(stream); return;
+    }
+    voice.joining = false; voice.muted = false;
+    voiceAttachStream(stream);
+    voiceRenderBtn(); voicePresence();
+  }).catch(function(err){
+    if (gen !== voice._gen) return;
+    voice.joining = false; voice.muted = true;
+    voiceReleaseMic();
+    voiceRenderBtn(); voicePresence();
+    voiceMicErrorToast(err);
+  });
 }
 function voiceLeave(){
-  if (!voice.joined && !voice.stream) { voiceSetStatus(""); return; }
   var gid = currentGame ? currentGame.id : null;
+  var wasActive = voice.joined || voice.joining || !!voice.stream;
+  voice._gen++; /* cancels any in-flight getUserMedia */
   voice.timers.forEach(clearInterval); voice.timers = [];
   Object.keys(voice.peers).forEach(voiceClosePeer);
-  if (voice.stream) voice.stream.getTracks().forEach(function(t){ t.stop(); });
-  voice.stream = null; voice.joined = false; voice.joining = false;
+  voiceReleaseMic(); /* stops tracks: Android mic indicator clears */
+  if (voice.ctx) {
+    var ctx = voice.ctx; voice.ctx = null;
+    try { var r = ctx.close(); if (r && r.catch) r.catch(function(){}); }
+    catch(e) {}
+  }
+  voice.joined = false; voice.joining = false;
   voice.muted = true;
   voice.speaking = false; voice.nearby = [];
   voiceRenderBtn(); voiceSetStatus("");
-  if (gid && state.token) api("/api/voice/presence?gameId="
+  if (wasActive && gid && state.token) api("/api/voice/presence?gameId="
     + encodeURIComponent(gid) + "&roomId=main", { method:"DELETE" }).catch(function(){});
 }
 on("micBtn", function(){
