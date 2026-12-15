@@ -2480,6 +2480,155 @@ export default {
         return reply(fail(405, "Method not allowed"));
       }
 
+      // ---- Gift drops (migration 0013) -------------------------------
+      // Near another lobby member, drop ONE inventory item in front of
+      // them. Only the named recipient can claim it, exactly once: the
+      // claim is a single atomic UPDATE ... WHERE status='dropped', so
+      // duplicate/parallel claims can never both succeed. The sender
+      // deducts from their (save-based) farm inventory only after this
+      // endpoint accepts; farm economy stays save-based as before.
+      const giftMatch = /^\/api\/games\/([^/]+)\/gifts(?:\/([^/]+)\/claim)?$/
+        .exec(path);
+      if (giftMatch && (req.method === "GET" || req.method === "POST")) {
+        const gameId = giftMatch[1], claimId = giftMatch[2] ?? null;
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const giftGame = await env.DB.prepare(
+          `SELECT g.id, g.status, v.scene_json
+             FROM games g
+             LEFT JOIN game_versions v ON v.id = g.current_version_id
+            WHERE g.id = ?`,
+        ).bind(gameId).first<{ id: string; status: string;
+          scene_json: string | null }>();
+        if (!giftGame || giftGame.status !== "published") {
+          return reply(fail(404, "Game not found or not published"));
+        }
+        const now = Date.now();
+        const memberOf = (uid: string) => env.DB.prepare(
+          `SELECT lobby_id, username, x, y, z, rot, last_seen
+             FROM lobby_members WHERE game_id = ? AND user_id = ?`,
+        ).bind(gameId, uid).first<{ lobby_id: string; username: string;
+          x: number; y: number; z: number; rot: number;
+          last_seen: number }>();
+        const me = await memberOf(user.id);
+        if (!me || now - Number(me.last_seen) > LOBBY_STALE_MS) {
+          return reply(fail(403, "Join the lobby first"));
+        }
+        await env.DB.prepare(
+          `UPDATE game_gifts SET status = 'expired'
+            WHERE game_id = ? AND lobby_id = ? AND status = 'dropped'
+              AND expires_at <= ?`,
+        ).bind(gameId, me.lobby_id, now).run();
+        const giftView = (r: any) => ({
+          id: r.id, fromUserId: r.from_user, from: r.from_username ?? null,
+          toUserId: r.to_user,
+          item: { kind: r.item_kind, cropId: r.crop_id,
+            mutation: r.mutation ?? null },
+          x: r.x, y: r.y, z: r.z, expiresAt: r.expires_at,
+        });
+        if (req.method === "GET" && !claimId) {
+          const { results } = await env.DB.prepare(
+            `SELECT g.*, u.username AS from_username
+               FROM game_gifts g JOIN users u ON u.id = g.from_user
+              WHERE g.game_id = ? AND g.lobby_id = ?
+                AND g.status = 'dropped' AND g.expires_at > ?
+              ORDER BY g.created_at LIMIT 50`,
+          ).bind(gameId, me.lobby_id, now).all<any>();
+          return reply(json({ ok: true,
+            gifts: (results ?? []).map(giftView) }));
+        }
+        if (req.method === "POST" && claimId) {
+          const gift = await env.DB.prepare(
+            `SELECT g.*, u.username AS from_username
+               FROM game_gifts g JOIN users u ON u.id = g.from_user
+              WHERE g.id = ? AND g.game_id = ?`,
+          ).bind(claimId, gameId).first<any>();
+          if (!gift) return reply(fail(404, "Gift not found"));
+          if (gift.to_user !== user.id) {
+            return reply(fail(403, "This gift is for another player"));
+          }
+          if (gift.lobby_id !== me.lobby_id) {
+            return reply(fail(403, "Gift is in another lobby"));
+          }
+          if (Math.hypot(me.x - gift.x, me.z - gift.z) > 6) {
+            return reply(fail(409, "Walk to the gift to collect it"));
+          }
+          // Atomic single-claim: only one request can flip dropped->claimed.
+          const r = await env.DB.prepare(
+            `UPDATE game_gifts SET status = 'claimed', claimed_at = ?
+              WHERE id = ? AND to_user = ? AND status = 'dropped'
+                AND expires_at > ?`,
+          ).bind(now, claimId, user.id, now).run();
+          if (!r.meta?.changes) {
+            return reply(fail(409, "Gift already collected or expired"));
+          }
+          return reply(json({ ok: true, gift: giftView(gift) }));
+        }
+        if (req.method === "POST" && !claimId) {
+          const b = await body(req);
+          const toUserId = typeof b.toUserId === "string" ? b.toUserId : "";
+          const item = isRecord(b.item) ? b.item : {};
+          const kind = typeof item.kind === "string" ? item.kind : "";
+          const cropId = typeof item.cropId === "string"
+            ? item.cropId.slice(0, 64) : "";
+          const mutation = item.mutation === "golden"
+            || item.mutation === "diamond" ? item.mutation : null;
+          if (!toUserId || toUserId === user.id) {
+            return reply(fail(400, "Choose another player"));
+          }
+          if (!["seed", "crop", "mutation"].includes(kind) || !cropId
+              || (kind === "mutation") !== (mutation !== null)) {
+            return reply(fail(400, "Invalid gift item"));
+          }
+          // Crop must exist in this game's published farming scene.
+          let cropIds: string[] = [];
+          try {
+            const scene = giftGame.scene_json
+              ? JSON.parse(giftGame.scene_json) : null;
+            cropIds = Array.isArray(scene?.farming?.crops)
+              ? scene.farming.crops.map((c: any) => String(c?.id ?? ""))
+              : [];
+          } catch { cropIds = []; }
+          if (!cropIds.includes(cropId)) {
+            return reply(fail(400, "That item does not exist in this game"));
+          }
+          const target = await memberOf(toUserId);
+          if (!target || target.lobby_id !== me.lobby_id
+              || now - Number(target.last_seen) > LOBBY_STALE_MS) {
+            return reply(fail(403, "That player is not in your lobby"));
+          }
+          // Proximity (generous: lobby positions heartbeat, WS is live).
+          if (Math.hypot(me.x - target.x, me.z - target.z) > 12) {
+            return reply(fail(409, "Walk closer to gift"));
+          }
+          const pending = await env.DB.prepare(
+            `SELECT COUNT(*) AS n FROM game_gifts
+              WHERE from_user = ? AND status = 'dropped'
+                AND expires_at > ?`,
+          ).bind(user.id, now).first<{ n: number }>();
+          if ((pending?.n ?? 0) >= 10) {
+            return reply(fail(429, "Too many uncollected gifts"));
+          }
+          const id = newId();
+          // Drop just in front of the recipient (their facing = rot).
+          const x = target.x + Math.sin(target.rot || 0) * 1.2;
+          const z = target.z + Math.cos(target.rot || 0) * 1.2;
+          const expiresAt = now + 10 * 60_000;
+          await env.DB.prepare(
+            `INSERT INTO game_gifts
+               (id, game_id, lobby_id, from_user, to_user, item_kind,
+                crop_id, mutation, x, y, z, status, created_at, expires_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'dropped', ?, ?)`,
+          ).bind(id, gameId, me.lobby_id, user.id, toUserId, kind, cropId,
+            mutation, x, target.y, z, now, expiresAt).run();
+          return reply(json({ ok: true, gift: {
+            id, fromUserId: user.id, from: user.username,
+            toUserId, item: { kind, cropId, mutation },
+            x, y: target.y, z, expiresAt } }));
+        }
+        return reply(fail(405, "Method not allowed"));
+      }
+
       // ---- Star ratings: one per user per game, upsert on re-rate ----
       const ratingMatch = /^\/api\/games\/([^/]+)\/rating$/.exec(path);
       if (ratingMatch && (req.method === "POST" || req.method === "GET")) {
