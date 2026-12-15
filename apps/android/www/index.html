@@ -111,6 +111,8 @@ input:focus{border-color:var(--vio)}
 #gameSettingsBtn{right:calc(14px + env(safe-area-inset-right))}
 #chatDot{position:absolute;top:5px;right:6px;width:13px;height:13px;border-radius:50%;background:#f43f5e;border:2.5px solid #fff;display:none;box-shadow:0 0 12px rgba(244,63,94,.9)}
 .gamePopup{position:fixed;inset:0;z-index:20;display:none;background:rgba(5,2,20,.38)}
+#profilerOverlay{position:fixed;left:10px;top:64px;z-index:15;display:none;background:rgba(5,8,20,.72);color:#a5f3fc;border:1px solid rgba(34,211,238,.45);border-radius:12px;padding:9px 11px;font:11px/1.55 ui-monospace,Menlo,monospace;white-space:pre;pointer-events:none;max-width:78vw}
+#profilerOverlay .pw{color:#fda4af;font-weight:700}
 .gamePopup.open{display:block}
 .gamePopup .panel{position:absolute;top:calc(76px + env(safe-area-inset-top));width:min(348px,88vw);max-height:calc(100vh - 96px);overflow-y:auto;background:linear-gradient(170deg,rgba(36,18,89,.96),rgba(20,11,56,.97));border:1.5px solid rgba(168,85,247,.6);border-radius:24px;padding:18px;box-shadow:0 24px 60px rgba(0,0,0,.6);animation:gvPop .28s cubic-bezier(.22,1,.36,1);color:#fff}
 #chatPopup .panel{left:calc(14px + env(safe-area-inset-left))}
@@ -398,6 +400,7 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
   <button class="farmChip" id="farmShopBtn" aria-label="Open seed shop">🛒 Shop</button>
  </div>
  <canvas id="cv"></canvas>
+ <div id="profilerOverlay" aria-hidden="true"></div>
  <div class="gamePopup" id="chatPopup"><div class="panel">
   <div class="pHead"><h3>💬 Chat</h3><button class="popClose" id="chatClose" aria-label="Close chat">✕</button></div>
   <div id="chatLog"></div>
@@ -413,9 +416,11 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
   <div class="setRow"><span>Invert camera<small>Reverse drag direction</small></span><button class="setSwitch" id="invertToggle" aria-label="Toggle invert camera"></button></div>
   <div class="setRow"><span>Music<small>Background music</small></span><button class="setSwitch" id="musicToggle" aria-label="Toggle music"></button></div>
   <div class="setRow"><span>Sound effects<small>Jump and game sounds</small></span><button class="setSwitch" id="soundToggle" aria-label="Toggle sound effects"></button></div>
-  <div class="setRow"><span>Graphics quality<small>High = sharper, longer view</small></span><select id="qualitySel"><option value="low">Low</option><option value="high">High</option></select></div>
+  <div class="setRow"><span>Graphics quality<small>High default · Ultra = max sharpness &amp; view (your choice, never auto-changed)</small></span><select id="qualitySel"><option value="low">Low</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
   <div class="setRow"><span>Performance<small>FPS · draw calls · triangles</small></span><b id="fpsVal">— FPS</b></div>
-  <div class="setRow"><span>Adaptive performance<small>Keeps High quality; trims view distance/resolution slightly if FPS stays low</small></span><button class="setSwitch" id="autoQualityToggle" aria-label="Toggle auto quality"></button></div>
+  <div class="setRow"><span>Adaptive performance<small>Keeps your High/Ultra profile; trims view distance/resolution slightly if FPS stays low</small></span><button class="setSwitch" id="autoQualityToggle" aria-label="Toggle auto quality"></button></div>
+  <div class="setRow"><span>Runtime profiler<small>FPS, frame/CPU/physics ms, draw calls, culling, memory</small></span><button class="setSwitch" id="profilerToggle" aria-label="Toggle runtime profiler"></button></div>
+  <div class="setRow" style="display:block"><span>Device<small id="deviceInfo">Detecting GPU…</small></span></div>
   <div class="setRow" style="display:block"><span>Character</span>
    <div class="charSwitch">
     <button id="charBoyGame"><img src="assets/boy.webp" alt="Boy" />Boy</button>
@@ -1389,6 +1394,11 @@ function syncGameSettingsUI(){
   $("qualitySel").value = gameSettings.quality;
   var aqt = $("autoQualityToggle");
   if (aqt) aqt.classList.toggle("on", gameSettings.autoQuality !== false);
+  var pt = $("profilerToggle");
+  if (pt) pt.classList.toggle("on", !!gameSettings.profiler);
+  var di = $("deviceInfo");
+  if (di) di.textContent = deviceCapsText();
+  updateProfilerOverlay();
   var fv = $("fpsVal");
   if (fv) fv.textContent = (window.__gvFps ? window.__gvFps + " FPS" : "— FPS")
     + (window.__gvDrawCalls != null
@@ -1433,9 +1443,13 @@ addChatMsg("<b>GameVerse:</b> Welcome! Tap ⚙️ for settings, restart or leave
 $("camSens").oninput = function(){ gameSettings.sens = Number(this.value) || 1; saveGameSettings(); };
 $("zoomRange").oninput = function(){ gameSettings.zoom = gvZoom(this.value);
   $("zoomVal").textContent = gameSettings.zoom.toFixed(1); saveGameSettings(); };
-$("qualitySel").onchange = function(){ gameSettings.quality = this.value; saveGameSettings(); resize(); };
+$("qualitySel").onchange = function(){ gameSettings.quality = this.value; adapt.level = 0; adapt.dpr = 1; adapt.cull = 1; saveGameSettings(); resize(); syncGameSettingsUI(); };
 on("autoQualityToggle", function(){
   gameSettings.autoQuality = gameSettings.autoQuality === false;
+  saveGameSettings(); syncGameSettingsUI();
+});
+on("profilerToggle", function(){
+  gameSettings.profiler = !gameSettings.profiler;
   saveGameSettings(); syncGameSettingsUI();
 });
 [["invertToggle","invert"],["musicToggle","music"],["soundToggle","sound"]].forEach(function(pair){
@@ -1463,15 +1477,65 @@ var joy = { x:0, y:0, active:false };
 var cam = { yaw:0, pitch:0.32, dist:9.5, x:0, y:0, z:0, init:false };
 var P = { walk:6.2, sprint:9, grav:22, jump:8.6, half:0.35, height:1.8 };
 var frameDt = 0.016, popupOpen = false;
-var gameSettings = { sens:1, music:true, sound:true, quality:"high", invert:false, autoQuality:true, zoom:9.5 };
+var gameSettings = { sens:1, music:true, sound:true, quality:"high", invert:false, autoQuality:true, zoom:9.5, profiler:false };
 try { var _gs = JSON.parse(localStorage.getItem("gv_game_settings") || "{}");
   for (var _k in gameSettings) if (_gs[_k] !== undefined) gameSettings[_k] = _gs[_k]; } catch(e) {}
 function saveGameSettings(){ try { localStorage.setItem("gv_game_settings", JSON.stringify(gameSettings)); } catch(e) {} }
+if (["low","high","ultra"].indexOf(gameSettings.quality) < 0) gameSettings.quality = "high";
+/* ENGINE-PURE-START */
+/* Graphics quality profiles. High is the default premium target;
+   Ultra is an explicit player choice (sharper, farther, denser hero).
+   The engine NEVER auto-downgrades the chosen profile: adaptive
+   performance only trims pixel ratio / view distance inside it. */
+var QUALITY_PROFILES = {
+  low:   { name:"Low",   dprCap:1, drawDist:130, fogNear:35, charSeg:0.8,  lodDist:0.8 },
+  high:  { name:"High",  dprCap:2, drawDist:230, fogNear:60, charSeg:1,    lodDist:1 },
+  ultra: { name:"Ultra", dprCap:3, drawDist:330, fogNear:85, charSeg:1.35, lodDist:1.45 }
+};
+function qualityProfile(q){ return QUALITY_PROFILES[q] || QUALITY_PROFILES.high; }
+/* Spatial hash broadphase: items inserted into every grid cell their
+   AABB overlaps; oversized items go to an always-checked list. Query
+   returns candidate indices sorted ascending, so downstream filtering
+   and collision order are identical to the old full scan. */
+function buildSpatialHash(items, cell, boundsOf){
+  var map = {}, big = [];
+  for (var i = 0; i < items.length; i++) {
+    var b = boundsOf(items[i]);
+    var x0 = Math.floor(b[0] / cell), x1 = Math.floor(b[1] / cell);
+    var z0 = Math.floor(b[2] / cell), z1 = Math.floor(b[3] / cell);
+    if ((x1 - x0 + 1) * (z1 - z0 + 1) > 64) { big.push(i); continue; }
+    for (var gx = x0; gx <= x1; gx++) for (var gz = z0; gz <= z1; gz++) {
+      var k = gx + "," + gz;
+      (map[k] || (map[k] = [])).push(i);
+    }
+  }
+  return { cell:cell, map:map, big:big, stamp:new Int32Array(items.length), qid:0 };
+}
+function spatialQuery(hash, cx, cz, range){
+  var out = [], cell = hash.cell, qid = ++hash.qid;
+  var x0 = Math.floor((cx - range) / cell), x1 = Math.floor((cx + range) / cell);
+  var z0 = Math.floor((cz - range) / cell), z1 = Math.floor((cz + range) / cell);
+  for (var gx = x0; gx <= x1; gx++) for (var gz = z0; gz <= z1; gz++) {
+    var list = hash.map[gx + "," + gz];
+    if (!list) continue;
+    for (var i = 0; i < list.length; i++) {
+      var idx = list[i];
+      if (hash.stamp[idx] !== qid) { hash.stamp[idx] = qid; out.push(idx); }
+    }
+  }
+  for (var j = 0; j < hash.big.length; j++) {
+    var b = hash.big[j];
+    if (hash.stamp[b] !== qid) { hash.stamp[b] = qid; out.push(b); }
+  }
+  out.sort(function(a, b2){ return a - b2; }); // preserve scan order
+  return out;
+}
+/* ENGINE-PURE-END */
 /* Adaptive performance WITHIN the chosen preset: High stays High
    (same models/textures/detail); only view distance and pixel ratio
    are trimmed in small steps, and restored when FPS recovers. */
 var adapt = { level:0, dpr:1, cull:1 };
-function drawDist(){ return gameSettings.quality === "low" ? 130 : 230 * adapt.cull; }
+function drawDist(){ return qualityProfile(gameSettings.quality).drawDist * adapt.cull; }
 
 function checkpoints(){ return scene._cps || []; }
 
@@ -1868,6 +1932,22 @@ function prepareSceneRuntime(){ // (re)build v4 runtime state; safe on restart
   });
   scene._rules = gvRules(scene);
   scene._sky = gvParseSky(scene.sky);
+  // Collision broadphase (spatial hash) — same results as full scan.
+  scene._platHash = scene.platforms.length >= 128
+    ? buildSpatialHash(scene.platforms, 16, function(p){
+        return [p.x - p.w / 2, p.x + p.w / 2, p.z - p.d / 2, p.z + p.d / 2]; })
+    : null; // small scenes: plain scan is faster than hashing
+  scene._solidIdx = [];
+  scene._objs.forEach(function(o, i){ if (o.solid) scene._solidIdx.push(i); });
+  scene._solidHash = scene._solidIdx.length >= 64
+    ? buildSpatialHash(scene._objs, 16, function(o){
+    var hx = (Math.abs(Math.cos(o.rotY || 0)) * o.sx
+      + Math.abs(Math.sin(o.rotY || 0)) * o.sz) / 2 + 2;
+    var hz = (Math.abs(Math.sin(o.rotY || 0)) * o.sx
+      + Math.abs(Math.cos(o.rotY || 0)) * o.sz) / 2 + 2;
+    var amp = o.animation ? Math.abs(Number(o.animation.distance) || 0) : 0;
+    return [o.x - hx - amp, o.x + hx + amp, o.z - hz - amp, o.z + hz + amp]; })
+    : null;
   scene._collectTotal = scene._objs.filter(function(o){
     return o.logic && o.logic.onTouch === "collect"; }).length;
   var r = scene._rules;
@@ -2373,6 +2453,8 @@ function startGame(gameInfo, sceneData){
   setOrientation("landscape");
   show("gameScreen"); resize(); initGL();
   setTimeout(resize, 350); setTimeout(resize, 800);
+  perfStats.cpuMs = 0; perfStats.drawMs = 0; perfStats.physMs = 0;
+  perfStats.frameMs = 0; perfStats.fps = 0;
   cancelAnimationFrame(raf); lastTs = 0;
   raf = requestAnimationFrame(frame);
 }
@@ -2381,9 +2463,10 @@ function stopGame(){
   else if (farmCfg && farmState) farmSave(true); // flush farm + cloud sync
   var fb = $("farmInteractBtn"); if (fb) fb.style.display = "none";
   cancelAnimationFrame(raf); closePopups(); setOrientation("portrait");
+  var po = $("profilerOverlay"); if (po) po.style.display = "none";
 }
 function resize(){
-  var dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, gameSettings.quality === "low" ? 1 : 2) * adapt.dpr);
+  var dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, qualityProfile(gameSettings.quality).dprCap) * adapt.dpr);
   cv.width = Math.floor(window.innerWidth * dpr);
   cv.height = Math.floor(window.innerHeight * dpr);
   cv.style.width = window.innerWidth + "px";
@@ -2397,9 +2480,13 @@ function overlapXZ(p, x, z){
       && z + P.half > p.z - p.d / 2 && z - P.half < p.z + p.d / 2;
 }
 function nearby(range){
-  var out = [];
-  for (var i = 0; i < scene.platforms.length; i++) {
-    var p = scene.platforms[i];
+  // Spatial-hash broadphase + the exact same centre-distance filter
+  // (and index order) as the old full scan over all platforms.
+  var out = [], idxs = scene._platHash
+    ? spatialQuery(scene._platHash, game.x, game.z, range)
+    : scene.platforms.map(function(_, i){ return i; });
+  for (var n = 0; n < idxs.length; n++) {
+    var p = scene.platforms[idxs[n]];
     var dx = p.x - game.x, dz = p.z - game.z;
     if (dx * dx + dz * dz < range * range) out.push(p);
   }
@@ -2449,8 +2536,11 @@ function step(dt){
   var plats = nearby(40);
   // Solid v4 objects join platform physics as AABBs at their animated pos.
   var _objs = sceneObjects();
-  for (var oi = 0; oi < _objs.length; oi++) {
-    var so = _objs[oi];
+  var _solidIdx = scene._solidHash
+    ? spatialQuery(scene._solidHash, game.x, game.z, 42)
+    : _objs.map(function(_, i){ return i; });
+  for (var oi2 = 0; oi2 < _solidIdx.length; oi2++) {
+    var so = _objs[_solidIdx[oi2]];
     if (!so.solid || so._collected) continue;
     if (Math.abs(so._pos.x - game.x) > 40 || Math.abs(so._pos.z - game.z) > 40) continue;
     var bb = gvAabb(so, so._pos);
@@ -2549,8 +2639,78 @@ function win(reason){
 
 /* ---------------- WebGL renderer (raw, no dependencies) ---------------- */
 var glProg = null, glBuf = null, glLoc = {};
+var ctxLost = false, deviceCaps = null;
+var perfStats = { fps:0, frameMs:0, cpuMs:0, physMs:0, drawMs:0,
+                  refreshHz:0, warnings:[] };
+function detectDeviceCaps(){
+  if (!gl) return null;
+  try {
+    var dbg = gl.getExtension("WEBGL_debug_renderer_info");
+    var exts = gl.getSupportedExtensions() || [];
+    function has(name){ return exts.indexOf(name) >= 0; }
+    deviceCaps = {
+      version: String(gl.getParameter(gl.VERSION) || "WebGL"),
+      renderer: dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "")
+                    : String(gl.getParameter(gl.RENDERER) || ""),
+      vendor: dbg ? String(gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) || "") : "",
+      maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE),
+      anisotropic: has("EXT_texture_filter_anisotropic"),
+      derivatives: has("OES_standard_derivatives"),
+      astc: has("WEBGL_compressed_texture_astc"),
+      etc2: has("WEBGL_compressed_texture_etc"),
+      deviceMemory: navigator.deviceMemory || null,
+      cores: navigator.hardwareConcurrency || null,
+      dpr: window.devicePixelRatio || 1
+    };
+  } catch(e) { deviceCaps = null; }
+  return deviceCaps;
+}
+function deviceCapsText(){
+  var c = deviceCaps || detectDeviceCaps();
+  if (!c) return "GPU info unavailable";
+  var bits = [c.version];
+  if (c.renderer) bits.push(c.renderer);
+  bits.push("maxTex " + c.maxTexture);
+  bits.push("aniso " + (c.anisotropic ? "yes" : "no"));
+  bits.push("ASTC " + (c.astc ? "yes" : "no") + " · ETC2 " + (c.etc2 ? "yes" : "no"));
+  if (c.deviceMemory) bits.push(c.deviceMemory + " GB RAM (reported)");
+  if (c.cores) bits.push(c.cores + " cores");
+  if (perfStats.refreshHz) bits.push("~" + perfStats.refreshHz + " Hz");
+  return bits.join(" · ");
+}
+function gpuMemEstimateMB(){
+  var bytes = dynData.length * 4;
+  if (staticCache) bytes += staticCache.tris * 96; // 3 verts x 32 B
+  if (typeof farmCache !== "undefined" && farmCache) bytes += farmCache.count * 32;
+  return Math.round(bytes / 104857.6) / 10;
+}
+function updateProfilerOverlay(){
+  var el = $("profilerOverlay"); if (!el) return;
+  var show = !!gameSettings.profiler && !!game && state.currentScreen === "gameScreen";
+  el.style.display = show ? "block" : "none";
+  if (!show) return;
+  var chunks = renderStats.chunks || 0, drawn = renderStats.chunksDrawn || 0;
+  var warn = [];
+  if (renderStats.drawCalls > 60) warn.push("draw calls high");
+  if (renderStats.tris > 150000) warn.push("triangles high");
+  if (perfStats.frameMs > 33) warn.push("frame >33ms");
+  if (perfStats.physMs > 4) warn.push("physics heavy");
+  perfStats.warnings = warn;
+  el.textContent =
+    qualityProfile(gameSettings.quality).name + " · " + perfStats.fps + " FPS"
+    + (perfStats.refreshHz ? " / ~" + perfStats.refreshHz + "Hz" : "") + "\n"
+    + "frame " + perfStats.frameMs.toFixed(1) + "ms · cpu " + perfStats.cpuMs.toFixed(1)
+    + "ms · phys " + perfStats.physMs.toFixed(2) + "ms · draw " + perfStats.drawMs.toFixed(1) + "ms\n"
+    + "calls " + renderStats.drawCalls + " · tris " + Math.round(renderStats.tris / 100) / 10 + "k"
+    + " · chunks " + drawn + "/" + chunks + " (culled " + (chunks - drawn) + ")\n"
+    + "gpu buf ~" + gpuMemEstimateMB() + "MB"
+    + (window.performance && performance.memory
+       ? " · heap " + Math.round(performance.memory.usedJSHeapSize / 1048576) + "MB" : "")
+    + (warn.length ? "\n⚠ " + warn.join(" · ") : "");
+}
 function initGL(){
-  if (glProg) return;
+  if (glProg || ctxLost || !gl) return;
+  detectDeviceCaps();
   var vs = "attribute vec3 aPos; attribute vec4 aCol; attribute float aTex;"
     + "uniform mat4 uMVP; uniform vec3 uOffset;"
     + "varying vec4 vCol; varying float vDepth;"
@@ -2565,6 +2725,7 @@ function initGL(){
     + "precision mediump float; varying vec4 vCol; varying float vDepth;"
     + "varying vec3 vPos; varying float vTex;"
     + "uniform vec3 uFog; uniform vec2 uFogRange; uniform float uTime;"
+    + "uniform vec3 uCamPos; uniform vec3 uSkyTop;"
     + "float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453); }"
     + "void main(){ vec3 col = vCol.rgb; vec3 baseCol = col; float alpha = vCol.a; float id = vTex;"
     + " if (id > 0.5 && id < 1.5) {"
@@ -2592,7 +2753,7 @@ function initGL(){
     + "           + 0.6 * sin((vPos.x+vPos.y)*5.0 - uTime*2.0);"
     + "   col = mix(vec3(0.4,0.04,0.0), vec3(1.0,0.52,0.04), clamp(0.5+0.42*n,0.0,1.0));"
     + "   col += vec3(0.55,0.35,0.0) * step(0.92, 0.5+0.42*n); }"
-    + " else if (id > 7.5) {"
+    + " else if (id > 7.5 && id < 8.5) {"
     + "   float c = mod(floor(vPos.x)+floor(vPos.y)+floor(vPos.z), 2.0);"
     + "   col *= mix(0.18, 1.18, c); }"
     // Mip-like fade: procedural pattern contrast eases off with depth
@@ -2603,8 +2764,33 @@ function initGL(){
        ? " patFade *= clamp(1.2 - fwidth(vPos.x + vPos.z) * 2.2, 0.25, 1.0);"
        : "")
     + " col = mix(baseCol, col, patFade);"
+    // PBR-lite: hemisphere ambient + directional diffuse + Blinn specular.
+    // Normal from screen-space derivatives of world position (flat faces);
+    // baked per-face shading in vCol is kept, lighting modulates gently
+    // so the established look is preserved, just richer.
+    + " vec3 viewDir = normalize(vPos - uCamPos);"
+    + (derivExt
+       ? " vec3 nrm = normalize(cross(dFdx(vPos), dFdy(vPos)));"
+         + " if (dot(nrm, viewDir) > 0.0) nrm = -nrm;"
+         + " vec3 lightDir = normalize(vec3(-0.45, 0.82, 0.5));"
+         + " float diff = max(dot(nrm, lightDir), 0.0);"
+         + " vec3 hemi = mix(vec3(0.42,0.36,0.28), vec3(0.62,0.72,0.95), nrm.y * 0.5 + 0.5);"
+         + " float shin = 14.0; float specK = 0.06;"
+         + " if (id > 4.5 && id < 5.5) { shin = 64.0; specK = 0.35; }"   // metal
+         + " else if (id > 5.5 && id < 6.5) { shin = 48.0; specK = 0.30; }" // water
+         + " else if (id > 8.5) { shin = 36.0; specK = 0.28; }"           // coin/star
+         + " vec3 halfV = normalize(lightDir - viewDir);"
+         + " float spec = pow(max(dot(nrm, halfV), 0.0), shin) * specK;"
+         + " col = col * (0.78 + 0.38 * diff) + col * hemi * 0.10 + vec3(spec);"
+       : "")
+    // Emissive: lava glows, coins/stars pulse gently.
+    + " if (id > 6.5 && id < 7.5) col += vec3(0.30, 0.10, 0.0);"
+    + " if (id > 8.5) col += baseCol * (0.22 + 0.10 * sin(uTime * 4.0));"
+    // Sky-gradient fog: distant fragments blend toward a horizon
+    // gradient instead of one flat colour.
     + " float f = clamp((vDepth - uFogRange.x) / uFogRange.y, 0.0, 1.0);"
-    + " gl_FragColor = vec4(mix(col, uFog, f), alpha); }";
+    + " vec3 fogCol = mix(uFog, uSkyTop, clamp(viewDir.y * 1.6 + 0.25, 0.0, 1.0));"
+    + " gl_FragColor = vec4(mix(col, fogCol, f), alpha); }";
   function shader(type, src){
     var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
@@ -2623,6 +2809,8 @@ function initGL(){
   glLoc.offset = gl.getUniformLocation(glProg, "uOffset");
   glLoc.fog = gl.getUniformLocation(glProg, "uFog");
   glLoc.fogRange = gl.getUniformLocation(glProg, "uFogRange");
+  glLoc.camPos = gl.getUniformLocation(glProg, "uCamPos");
+  glLoc.skyTop = gl.getUniformLocation(glProg, "uSkyTop");
   glBuf = gl.createBuffer();
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);
@@ -2936,6 +3124,8 @@ function drawObject(o){
   CT = { x:pos.x, y:pos.y, z:pos.z, yaw:pos.rotY,
          cos:Math.cos(pos.rotY), sin:Math.sin(pos.rotY), sx:1, sy:1 };
   curTex = gvTexId(o.texture);
+  if (!curTex && o.type === "coin") curTex = 9;  // emissive gold
+  if (!curTex && o.type === "star") curTex = 10; // emissive star
   var sx=o.sx, sy=o.sy, sz=o.sz, main, i;
   switch (o.type) {
     case "sphere": oSph(0,0,0, sx/2, sy/2, sz/2, objCol(o,"#a855f7"), 14); break;
@@ -3132,10 +3322,11 @@ function isStaticObj(o){
   return true;
 }
 function lodFor(o, dist){ // hysteresis bands: no visible popping
+  var ds = qualityProfile(gameSettings.quality).lodDist;
   var cur = o._lod == null ? 1 : o._lod, next = cur;
-  if (cur >= 1) { if (dist > 34) next = 0.75; }
-  else if (cur >= 0.75) { if (dist < 26) next = 1; else if (dist > 72) next = 0.55; }
-  else if (dist < 60) next = 0.75;
+  if (cur >= 1) { if (dist > 34 * ds) next = 0.75; }
+  else if (cur >= 0.75) { if (dist < 26 * ds) next = 1; else if (dist > 72 * ds) next = 0.55; }
+  else if (dist < 60 * ds) next = 0.75;
   o._lod = next; return next;
 }
 function drawObjects(){ // dynamic objects only; static ones are in chunk buffers
@@ -3614,6 +3805,7 @@ function lookAt(eye, center, up){
     -(zx * eye[0] + zy * eye[1] + zz * eye[2]), 1]);
 }
 function draw(dt){
+  if (ctxLost || !glProg) return;
   var skyInfo = scene._sky || gvParseSky(scene.sky);
   var sky = skyInfo.rgb, fogCol = skyInfo.fogRgb || sky;
   gl.clearColor(sky[0], sky[1], sky[2], 1);
@@ -3627,7 +3819,7 @@ function draw(dt){
   var k = Math.min(1, dt * 7);
   cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k; cam.z += (tz - cam.z) * k;
   var fogNear = skyInfo.noFog ? 1e6 : (skyInfo.fogNear != null ? skyInfo.fogNear
-    : (gameSettings.quality === "low" ? 35 : 60));
+    : qualityProfile(gameSettings.quality).fogNear);
   var fogFar = skyInfo.noFog ? 1e6 + 1 : (skyInfo.fogFar != null ? skyInfo.fogFar
     : drawDist());
   // Tight depth range (near 0.2, far just past fog) = far better depth
@@ -3643,6 +3835,10 @@ function draw(dt){
   gl.uniform1f(glLoc.time, game.animClock || 0);
   gl.uniform3f(glLoc.offset, 0, 0, 0);
   gl.uniform2f(glLoc.fogRange, fogNear, Math.max(1, fogFar - fogNear));
+  if (glLoc.camPos) gl.uniform3f(glLoc.camPos, cam.x, cam.y, cam.z);
+  if (glLoc.skyTop) gl.uniform3f(glLoc.skyTop,
+    Math.min(1, sky[0] * 0.72 + 0.30), Math.min(1, sky[1] * 0.78 + 0.26),
+    Math.min(1, sky[2] * 0.85 + 0.20));
 
   var calls = 0, tris = 0;
   // 1) Static chunks: frustum + distance culled, full detail, batched.
@@ -3687,8 +3883,9 @@ function draw(dt){
     pushBox(cp.x + 0.55, cp.y + 2.85, cp.z, 1.1, 0.65, 0.06,
       hexCol(i <= game.cp ? "#ffd23f" : "#8b93b8", 1), 0, 0);
   }
-  lodScale = 1; // hero character always maximum detail
+  lodScale = qualityProfile(gameSettings.quality).charSeg; // hero max detail (Ultra denser)
   drawCharacter();
+  lodScale = 1;
   dynMode = false;
   if (dynN) {
     if (!dynBuf) dynBuf = gl.createBuffer();
@@ -3718,8 +3915,18 @@ function applyAdapt(level){
 }
 function frame(ts){
   if (!game) return;
+  var frameT0 = (window.performance && performance.now) ? performance.now() : Date.now();
   var rawDt = lastTs ? (ts - lastTs) / 1000 : 0.016;
   lastTs = ts;
+  if (document.hidden || ctxLost) { // lifecycle/context pause: no sim, no draw
+    physAcc = 0; raf = requestAnimationFrame(frame); return;
+  }
+  if (rawDt > 0.002 && rawDt < 0.05) { // display refresh estimate
+    var hz = Math.round(1 / rawDt);
+    if (hz >= 30 && hz <= 240)
+      perfStats.refreshHz = perfStats.refreshHz
+        ? Math.round(perfStats.refreshHz * 0.9 + hz * 0.1) : hz;
+  }
   var dt = Math.min(rawDt, 0.05); // camera smoothing only
   frameDt = 1 / 60;
   // FPS meter + adaptive performance. High NEVER auto-switches to Low:
@@ -3729,18 +3936,21 @@ function frame(ts){
     fpsFrames++; fpsTime += rawDt;
     if (fpsTime >= 0.5) {
       var fps = Math.round(fpsFrames / fpsTime);
-      window.__gvFps = fps; fpsFrames = 0; fpsTime = 0;
+      window.__gvFps = fps; perfStats.fps = fps;
+      fpsFrames = 0; fpsTime = 0;
+      updateProfilerOverlay();
       var fv = $("fpsVal");
       if (fv && popupOpen) fv.textContent = fps + " FPS · "
         + renderStats.drawCalls + " calls · "
         + Math.round(renderStats.tris / 100) / 10 + "k tris";
       if (gameSettings.autoQuality !== false
-          && gameSettings.quality === "high") {
+          && gameSettings.quality !== "low") { // High/Ultra profile never auto-changed
         if (fps < 28) {
           fpsGoodSamples = 0;
           if (++fpsLowSamples >= 3 && adapt.level < 2) {
             fpsLowSamples = 0; applyAdapt(adapt.level + 1);
-            toast("Adaptive performance: High quality kept, view trimmed for FPS (" + fps + ")");
+            toast("Adaptive performance: " + qualityProfile(gameSettings.quality).name
+              + " kept, view trimmed for FPS (" + fps + ")");
           }
         } else if (fps > 50) {
           fpsLowSamples = 0;
@@ -3753,6 +3963,7 @@ function frame(ts){
   }
   // Fixed-timestep physics (60 Hz accumulator, max 4 steps): stable
   // movement/animation pacing regardless of display refresh rate.
+  var physT0 = (window.performance && performance.now) ? performance.now() : Date.now();
   if (!popupOpen) {
     physAcc += Math.min(rawDt, 0.1);
     var steps = 0;
@@ -3761,10 +3972,47 @@ function frame(ts){
     }
     if (steps === 4) physAcc = 0; // drop backlog, never spiral
   } else physAcc = 0;
+  var physT1 = (window.performance && performance.now) ? performance.now() : Date.now();
+  perfStats.physMs = perfStats.physMs * 0.85 + (physT1 - physT0) * 0.15;
   if (farmCfg) farmUpdatePrompt(); // interact prompt + crop-ready toast
   draw(dt);
+  var frameT1 = (window.performance && performance.now) ? performance.now() : Date.now();
+  perfStats.cpuMs = perfStats.cpuMs * 0.85 + (frameT1 - frameT0) * 0.15;
+  perfStats.drawMs = perfStats.drawMs * 0.85 + Math.max(0, frameT1 - physT1) * 0.15;
+  if (rawDt > 0 && rawDt < 1)
+    perfStats.frameMs = perfStats.frameMs
+      ? perfStats.frameMs * 0.9 + rawDt * 1000 * 0.1 : rawDt * 1000;
   raf = requestAnimationFrame(frame);
 }
+
+/* ---- WebGL context loss/restore + Android lifecycle ---- */
+function saveProgressNow(){
+  try {
+    if (game && game.cp >= 0 && !game.won && !game.lost) recordProgress();
+    else if (typeof farmCfg !== "undefined" && farmCfg && farmState) farmSave(true);
+    saveGameSettings();
+  } catch(e) {}
+}
+cv.addEventListener("webglcontextlost", function(e){
+  e.preventDefault(); // required, or the context can never restore
+  ctxLost = true; physAcc = 0; lastTs = 0;
+  saveProgressNow();
+  toast("⚠️ Graphics context lost — recovering…");
+});
+cv.addEventListener("webglcontextrestored", function(){
+  ctxLost = false;
+  glProg = null; glBuf = null; glLoc = {};   // force shader rebuild
+  staticCache = null; farmCache = null;      // GPU buffers are gone
+  dynBuf = null; dynCap = 0;
+  try { initGL(); resize(); toast("✅ Graphics recovered"); }
+  catch(e) { toast("Graphics recovery failed — please restart the game."); }
+  lastTs = 0; physAcc = 0;
+});
+document.addEventListener("visibilitychange", function(){
+  if (document.hidden) { saveProgressNow(); physAcc = 0; lastTs = 0; }
+  else { lastTs = 0; physAcc = 0; if (game) resize(); } // resume clean, no dt spike
+});
+window.addEventListener("pagehide", saveProgressNow);
 
 /* ---------------- Controls: joystick, jump, camera drag, keys ---------------- */
 (function(){
