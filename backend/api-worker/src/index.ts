@@ -223,7 +223,7 @@ export default {
       "access-control-allow-origin": origin,
       "access-control-allow-credentials": "true",
       "access-control-allow-headers": "content-type, authorization",
-      "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
+      "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
       vary: "origin",
     };
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
