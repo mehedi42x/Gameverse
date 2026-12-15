@@ -208,6 +208,11 @@ input:focus{border-color:var(--vio)}
 .skelCard{min-width:158px;height:168px}.skelHero{height:190px;border-radius:24px;margin-bottom:6px}
 .welcomeHero{animation:gvIn .55s cubic-bezier(.22,1,.36,1) both}
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+.pkgMeta{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.pkgMeta .chip{padding:6px 13px;font-size:12.5px}
+.dlStatus{font-size:14px;color:var(--mut);margin-top:10px;min-height:20px}
+.rowBtns{display:flex;gap:8px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.btn.dangerBtn{background:linear-gradient(90deg,#dc2626,#ef4444);box-shadow:none}
 </style></head><body>
 
 <section id="splashScreen" class="screen noNav">
@@ -287,7 +292,7 @@ input:focus{border-color:var(--vio)}
  <div id="myGamesList"></div>
  <div class="card"><div style="display:flex;justify-content:space-between"><b>Storage Used</b><span class="small" id="storageText">—</span></div>
  <div class="bar"><i id="storageBar" style="width:4%"></i></div>
- <p class="small">Games stream from GameVerse servers — nothing big is stored on your phone.</p></div>
+ <p class="small" id="storageNote">Downloaded games are stored on your phone and play locally — offline games work without internet.</p><button class="btn outline" id="clearCacheBtn" style="margin-top:12px">Clear download cache</button></div>
 </section>
 
 <section id="friendsScreen" class="screen">
@@ -593,6 +598,7 @@ function openDetails(id){
    '<span class="chip">Up to ' + esc(g.max_players) + ' players</span>' +
    (g.current_version ? '<span class="chip">v' + esc(g.current_version) + '</span>' : '') + '</div>' +
    '<p class="muted" style="margin-top:16px">' + esc(g.description || "No description yet.") + '</p>' +
+   '<div id="pkgInfo" style="margin-top:14px"></div>' +
    '<button class="btn playGameBtn" data-id="' + esc(g.id) + '">▶ Play Now</button>' +
    '<div style="display:flex;gap:12px"><button class="btn outline" id="favBtn" style="flex:1">' + (fav ? "♥ Favorited" : "♡ Favorite") + '</button>' +
    '<button class="btn outline" id="shareBtn" style="flex:1">↗ Share</button></div>' +
@@ -600,27 +606,74 @@ function openDetails(id){
    [0,1,2].map(function(i){ return '<div class="gcard"><div class="t" style="--g:' + GRADS[i%GRADS.length] + '">' + (thumbFor(g) ? '<img src="' + esc(thumbFor(g)) + '" alt="" loading="lazy" style="object-position:' + ["center","left center","right center"][i] + '" onerror="this.remove()" />' : '<span>' + iconFor(g) + '</span>') + '</div></div>'; }).join("") + '</div>';
   $("favBtn").onclick = function(){ var on = toggleFavorite(id); toast(on ? "Added to favorites" : "Removed from favorites"); openDetails(id); };
   $("shareBtn").onclick = function(){ toast("Share: " + WEBSITE + "/games"); };
-  bindCards($("detailsBody")); show("detailsScreen");
+  bindCards($("detailsBody")); show("detailsScreen"); renderPkgInfo(g);
 }
 var myTab = "Installed";
 function renderMyGames(){
-  $("myGamesTabs").innerHTML = ["Installed","Downloaded","Updates"].map(function(t){
+  $("myGamesTabs").innerHTML = ["Installed","Favorites","Updates"].map(function(t){
     return '<button class="chip' + (myTab===t ? " on" : "") + '" data-mytab="' + t + '">' + t + '</button>'; }).join("");
   Array.prototype.forEach.call($("myGamesTabs").querySelectorAll("[data-mytab]"), function(el){
     el.onclick = function(){ myTab = el.getAttribute("data-mytab"); renderMyGames(); }; });
-  var ids = myTab === "Updates" ? [] : (myTab === "Downloaded" ? favorites() : played());
-  var games = state.games.filter(function(g){ return ids.indexOf(g.id) >= 0; });
-  $("myGamesList").innerHTML = games.length ? games.map(function(g){
-    return '<div class="card" style="display:flex;gap:14px;align-items:center;padding:14px">' +
-     (thumbFor(g) ? '<img class="rowThumb" src="' + esc(thumbFor(g)) + '" alt="" loading="lazy" onerror="this.remove()" />' : '<div style="width:64px;height:64px;border-radius:16px;background:' + gradFor(g) + ';display:flex;align-items:center;justify-content:center;font-size:32px;flex:none">' + iconFor(g) + '</div>') +
-     '<div style="flex:1;min-width:0"><b>' + esc(g.title) + '</b><div class="small">Ready · v' + esc(g.current_version || "—") + '</div></div>' +
-     '<button class="btn smallBtn playGameBtn" data-id="' + esc(g.id) + '">Play</button></div>';
-  }).join("") : '<div class="card"><div class="empty"><div class="big">🎮</div>' +
-    (myTab === "Updates" ? "Everything is up to date." : "Nothing here yet — play a game and it will appear here.") + '</div></div>';
+  var reg = installedRegistry();
+  var html = "";
+  if (myTab === "Installed" || myTab === "Updates") {
+    var entries = Object.keys(reg).map(function(id){ return reg[id]; });
+    if (myTab === "Updates") entries = entries.filter(function(e){
+      var g = state.games.filter(function(x){ return x.id === e.gameId; })[0];
+      return g && g.current_version && g.current_version !== e.version; });
+    html = entries.length ? entries.map(function(e){
+      var g = state.games.filter(function(x){ return x.id === e.gameId; })[0] || { id:e.gameId, title:e.title };
+      var upd = g.current_version && g.current_version !== e.version;
+      return '<div class="card" style="display:flex;gap:14px;align-items:center;padding:14px">' +
+       (thumbFor(g) ? '<img class="rowThumb" src="' + esc(thumbFor(g)) + '" alt="" loading="lazy" onerror="this.remove()" />'
+         : '<div style="width:64px;height:64px;border-radius:16px;background:' + gradFor(g) + ';display:flex;align-items:center;justify-content:center;font-size:32px;flex:none">' + iconFor(g) + '</div>') +
+       '<div style="flex:1;min-width:0"><b>' + esc(e.title) + '</b>' +
+       '<div class="small">Installed v' + esc(e.version) + ' · ' + fmtBytes(e.size) +
+       (e.offlineSupported ? ' · Offline ✓' : ' · Online only') +
+       (e.lastPlayedAt ? '<br/>Last played ' + esc(new Date(e.lastPlayedAt).toLocaleDateString()) : '') +
+       (upd ? '<br/><span style="color:var(--gold);font-weight:800">Update available: v' + esc(g.current_version) + '</span>' : '') +
+       '</div></div><div class="rowBtns">' +
+       (upd ? '<button class="btn smallBtn updateBtn" data-id="' + esc(e.gameId) + '">Update</button>' : '') +
+       '<button class="btn smallBtn playGameBtn" data-id="' + esc(e.gameId) + '">Play</button>' +
+       '<button class="btn smallBtn outline uninstallBtn" data-id="' + esc(e.gameId) + '">Uninstall</button>' +
+       '</div></div>';
+    }).join("") : '<div class="card"><div class="empty"><div class="big">🎮</div>' +
+      (myTab === "Updates" ? "Everything is up to date." : "No games installed yet — tap Play on a game to download it.") + '</div></div>';
+  } else {
+    var ids = favorites();
+    var games = state.games.filter(function(g){ return ids.indexOf(g.id) >= 0; });
+    html = games.length ? games.map(function(g){
+      return '<div class="card" style="display:flex;gap:14px;align-items:center;padding:14px">' +
+       (thumbFor(g) ? '<img class="rowThumb" src="' + esc(thumbFor(g)) + '" alt="" loading="lazy" onerror="this.remove()" />'
+         : '<div style="width:64px;height:64px;border-radius:16px;background:' + gradFor(g) + ';display:flex;align-items:center;justify-content:center;font-size:32px;flex:none">' + iconFor(g) + '</div>') +
+       '<div style="flex:1;min-width:0"><b>' + esc(g.title) + '</b><div class="small">' +
+       (reg[g.id] ? 'Installed v' + esc(reg[g.id].version) : 'Not installed') + '</div></div>' +
+       '<button class="btn smallBtn playGameBtn" data-id="' + esc(g.id) + '">Play</button></div>';
+    }).join("") : '<div class="card"><div class="empty"><div class="big">♥</div>No favorites yet.</div></div>';
+  }
+  $("myGamesList").innerHTML = html;
   bindCards($("myGamesList"));
-  var bytes = 0; for (var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); bytes += (k.length + (localStorage.getItem(k)||"").length) * 2; }
-  $("storageText").textContent = (bytes/1024).toFixed(1) + " KB saved data";
-  $("storageBar").style.width = Math.max(2, Math.min(100, bytes/10240)) + "%";
+  Array.prototype.forEach.call($("myGamesList").querySelectorAll(".uninstallBtn"), function(b){
+    b.onclick = function(ev){ ev.stopPropagation(); uninstallGame(b.getAttribute("data-id")); }; });
+  Array.prototype.forEach.call($("myGamesList").querySelectorAll(".updateBtn"), function(b){
+    b.onclick = function(ev){ ev.stopPropagation(); startUpdate(b.getAttribute("data-id")); }; });
+  renderStorage();
+}
+function renderStorage(){
+  var reg = installedRegistry(), bytes = 0;
+  Object.keys(reg).forEach(function(id){ bytes += Number(reg[id].size) || 0; });
+  var done = function(quota){
+    var el = $("storageText"); if (!el) return;
+    el.textContent = fmtBytes(bytes) + " in installed games" +
+      (quota ? " · " + fmtBytes(Math.max(0, quota)) + " free" : "");
+    var bar = $("storageBar");
+    if (bar) bar.style.width = Math.max(2, Math.min(100, quota ? bytes / (bytes + quota) * 100 : bytes / 524288)) + "%";
+  };
+  if (navigator.storage && navigator.storage.estimate) {
+    navigator.storage.estimate().then(function(e){
+      done(e && e.quota ? Math.max(0, e.quota - (e.usage || 0)) : 0);
+    }).catch(function(){ done(0); });
+  } else done(0);
 }
 function renderProfile(){
   var name = username();
@@ -748,15 +801,299 @@ function loadStudio(){
            : '<p class="muted" style="margin-top:8px">Earnings appear here once players spend GV in your games.</p>') + '</div>';
   });
 }
-function playGame(gameId, btn){
-  if (btn) { btn.disabled = true; }
-  api("/api/games/" + encodeURIComponent(gameId) + "/scene").then(function(data){
-    if (!data.scene || !Array.isArray(data.scene.platforms) || !data.scene.platforms.length)
-      throw new Error("This game has no playable scene deployed.");
+/* =====================================================================
+   Hybrid Local Game Runtime — Package Manager.
+   One APK + shared runtime; each game is a downloadable package
+   (scene payload + manifest) installed locally and executed on-device.
+   Payload storage: Capacitor Filesystem (app-private DATA dir,
+   games/<gameId>/versions/<version>/package.json) when available,
+   else localStorage fallback (small packages only, ~5MB quota).
+   Install is atomic: download -> verify SHA-256 -> write temp ->
+   write final -> commit registry last. Previous version payload is
+   kept for rollback; a failed update never destroys the working one.
+   ===================================================================== */
+var RUNTIME_VERSION = "1.0.0";
+var activeDownloads = {}; // gameId -> {ctrl} duplicate-download prevention
+function installedRegistry(){
+  try { return JSON.parse(localStorage.getItem("gv_installed") || "{}"); } catch(e){ return {}; }
+}
+function saveRegistry(reg){ localStorage.setItem("gv_installed", JSON.stringify(reg)); }
+function fmtBytes(n){
+  n = Number(n) || 0;
+  if (n < 1024) return n + " B";
+  if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+  return (n / 1048576).toFixed(2) + " MB";
+}
+function fsPlugin(){
+  try { return (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Filesystem) || null; }
+  catch(e){ return null; }
+}
+function pkgPath(gameId, version){ return "games/" + gameId + "/versions/" + version + "/package.json"; }
+function pkgKey(gameId, version){ return "gv_pkg_" + gameId + "_" + version; }
+function writePkg(gameId, version, text){
+  var fs = fsPlugin();
+  if (fs) return fs.writeFile({ path: pkgPath(gameId, version), data: text,
+    directory: "DATA", encoding: "utf8", recursive: true }).then(function(){});
+  return Promise.resolve().then(function(){ localStorage.setItem(pkgKey(gameId, version), text); });
+}
+function readPkg(gameId, version){
+  var fs = fsPlugin();
+  if (fs) return fs.readFile({ path: pkgPath(gameId, version), directory: "DATA", encoding: "utf8" })
+    .then(function(r){ return typeof r.data === "string" ? r.data : ""; });
+  return Promise.resolve().then(function(){
+    var v = localStorage.getItem(pkgKey(gameId, version));
+    if (v == null) throw new Error("package not found");
+    return v;
+  });
+}
+function deletePkg(gameId, version){
+  var fs = fsPlugin();
+  if (fs) return fs.deleteFile({ path: pkgPath(gameId, version), directory: "DATA" })
+    .catch(function(){});
+  return Promise.resolve().then(function(){ localStorage.removeItem(pkgKey(gameId, version)); });
+}
+function sha256Hex(text){
+  if (!window.crypto || !crypto.subtle) return Promise.resolve(null);
+  return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then(function(buf){
+    return Array.prototype.map.call(new Uint8Array(buf), function(b){
+      return ("0" + b.toString(16)).slice(-2); }).join("");
+  });
+}
+function fetchManifest(gameId){
+  return api("/api/games/" + encodeURIComponent(gameId) + "/package/latest")
+    .then(function(d){ return d.manifest; });
+}
+function renderPkgInfo(g){
+  var el = $("pkgInfo"); if (!el) return;
+  var reg = installedRegistry(), inst = reg[g.id];
+  var base = inst
+    ? '<div class="pkgMeta"><span class="chip on">Installed v' + esc(inst.version) + '</span>' +
+      '<span class="chip">' + fmtBytes(inst.size) + '</span>' +
+      '<span class="chip">' + (inst.offlineSupported ? "Offline ✓" : "Online only") + '</span></div>'
+    : '<div class="pkgMeta"><span class="chip">Not installed — Play downloads the game package</span></div>';
+  el.innerHTML = base;
+  if (!navigator.onLine) return;
+  api("/api/games/" + encodeURIComponent(g.id) + "/updates?installedVersion=" +
+      encodeURIComponent(inst ? inst.version : "")).then(function(d){
+    var cur = $("pkgInfo"); if (!cur) return;
+    var m = d.manifest || {};
+    var html = base + '<div class="pkgMeta"><span class="chip">Latest v' + esc(d.latestVersion) +
+      '</span><span class="chip">Package ' + fmtBytes(m.packageSize) + '</span>' +
+      '<span class="chip">' + (m.offlineSupported ? "Offline ✓" : "Online only") + '</span></div>';
+    if (inst && d.updateAvailable) {
+      html += '<button class="btn" id="pkgUpdateBtn">⬇ Update to v' + esc(d.latestVersion) + '</button>';
+    }
+    cur.innerHTML = html;
+    var ub = $("pkgUpdateBtn");
+    if (ub) ub.onclick = function(){ showDownloadSheet(g, m, { update: true }); };
+  }).catch(function(){});
+}
+function startUpdate(gameId){
+  var g = state.games.filter(function(x){ return x.id === gameId; })[0]
+    || { id: gameId, title: (installedRegistry()[gameId] || {}).title || "Game" };
+  fetchManifest(gameId).then(function(m){ showDownloadSheet(g, m, { update: true }); })
+    .catch(function(e){ toast("Could not check update: " + e.message); });
+}
+function storageFreeText(){
+  if (navigator.storage && navigator.storage.estimate) {
+    return navigator.storage.estimate().then(function(e){
+      return e && e.quota ? fmtBytes(Math.max(0, e.quota - (e.usage || 0))) + " free" : "unknown";
+    }).catch(function(){ return "unknown"; });
+  }
+  return Promise.resolve("unknown");
+}
+function showDownloadSheet(g, manifest, opts){
+  opts = opts || {};
+  var inst = installedRegistry()[g.id];
+  openModal('<h2 style="margin-top:0">' + (opts.update ? "Update " : "Download ") + esc(g.title) + '</h2>' +
+   '<div class="txRow"><span>Version</span><b>v' + esc(manifest.packageVersion) +
+     (inst && opts.update ? ' <span class="small">(installed v' + esc(inst.version) + ')</span>' : '') + '</b></div>' +
+   '<div class="txRow"><span>Download size</span><b>' + fmtBytes(manifest.packageSize) + '</b></div>' +
+   '<div class="txRow"><span>Storage available</span><b id="dlFree">checking…</b></div>' +
+   '<div class="txRow"><span>Offline play</span><b>' + (manifest.offlineSupported ? "Yes ✓" : "No — online only") + '</b></div>' +
+   '<p class="small" style="margin-top:10px">The game package installs inside GameVerse and runs locally on your phone. No separate APK.</p>' +
+   '<div class="bar" id="dlBarWrap" style="display:none"><i id="dlBar" style="width:0%"></i></div>' +
+   '<div class="dlStatus" id="dlStatus"></div>' +
+   '<button class="btn" id="dlStartBtn">' + (opts.update ? "⬇ Download update" : "⬇ Download & Play") + '</button>' +
+   '<button class="btn outline" id="dlCancelBtn">Cancel</button>');
+  storageFreeText().then(function(t){ var el = $("dlFree"); if (el) el.textContent = t; });
+  $("dlCancelBtn").onclick = function(){
+    var act = activeDownloads[g.id];
+    if (act && act.ctrl) act.ctrl.abort();
+    closeModal();
+  };
+  $("dlStartBtn").onclick = function(){
+    var btn = $("dlStartBtn"); btn.disabled = true; btn.textContent = "Downloading…";
+    $("dlBarWrap").style.display = "block";
+    downloadAndInstall(g, manifest, function(pct, status){
+      var bar = $("dlBar"), st = $("dlStatus");
+      if (bar && pct != null) bar.style.width = Math.min(100, pct) + "%";
+      if (st && status) st.textContent = status;
+    }).then(function(){
+      closeModal();
+      toast((opts.update ? "Updated to v" : "Installed v") + manifest.packageVersion + " ✓");
+      if (state.currentScreen === "myGamesScreen") renderMyGames();
+      if (state.currentScreen === "detailsScreen") renderPkgInfo(g);
+      if (!opts.update) launchInstalled(g.id);
+    }).catch(function(e){
+      var st = $("dlStatus");
+      if (e && e.name === "AbortError") { if (st) st.textContent = "Download cancelled."; }
+      else if (st) st.textContent = "Failed: " + e.message + (inst ? " Your installed v" + inst.version + " still works." : "");
+      btn.disabled = false; btn.textContent = "↻ Retry download";
+    });
+  };
+}
+function downloadAndInstall(g, manifest, onProgress){
+  if (activeDownloads[g.id]) return Promise.reject(new Error("Download already in progress."));
+  if (manifest.minimumRuntimeVersion && manifest.minimumRuntimeVersion > RUNTIME_VERSION) {
+    return Promise.reject(new Error("This game needs a newer GameVerse app (runtime " +
+      manifest.minimumRuntimeVersion + "). Please update the app."));
+  }
+  var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  activeDownloads[g.id] = { ctrl: ctrl };
+  var cleanup = function(){ delete activeDownloads[g.id]; };
+  var session = state.token
+    ? api("/api/games/" + encodeURIComponent(g.id) + "/download-session", { method: "POST", body: {} })
+        .catch(function(){ return null; })
+    : Promise.resolve(null);
+  return session.then(function(){
+    onProgress(0, "Downloading…");
+    var headers = {};
+    if (state.token) headers["authorization"] = "Bearer " + state.token;
+    return fetch(API + manifest.downloadUrl, { headers: headers,
+      signal: ctrl ? ctrl.signal : undefined });
+  }).then(function(res){
+    if (!res.ok) throw new Error("Download failed (" + res.status + ")");
+    var total = Number(manifest.packageSize) || 0, received = 0, text = "";
+    if (!res.body || !res.body.getReader) {
+      return res.text().then(function(t){ onProgress(100, "Downloaded"); return t; });
+    }
+    var reader = res.body.getReader(), decoder = new TextDecoder();
+    var pump = function(){
+      return reader.read().then(function(r){
+        if (r.done) { text += decoder.decode(); return text; }
+        received += r.value.length;
+        text += decoder.decode(r.value, { stream: true });
+        onProgress(total ? received / total * 100 : null,
+          "Downloading… " + fmtBytes(received) + (total ? " / " + fmtBytes(total) : ""));
+        return pump();
+      });
+    };
+    return pump();
+  }).then(function(text){
+    onProgress(100, "Verifying package…");
+    return sha256Hex(text).then(function(hash){
+      if (hash && manifest.contentHash && hash !== manifest.contentHash) {
+        throw new Error("Package integrity check failed (hash mismatch). Nothing was installed.");
+      }
+      var scene;
+      try { scene = JSON.parse(text); } catch(e){ throw new Error("Downloaded package is corrupted."); }
+      if (!scene || !Array.isArray(scene.platforms) || !scene.platforms.length) {
+        throw new Error("Downloaded package has no playable scene.");
+      }
+      onProgress(100, "Installing…");
+      var tmpVersion = manifest.packageVersion + ".tmp";
+      return writePkg(g.id, tmpVersion, text)
+        .then(function(){ return readPkg(g.id, tmpVersion); })
+        .then(function(back){
+          if (back !== text) throw new Error("Install verification failed.");
+          return writePkg(g.id, manifest.packageVersion, text);
+        })
+        .then(function(){ return deletePkg(g.id, tmpVersion); })
+        .then(function(){
+          // Commit registry last — until here the old version stays live.
+          var reg = installedRegistry(), prev = reg[g.id];
+          reg[g.id] = { gameId: g.id, title: manifest.name || g.title,
+            version: manifest.packageVersion,
+            size: new TextEncoder().encode(text).length,
+            hash: manifest.contentHash || hash || "",
+            offlineSupported: !!manifest.offlineSupported,
+            installedAt: new Date().toISOString(),
+            lastPlayedAt: prev ? prev.lastPlayedAt : null,
+            previousVersion: prev && prev.version !== manifest.packageVersion
+              ? prev.version : (prev ? prev.previousVersion : null) };
+          saveRegistry(reg);
+          if (state.token) {
+            api("/api/games/" + encodeURIComponent(g.id) + "/install-record",
+              { method: "POST", body: { version: manifest.packageVersion,
+                packageSize: reg[g.id].size } }).catch(function(){});
+          }
+        });
+    });
+  }).then(function(v){ cleanup(); return v; },
+          function(e){ cleanup(); throw e; });
+}
+function launchInstalled(gameId){
+  var inst = installedRegistry()[gameId];
+  if (!inst) return Promise.resolve(false);
+  if (!navigator.onLine && !inst.offlineSupported) {
+    toast("This game needs an internet connection (online-only). Connect and try again.");
+    return Promise.resolve(true); // handled — do not fall through to download
+  }
+  return readPkg(gameId, inst.version).then(function(text){
+    var scene = JSON.parse(text);
+    if (!scene || !Array.isArray(scene.platforms) || !scene.platforms.length) {
+      throw new Error("installed package is corrupted");
+    }
+    var reg = installedRegistry();
+    if (reg[gameId]) { reg[gameId].lastPlayedAt = new Date().toISOString(); saveRegistry(reg); }
     var p = played(); if (p.indexOf(gameId) < 0) { p.push(gameId); localStorage.setItem("gv_played", JSON.stringify(p)); }
-    startGame(data.game, data.scene);
-  }).catch(function(e){ toast("Could not start game: " + e.message); })
-  .then(function(){ if (btn) btn.disabled = false; });
+    startGame({ id: gameId, title: inst.title, version: inst.version }, scene);
+    return true;
+  }).catch(function(){
+    // Corrupted/missing payload: offer clean re-download, keep registry honest.
+    toast("Installed package could not be loaded — please download it again.");
+    return false;
+  });
+}
+function uninstallGame(gameId){
+  var reg = installedRegistry(), inst = reg[gameId];
+  if (!inst) return;
+  if (!confirm("Uninstall " + inst.title + "? The downloaded package will be removed from your phone.")) return;
+  var versions = [inst.version, inst.previousVersion, inst.version + ".tmp"].filter(Boolean);
+  Promise.all(versions.map(function(v){ return deletePkg(gameId, v); })).then(function(){
+    var r = installedRegistry(); delete r[gameId]; saveRegistry(r);
+    if (state.token) {
+      api("/api/player/installed-games/" + encodeURIComponent(gameId), { method: "DELETE" })
+        .catch(function(){});
+    }
+    toast(inst.title + " uninstalled.");
+    renderMyGames();
+  });
+}
+function clearPkgCache(){
+  var removed = 0;
+  for (var i = localStorage.length - 1; i >= 0; i--) {
+    var k = localStorage.key(i);
+    if (k && k.indexOf("gv_pkg_") === 0 && k.slice(-4) === ".tmp") {
+      localStorage.removeItem(k); removed++;
+    }
+  }
+  toast(removed ? "Download cache cleared." : "Cache is already clean — installed games were kept.");
+  renderStorage();
+}
+function playGame(gameId, btn){
+  if (activeDownloads[gameId]) { toast("This game is already downloading…"); return; }
+  var inst = installedRegistry()[gameId];
+  if (inst) {
+    if (btn) btn.disabled = true;
+    launchInstalled(gameId).then(function(launched){
+      if (btn) btn.disabled = false;
+      if (!launched) playGameDownload(gameId);
+    });
+    return;
+  }
+  playGameDownload(gameId);
+}
+function playGameDownload(gameId){
+  var g = state.games.filter(function(x){ return x.id === gameId; })[0]
+    || { id: gameId, title: "Game" };
+  if (!navigator.onLine) {
+    toast("You are offline and this game is not installed yet. Connect to download it.");
+    return;
+  }
+  fetchManifest(gameId).then(function(manifest){ showDownloadSheet(g, manifest, {}); })
+    .catch(function(e){ toast("Could not start game: " + e.message); });
 }
 /* Settings */
 var SETTINGS = [
@@ -1574,6 +1911,7 @@ document.addEventListener("keyup", function(e){
 });
 
 
+on("clearCacheBtn", function(){ clearPkgCache(); });
 on("restartBtn", function(){ closePopups(); startGame(); });
 on("againBtn", function(){ startGame(); });
 on("leaveBtn", function(){ stopGame(); enterHome(); });
