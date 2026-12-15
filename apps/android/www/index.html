@@ -247,8 +247,15 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 .roomTick{color:#4ade80;font-weight:900;font-size:15px;white-space:nowrap}
 .roomSpin{display:inline-block;width:15px;height:15px;border-radius:50%;border:2.5px solid rgba(255,255,255,.3);border-top-color:#fff;animation:roomSpin .7s linear infinite;vertical-align:-3px;margin-right:6px}
 @keyframes roomSpin{to{transform:rotate(360deg)}}
-#farmInteractBtn{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(118px + env(safe-area-inset-bottom));z-index:7;display:none;min-width:132px;max-width:56vw;padding:15px 20px;border-radius:999px;border:2px solid rgba(254,240,138,.85);background:linear-gradient(90deg,#16a34a,#65a30d);color:#fff;font-size:16px;font-weight:900;font-family:inherit;cursor:pointer;box-shadow:0 12px 34px rgba(22,101,52,.65);touch-action:none;user-select:none;-webkit-user-select:none}
-#farmInteractBtn:active{transform:scale(.94)}
+/* Context action: icon-only 64px circle in the empty grid cell
+   LEFT OF JUMP and ABOVE LIE (touch cluster: right 18 / bottom 26,
+   64px cells + 12px gap => this cell right 94 / bottom 102).
+   Slightly toward the middle, never overlapping Jump/Lie/Sit. */
+#farmInteractBtn{position:fixed;right:calc(94px + env(safe-area-inset-right));bottom:calc(102px + env(safe-area-inset-bottom));z-index:7;display:none;width:64px;height:64px;padding:0;border-radius:50%;border:2px solid rgba(254,240,138,.9);background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.55),rgba(255,255,255,0) 46%),linear-gradient(150deg,rgba(74,222,128,.92),rgba(22,163,74,.9) 52%,rgba(21,101,52,.94));color:#fff;font-family:inherit;cursor:pointer;box-shadow:0 10px 24px rgba(10,50,20,.55),0 0 20px rgba(74,222,128,.5),inset 0 2px 3px rgba(255,255,255,.65),inset 0 -8px 14px rgba(20,83,45,.45);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;align-items:center;justify-content:center}
+#farmInteractBtn img{width:40px;height:40px;display:block;pointer-events:none;filter:drop-shadow(0 2px 5px rgba(0,0,0,.45))}
+#farmInteractBtn .actGlyph{font-size:34px;line-height:1;pointer-events:none;text-shadow:0 2px 8px rgba(0,0,0,.5)}
+#farmInteractBtn .actBadge{position:absolute;right:-4px;bottom:-4px;background:#facc15;color:#422006;border:2px solid #fff;border-radius:999px;padding:1px 6px;font-size:10.5px;font-weight:950;line-height:1.25;pointer-events:none;box-shadow:0 4px 12px rgba(0,0,0,.45)}
+#farmInteractBtn:active{transform:scale(.92)}
 #farmPopup .panel{left:0;right:0;margin:0 auto;width:min(440px,92vw)}
 .farmSub{color:#b7a8e8;font-size:13px;margin:-4px 0 12px;line-height:1.5}
 .farmRow{display:flex;align-items:center;gap:11px;padding:11px 2px;border-bottom:1px solid rgba(139,92,246,.28);font-size:14px}
@@ -263,8 +270,8 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 .farmEmpty{color:#ddd2ff;text-align:center;padding:20px 8px;line-height:1.6;font-size:14px}
 .farmXpBar{height:10px;border-radius:99px;background:#2a1a5e;overflow:hidden;margin:8px 0 4px}
 .farmXpBar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#a3e635);border-radius:99px}
-#farmSyncChip{font-size:11px;padding:4px 10px;opacity:.92}
-.farmHudBtns{display:flex;gap:6px}
+#farmDailyBtn{display:flex;align-items:center;gap:6px;padding:7px 14px;font-size:13px;background:linear-gradient(120deg,rgba(124,58,237,.78),rgba(219,39,119,.68));border-color:rgba(240,171,252,.75)}
+#farmDailyBtn .star{color:#fde047;font-size:15px;line-height:1}
 #farmPlaceBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom));z-index:8;display:none;gap:8px;align-items:center}
 #farmPlaceBar.open{display:flex}
 #farmPlaceBar button{border:0;border-radius:999px;padding:12px 20px;font-family:inherit;font-weight:900;font-size:14px;cursor:pointer;color:#fff;background:linear-gradient(90deg,#16a34a,#65a30d);box-shadow:0 10px 28px rgba(22,101,52,.55)}
@@ -576,10 +583,9 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
  <div id="farmHud">
   <span class="farmChip" id="farmCoinsChip"><img class="gvIcon sm" src="assets/icons/coin.png" alt="" /> 0</span>
   <span class="farmChip" id="farmXpChip"><span id="farmLevelChip"><img class="gvIcon sm" src="assets/icons/trophy.png" alt="" /> Lv 1</span><span id="farmXpBar"><i id="farmXpFill" style="width:0%"></i></span></span>
-  <button class="farmChip" id="farmSyncChip" aria-label="Farm sync status">💾 Save mode</button>
-  <span class="farmHudBtns"><button class="farmChip" id="farmDailyBtn" aria-label="Daily tasks">★ Daily</button><button class="farmChip" id="farmDecorBtn" aria-label="Decorations">✿ Decor</button></span>
+  <button class="farmChip" id="farmDailyBtn" aria-label="Daily mission"><span class="star">★</span> Daily Mission</button>
  </div>
- <div id="farmPlaceBar"><button id="farmPlaceBtn">✿ Place here</button><button class="ghost" id="farmPlaceCancel">✕</button></div>
+ <div id="farmPlaceBar"><button id="farmPlaceBtn" aria-label="Place decoration here">✓</button><button class="ghost" id="farmPlaceCancel">✕</button></div>
  <div id="farmHotbar" aria-label="Farm inventory hotbar"></div>
  <div id="bagGrid" aria-label="Bag"></div>
  <div id="nearActions"></div>
@@ -3681,7 +3687,17 @@ function farmNormConfig(raw, objects){
     startingCoins:(raw.startingCoins == null ? 500 : farmCount(raw.startingCoins)),
     plots:plots, crops:crops,
     shop:farmPoint(raw.shop) || objPoint("shop"),
-    market:farmPoint(raw.market) || objPoint("market") };
+    market:farmPoint(raw.market) || objPoint("market"),
+    /* Decoration store: explicit point, else midpoint of the two
+       store fronts (FarmVerse: between STORE and SELL STORE). */
+    decorStore:(function(){
+      var explicit = farmPoint(raw.decorStore);
+      if (explicit) return explicit;
+      var sh = farmPoint(raw.shop) || objPoint("shop");
+      var mk = farmPoint(raw.market) || objPoint("market");
+      if (!sh || !mk) return null;
+      return { x:(sh.x + mk.x) / 2, y:sh.y, z:(sh.z + mk.z) / 2 };
+    })() };
 }
 function farmCrop(cfg, id){
   if (!cfg) return null;
@@ -4178,6 +4194,35 @@ function prepareSceneRuntime(){ // (re)build v4 runtime state; safe on restart
     .map(function(c){ return gvPoint(c, 0, 1, 0); });
   scene.spawn = gvPoint(scene.spawn, 0, 2, 0);
   scene._objs = (Array.isArray(scene.objects) ? scene.objects : []).map(gvNormObj);
+  /* Decoration STORE building (owner: decorations are bought at a
+     store you walk to, never from a HUD button). Injected at runtime
+     between STORE and SELL STORE so the already-published FarmVerse
+     scene gets it with no republish; it joins the merged static mesh
+     and the solid/collision index like any scene object. Skipped if
+     the scene already provides one (future published scenes do). */
+  if (scene.farming && scene.farming.enabled
+      && !scene._objs.some(function(o){ return o.id === "decorstore"; })) {
+    var _shopO = null, _marketO = null;
+    scene._objs.forEach(function(o){
+      if (o.type === "shop" && !_shopO) _shopO = o;
+      if (o.type === "market" && !_marketO) _marketO = o;
+    });
+    if (_shopO && _marketO) {
+      var _dx = (_shopO.x + _marketO.x) / 2;
+      scene._objs.push(gvNormObj({ id:"decorstore", type:"shop",
+        x:_dx, y:_shopO.y, z:_shopO.z, sx:6.4, sy:5.2, sz:6.4,
+        color:"#fbcfe8", texture:"wood", solid:true,
+        animation:{ kind:"none" },
+        logic:{ onTouch:"message", message:"DECOR STORE" } },
+        scene._objs.length));
+      scene._objs.push(gvNormObj({ id:"decorstorekeeper", type:"npc",
+        x:_dx, y:0.9, z:_shopO.z + 1, sx:0.9, sy:1.8, sz:0.9,
+        color:"#db2777", texture:"none", solid:true,
+        animation:{ kind:"none" },
+        logic:{ onTouch:"message", message:"DECOR STORE" } },
+        scene._objs.length));
+    }
+  }
   /* Perf: classify objects ONCE here. The frame loop used to re-run
      String(...).toLowerCase() + regex + full scans over every object
      every frame (902 objects in FarmVerse). */
@@ -5151,23 +5196,9 @@ function farmNextGroupInfoNow(){
   }
   return next;
 }
-function farmSyncChipHtml(){
-  if (!farmCfg) return "";
-  if (farmServer.busy || farmServer.mode === "checking")
-    return "☁ Syncing…";
-  if (farmServerActive()) return "☁ Synced";
-  return "💾 Save mode";
-}
-function farmModeNote(){
-  if (farmServerActive())
-    return "☁ Server farm: plant/water/harvest/sell and plot "
-      + "unlock are server-checked. XP, gifts & decor stay in your save.";
-  if (farmServer.mode === "checking") return "☁ Checking farm server…";
-  return "💾 Save mode: farm progress is in your cloud save"
-    + (farmServer.lastError ? " (server: "
-      + esc(farmServer.lastError) + ")" : "") + ".";
-}
-
+/* Auto-save is silent (owner rule): no Save mode / Synced chip,
+   no mode note in panels. farmSave() debounces local+cloud save
+   and the server farm syncs in the background. */
 /* ===== Remote farm sync (other players' lands) =====
    Polls GET /api/player/games/:id/farm/remote?lobbyId=… every 5s
    while in a multiplayer farm lobby and renders other lands'
@@ -5879,7 +5910,7 @@ function farmUpdateHud(){
   if (!_farmHudEls || !_farmHudEls.hud.isConnected) {
     var h = $("farmHud"); if (!h) return;
     _farmHudEls = { hud:h, bar:$("farmHotbar"), hc:$("hudCenter"),
-      syncChip:$("farmSyncChip"), coins:$("farmCoinsChip"),
+      coins:$("farmCoinsChip"),
       level:$("farmLevelChip"), fill:$("farmXpFill") };
     _farmHudCache = {};
   }
@@ -5894,19 +5925,6 @@ function farmUpdateHud(){
   if (hc && hc.style.display !== "none")
     hc.style.display = "none"; // no timer/health bar while farming
   if (hud.style.display !== "flex") hud.style.display = "flex";
-  var syncChip = _farmHudEls.syncChip;
-  if (syncChip) {
-    var syncLabel = farmSyncChipHtml();
-    if (cache.syncLabel !== syncLabel) {
-      syncChip.textContent = syncLabel; cache.syncLabel = syncLabel;
-    }
-    var titleKey = farmServer.mode + "|" + farmServer.busy + "|"
-      + (farmServer.lastError || "");
-    if (cache.titleKey !== titleKey) {
-      syncChip.title = farmModeNote().replace(/<[^>]*>/g, "");
-      cache.titleKey = titleKey;
-    }
-  }
   if (cache.coins !== farmState.coins && _farmHudEls.coins) {
     _farmHudEls.coins.innerHTML = gvIcon("coin","sm") + " " + farmState.coins;
     cache.coins = farmState.coins;
@@ -6240,43 +6258,58 @@ function farmNearTarget(){
     if (d <= 2.1 && (!best || d < best.dist - 0.001))
       best = { kind:"plot", id:p.id, point:p, dist:d };
   }
-  for (var s = 0; s < 2; s++) {
-    var pt = s ? farmCfg.market : farmCfg.shop;
+  for (var s = 0; s < 3; s++) {
+    var pt = s === 2 ? farmCfg.decorStore
+      : s ? farmCfg.market : farmCfg.shop;
     if (!pt) continue;
     var sx = gx - pt.x; if (sx > 3.5 || sx < -3.5) continue;
     var sz = gz - pt.z; if (sz > 3.5 || sz < -3.5) continue;
     if (Math.abs(gy - pt.y) > 4.5) continue;
     var sd = Math.hypot(sx, sz);
     if (sd <= 3.5 && (!best || sd < best.dist - 0.001))
-      best = { kind:s ? "market" : "shop", id:null, point:pt, dist:sd };
+      best = { kind:s === 2 ? "decor" : s ? "market" : "shop",
+        id:null, point:pt, dist:sd };
   }
   return best;
 }
-function farmPromptLabel(near, now){
-  if (farmServer.busy) return "☁ Syncing…";
-  if (near.kind === "shop") return gvIcon("store") + " STORE";
-  if (near.kind === "market") return gvIcon("basket") + " SELL STORE";
+/* Context action descriptor: ICON ONLY on the button (owner rule),
+   the words live in aria-label/title. Icon changes with the job:
+   hoe=prepare, sprout=plant/growing, watering=water, basket=harvest/
+   sell, store=buy, flower=decor store, coin=unlock (+price badge). */
+function farmPromptAction(near, now){
+  if (farmServer.busy)
+    return { glyph:"⟳", badge:"", label:"Syncing" };
+  if (near.kind === "shop")
+    return { icon:"store", badge:"", label:"STORE - buy seeds" };
+  if (near.kind === "market")
+    return { icon:"basket", badge:"", label:"SELL STORE - sell crops" };
+  if (near.kind === "decor")
+    return { glyph:"✿", badge:"", label:"DECOR STORE - buy decorations" };
   if (!farmPlotUnlocked(farmState, farmCfg, near.id)) {
     var pl = farmPlotById()[near.id] || near.point;
     var nextG = (pl && pl.group != null) ? farmNextGroupInfo() : null;
-    if (nextG) return gvIcon("coin") + " Unlock "
-      + (nextG.group === pl.group ? "" : "next ")
-      + nextG.lockedCount + (nextG.lockedCount === 1 ? " plot" : " plots")
-      + " · " + nextG.price;
-    return gvIcon("coin") + " Unlock plot · " + (pl ? pl.price : 0);
+    var price = nextG ? nextG.price : (pl ? pl.price : 0);
+    return { icon:"coin", badge:String(price),
+      label:"Unlock " + (nextG ? nextG.lockedCount + " plots" : "plot")
+        + " for " + price };
   }
   var ps = (farmState.plots && farmState.plots[near.id]) || _farmEmptyShared;
   var serverPlot = !!farmServerIdFor(near.id);
   if (ps.state === "empty")
-    return serverPlot ? gvIcon("sprout") + " Plant Seed"
-                      : gvIcon("hoe") + " Prepare Soil";
-  if (ps.state === "prepared") return gvIcon("sprout") + " Plant Seed";
+    return serverPlot ? { icon:"sprout", badge:"", label:"Plant seed" }
+                      : { icon:"hoe", badge:"", label:"Prepare soil" };
+  if (ps.state === "prepared")
+    return { icon:"sprout", badge:"", label:"Plant seed" };
   var crop = farmCropFast(ps.cropId);
   if (serverPlot && !ps.watered)
-    return gvIcon("watering") + " Water Crop"; // server: water first
-  if (farmReady(ps, crop, now)) return gvIcon("basket") + " Harvest";
-  if (!ps.watered) return gvIcon("watering") + " Water Crop";
-  return gvIcon("sprout") + " Growing " + Math.floor(farmProgress(ps, crop, now) * 100) + "%";
+    return { icon:"watering", badge:"", label:"Water crop" };
+  if (farmReady(ps, crop, now))
+    return { icon:"basket", badge:"", label:"Harvest" };
+  if (!ps.watered)
+    return { icon:"watering", badge:"", label:"Water crop" };
+  var pct = Math.floor(farmProgress(ps, crop, now) * 100);
+  return { icon:"sprout", badge:pct + "%",
+    label:"Growing " + pct + "%" };
 }
 /* Cached farm DOM refs + last-written values: the prompt scan runs at
    12.5 Hz, and getElementById + unconditional style/innerHTML writes
@@ -6297,7 +6330,7 @@ function farmUpdatePrompt(){
       placeBar.classList.toggle("open", placeOpen);
     var pb = _farmPromptEls.placeBtn, pdef = farmDecorDef(farmDecorPlaceKind);
     if (pb && pdef) {
-      var placeText = pdef.icon + " Place here ×"
+      var placeText = "✓ " + pdef.icon + " ×"
         + (farmState.decorInv[farmDecorPlaceKind] || 0);
       if (placeText !== _farmPlaceText) {
         pb.textContent = placeText; _farmPlaceText = placeText;
@@ -6331,11 +6364,18 @@ function farmUpdatePrompt(){
     if (btn.style.display !== "none") btn.style.display = "none";
     return;
   }
-  var label = farmPromptLabel(farmNear, Date.now());
-  if (label !== _farmPromptLabel) {
-    btn.innerHTML = label; _farmPromptLabel = label;
+  var act = farmPromptAction(farmNear, Date.now());
+  var key = (act.icon || act.glyph) + "|" + act.badge + "|" + act.label;
+  if (key !== _farmPromptLabel) {
+    btn.innerHTML = (act.icon
+      ? '<img src="assets/icons/' + act.icon + '.png" alt="" />'
+      : '<span class="actGlyph">' + act.glyph + "</span>")
+      + (act.badge ? '<span class="actBadge">' + act.badge + "</span>" : "");
+    btn.setAttribute("aria-label", act.label);
+    btn.title = act.label;
+    _farmPromptLabel = key;
   }
-  if (btn.style.display !== "block") btn.style.display = "block";
+  if (btn.style.display !== "flex") btn.style.display = "flex";
 }
 /* Tutorial: sequential hints driven by the player's actions. Returns a
    toast message when this action advances the tutorial, else null. */
@@ -6381,6 +6421,7 @@ function farmInteract(){
   if (!near) return;
   if (near.kind === "shop") { openFarmPanel("shop"); return; }
   if (near.kind === "market") { openFarmPanel("market"); return; }
+  if (near.kind === "decor") { openFarmPanel("decor"); return; }
   var now = Date.now(), ps = farmPlotState(farmState, near.id), r, tmsg;
   var at = { x:near.point.x, z:near.point.z };
   if (!farmPlotUnlocked(farmState, farmCfg, near.id)) {
@@ -6638,7 +6679,7 @@ function renderFarmPanel(){
       }).join("");
     }
   } else if (farmPanelMode === "decor") {
-    title.innerHTML = "✿ Decorations";
+    title.innerHTML = "✿ DECOR STORE";
     html = '<p class="farmSub">' + gvIcon("coin","sm") + " "
       + farmState.coins + " " + esc(cur)
       + " · buy, then place on your land.</p>";
@@ -6671,8 +6712,7 @@ function renderFarmPanel(){
   } else if (farmPanelMode === "shop") {
     title.innerHTML = gvIcon("store") + " STORE";
     html = '<p class="farmSub">' + gvIcon("coin","sm") + " " + farmState.coins + " " + esc(cur) +
-      " · Lv " + lvl + " — buy seeds, plant them, sell the harvest.</p>"
-      + '<p class="farmSub">' + farmModeNote() + "</p>";
+      " · Lv " + lvl + " — buy seeds, plant them, sell the harvest.</p>";
     html += farmCfg.crops.length ? farmCfg.crops.map(function(c){
       var locked = lvl < c.unlockLevel, afford = farmState.coins >= c.seedPrice;
       return farmCropRow(c,
@@ -6784,11 +6824,7 @@ function renderFarmPanel(){
       (mutRows ? "<h3 style='margin:12px 0 2px'>" + gvIcon("coin","sm") + " Special</h3>" + mutRows : "") +
       '<p class="farmSub">Your land plots: ' + unlockedCount + "/"
         + ownPlots.length + " unlocked.</p>" +
-      '<p class="farmSub">' + gvIcon("store","sm") + ' STORE = buy · ' + gvIcon("basket","sm") + ' SELL STORE = sell. Walk there and tap the button.</p>'
-      + '<p class="farmSub">' + farmModeNote() + "</p>"
-      + '<div style="display:flex;gap:8px;margin-top:8px">'
-      + '<button class="farmBtn" data-farm-open="daily" style="flex:1">★ Daily</button>'
-      + '<button class="farmBtn" data-farm-open="decor" style="flex:1">✿ Decor</button></div>';
+      '<p class="farmSub">' + gvIcon("store","sm") + ' STORE = seeds · ' + gvIcon("basket","sm") + ' SELL STORE = sell · ✿ DECOR STORE = decorations. Walk there and tap the icon button.</p>';
   }
   body.innerHTML = html;
   Array.prototype.forEach.call(body.querySelectorAll("[data-farm-buy]"), function(el){
@@ -6926,18 +6962,7 @@ function openFarmPanel(mode, plotId){
   farmUpdatePrompt();
 }
 $("farmClose").onclick = function(){ closePopups(); farmUpdatePrompt(); };
-$("farmSyncChip").onclick = function(){
-  if (farmServer.busy) return;
-  if (!state.token) { toast("💾 Save mode — log in for server farm"); return; }
-  toast("☁ Checking farm server…");
-  farmServer.mode = "checking"; farmUpdateHud();
-  farmServerRefresh().then(function(ok){
-    toast(ok ? "☁ Server farm synced"
-      : "💾 Save mode — server farm unavailable");
-  });
-};
 $("farmDailyBtn").onclick = function(){ openFarmPanel("daily"); };
-$("farmDecorBtn").onclick = function(){ openFarmPanel("decor"); };
 $("farmPlaceBtn").onclick = function(){ farmDecorPlaceHere(); };
 $("farmPlaceCancel").onclick = function(){ farmDecorCancelPlace(); };
 $("farmInteractBtn").onclick = farmInteract;
@@ -8986,9 +9011,14 @@ function drawObject(o){
              fixedCol("#5f3a1c"));                              // furrows
       break; }
     case "shop": {
-      drawStoreRoom(sx, sy, sz, objCol(o, "#fef3c7"), fixedCol("#166534"),
-        fixedCol("#65a30d"),
-        ["#f97316","#dc2626","#eab308","#ec4899","#84cc16"]);
+      if (o.id === "decorstore")
+        drawStoreRoom(sx, sy, sz, objCol(o, "#fdf2f8"), fixedCol("#9d174d"),
+          fixedCol("#ec4899"),
+          ["#ec4899","#a855f7","#f59e0b","#22c55e","#38bdf8"]);
+      else
+        drawStoreRoom(sx, sy, sz, objCol(o, "#fef3c7"), fixedCol("#166534"),
+          fixedCol("#65a30d"),
+          ["#f97316","#dc2626","#eab308","#ec4899","#84cc16"]);
       break; }
     case "market": {
       drawStoreRoom(sx, sy, sz, objCol(o, "#ffedd5"), fixedCol("#b45309"),
