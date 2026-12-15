@@ -1050,11 +1050,13 @@ async function lobbyExpire(env: Env, gameId: string, now: number): Promise<void>
 /** Deterministic merge; returns members with moves applied + persisted. */
 export async function lobbyRebalance(
   env: Env, gameId: string, members: LobbyMemberRow[], capacity: number,
+  privateIds: Set<string> = new Set(),
 ): Promise<LobbyMemberRow[]> {
   capacity = clampLobbyCapacity(capacity);
   for (let guard = 0; guard < 64; guard++) {
     const groups = new Map<string, LobbyMemberRow[]>();
     for (const m of members) {
+      if (privateIds.has(m.lobby_id)) continue; // private: never merged
       if (!groups.has(m.lobby_id)) groups.set(m.lobby_id, []);
       groups.get(m.lobby_id)!.push(m);
     }
@@ -1085,11 +1087,16 @@ export async function lobbyRebalance(
   }
   return members;
 }
-function lobbyState(members: LobbyMemberRow[], userId: string, capacity: number) {
+function lobbyState(members: LobbyMemberRow[], userId: string, capacity: number,
+  metas?: Map<string, LobbyMeta>) {
   const me = members.find((m) => m.user_id === userId);
   if (!me) return null;
   return {
     lobbyId: me.lobby_id,
+    isPrivate: !!(metas?.get(me.lobby_id)?.is_private),
+    ownerId: metas?.get(me.lobby_id)?.owner_id ?? null,
+    inviteCode: metas?.get(me.lobby_id)?.is_private
+      ? metas.get(me.lobby_id)!.invite_code : null,
     slot: me.slot,
     capacity: clampLobbyCapacity(capacity),
     members: members
@@ -1103,6 +1110,36 @@ function lobbyState(members: LobbyMemberRow[], userId: string, capacity: number)
 }
 const lobbyCoord = (v: unknown): number =>
   typeof v === "number" && Number.isFinite(v) ? Math.max(-1e6, Math.min(1e6, v)) : 0;
+
+// Friends + private rooms (migration 0012). Private lobbies are
+// never filled by public matchmaking and never merged; joining one
+// requires owner / accepted invite / invite code.
+interface LobbyMeta { id: string; is_private: number;
+  owner_id: string | null; invite_code: string | null }
+async function lobbyMetas(env: Env, gameId: string): Promise<Map<string, LobbyMeta>> {
+  const { results } = await env.DB.prepare(
+    "SELECT id, is_private, owner_id, invite_code FROM game_lobbies WHERE game_id = ?",
+  ).bind(gameId).all<LobbyMeta>();
+  return new Map((results ?? []).map((r) => [r.id, r]));
+}
+const privateIdsOf = (metas: Map<string, LobbyMeta>) =>
+  new Set([...metas.values()].filter((m) => m.is_private).map((m) => m.id));
+async function friendStatus(env: Env, a: string, b: string) {
+  const row = await env.DB.prepare(
+    `SELECT requester_id, addressee_id, status FROM friend_links
+      WHERE (requester_id = ? AND addressee_id = ?)
+         OR (requester_id = ? AND addressee_id = ?)`,
+  ).bind(a, b, b, a).first<{ requester_id: string;
+    addressee_id: string; status: string }>();
+  return row ?? null;
+}
+const areFriends = async (env: Env, a: string, b: string) =>
+  (await friendStatus(env, a, b))?.status === "accepted";
+function newInviteCode(): string {
+  const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const buf = new Uint8Array(6); crypto.getRandomValues(buf);
+  return [...buf].map((n) => chars[n % chars.length]).join("");
+}
 
 async function voiceCleanup(env: Env): Promise<void> {
   await env.DB.batch([
@@ -2012,6 +2049,160 @@ export default {
 
 
 
+      // ---- Friends + room invites (migration 0012) -----------------
+      if (path.startsWith("/api/friends") || path === "/api/users/search"
+          || path.startsWith("/api/room-invites")) {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const nowMs = Date.now();
+        if (path === "/api/users/search" && req.method === "GET") {
+          const q = (url.searchParams.get("q") ?? "").trim().slice(0, 40);
+          if (q.length < 2) return reply(json({ ok: true, users: [] }));
+          const { results } = await env.DB.prepare(
+            `SELECT id, username, character_type FROM users
+              WHERE username LIKE ? COLLATE NOCASE AND id <> ?
+                AND suspended_at IS NULL ORDER BY username LIMIT 20`,
+          ).bind(`%${q}%`, user.id).all<any>();
+          const users = [];
+          for (const u of results ?? []) {
+            const st = await friendStatus(env, user.id, u.id);
+            users.push({ id: u.id, username: u.username,
+              character: u.character_type ?? "boy",
+              relation: !st ? "none" : st.status === "accepted" ? "friends"
+                : st.status === "blocked" ? "blocked"
+                : st.requester_id === user.id ? "outgoing" : "incoming" });
+          }
+          return reply(json({ ok: true, users }));
+        }
+        if (path === "/api/friends" && req.method === "GET") {
+          const { results } = await env.DB.prepare(
+            `SELECT f.requester_id, f.addressee_id, f.status,
+                    u.id AS other_id, u.username, u.character_type
+               FROM friend_links f
+               JOIN users u ON u.id = CASE WHEN f.requester_id = ?
+                 THEN f.addressee_id ELSE f.requester_id END
+              WHERE f.requester_id = ? OR f.addressee_id = ?`,
+          ).bind(user.id, user.id, user.id).all<any>();
+          const friends = [], incoming = [], outgoing = [];
+          for (const r of results ?? []) {
+            const presence = await env.DB.prepare(
+              `SELECT m.game_id, g.title, m.lobby_id, m.last_seen
+                 FROM lobby_members m JOIN games g ON g.id = m.game_id
+                WHERE m.user_id = ? ORDER BY m.last_seen DESC LIMIT 1`,
+            ).bind(r.other_id).first<any>();
+            const online = !!presence
+              && nowMs - Number(presence.last_seen) < LOBBY_STALE_MS;
+            const entry = { id: r.other_id, username: r.username,
+              character: r.character_type ?? "boy", online,
+              inGame: online ? { gameId: presence.game_id,
+                title: presence.title } : null };
+            if (r.status === "accepted") friends.push(entry);
+            else if (r.status === "pending" && r.addressee_id === user.id)
+              incoming.push(entry);
+            else if (r.status === "pending") outgoing.push(entry);
+          }
+          return reply(json({ ok: true, friends, incoming, outgoing }));
+        }
+        if (path === "/api/friends/request" && req.method === "POST") {
+          const b = await body(req);
+          const name = typeof b.username === "string" ? b.username.trim() : "";
+          const tid = typeof b.userId === "string" ? b.userId : "";
+          const target = await env.DB.prepare(
+            "SELECT id, username FROM users WHERE id = ? OR username = ? COLLATE NOCASE",
+          ).bind(tid, name).first<{ id: string; username: string }>();
+          if (!target) return reply(fail(404, "Player not found"));
+          if (target.id === user.id) return reply(fail(400, "That is you"));
+          const st = await friendStatus(env, user.id, target.id);
+          if (st?.status === "accepted") return reply(fail(409, "Already friends"));
+          if (st?.status === "blocked") return reply(fail(403, "Blocked"));
+          if (st?.status === "pending") {
+            if (st.requester_id === user.id)
+              return reply(fail(409, "Request already sent"));
+            await env.DB.prepare(
+              `UPDATE friend_links SET status = 'accepted',
+                 updated_at = datetime('now')
+               WHERE requester_id = ? AND addressee_id = ?`,
+            ).bind(target.id, user.id).run();
+            return reply(json({ ok: true, status: "accepted" }));
+          }
+          await env.DB.prepare(
+            `INSERT INTO friend_links (requester_id, addressee_id, status)
+             VALUES (?, ?, 'pending')`,
+          ).bind(user.id, target.id).run();
+          return reply(json({ ok: true, status: "pending" }));
+        }
+        if (path === "/api/friends/respond" && req.method === "POST") {
+          const b = await body(req);
+          const other = typeof b.userId === "string" ? b.userId : "";
+          if (b.action === "accept") {
+            const r = await env.DB.prepare(
+              `UPDATE friend_links SET status = 'accepted',
+                 updated_at = datetime('now')
+               WHERE requester_id = ? AND addressee_id = ?
+                 AND status = 'pending'`,
+            ).bind(other, user.id).run();
+            if (!r.meta?.changes) return reply(fail(404, "No pending request"));
+            return reply(json({ ok: true, status: "accepted" }));
+          }
+          await env.DB.prepare(
+            `DELETE FROM friend_links WHERE requester_id = ? AND addressee_id = ?
+               AND status = 'pending'`,
+          ).bind(other, user.id).run();
+          return reply(json({ ok: true, status: "declined" }));
+        }
+        if ((path === "/api/friends/remove" || path === "/api/friends/block")
+            && req.method === "POST") {
+          const b = await body(req);
+          const other = typeof b.userId === "string" ? b.userId : "";
+          await env.DB.prepare(
+            `DELETE FROM friend_links
+              WHERE (requester_id = ? AND addressee_id = ?)
+                 OR (requester_id = ? AND addressee_id = ?)`,
+          ).bind(user.id, other, other, user.id).run();
+          if (path.endsWith("/block") && other && other !== user.id) {
+            await env.DB.prepare(
+              `INSERT INTO friend_links (requester_id, addressee_id, status)
+               VALUES (?, ?, 'blocked')`,
+            ).bind(user.id, other).run();
+          }
+          return reply(json({ ok: true }));
+        }
+        if (path === "/api/room-invites" && req.method === "GET") {
+          const { results } = await env.DB.prepare(
+            `SELECT i.id, i.game_id, i.lobby_id, i.expires_at,
+                    u.username AS from_username, g.title AS game_title,
+                    l.invite_code
+               FROM room_invites i
+               JOIN users u ON u.id = i.from_user
+               JOIN games g ON g.id = i.game_id
+               JOIN game_lobbies l ON l.id = i.lobby_id
+              WHERE i.to_user = ? AND i.status = 'pending'
+                AND i.expires_at > ?
+              ORDER BY i.created_at DESC LIMIT 20`,
+          ).bind(user.id, nowMs).all<any>();
+          return reply(json({ ok: true, invites: (results ?? []).map((r) => ({
+            id: r.id, gameId: r.game_id, lobbyId: r.lobby_id,
+            from: r.from_username, gameTitle: r.game_title,
+            code: r.invite_code, expiresAt: r.expires_at })) }));
+        }
+        const inviteMatch = /^\/api\/room-invites\/([^/]+)\/(accept|decline)$/
+          .exec(path);
+        if (inviteMatch && req.method === "POST") {
+          const inv = await env.DB.prepare(
+            `SELECT * FROM room_invites WHERE id = ? AND to_user = ?
+               AND status = 'pending' AND expires_at > ?`,
+          ).bind(inviteMatch[1], user.id, nowMs).first<any>();
+          if (!inv) return reply(fail(404, "Invite not found or expired"));
+          await env.DB.prepare(
+            "UPDATE room_invites SET status = ? WHERE id = ?",
+          ).bind(inviteMatch[2] === "accept" ? "accepted" : "declined",
+            inv.id).run();
+          return reply(json({ ok: true,
+            gameId: inv.game_id, lobbyId: inv.lobby_id }));
+        }
+        return reply(fail(404, "Not found"));
+      }
+
       // ---- Multiplayer 2.0 room WebSocket (Durable Object) -------
       const roomWsMatch = /^\/api\/games\/([^/]+)\/room\/ws$/.exec(path);
       if (roomWsMatch && req.method === "GET") {
@@ -2057,7 +2248,7 @@ export default {
       }
 
       // ---- Multiplayer lobbies: developer-set size (1-50) ------
-      const lobbyMatch = /^\/api\/games\/([^/]+)\/lobby\/(join|heartbeat|leave|members)$/.exec(path);
+      const lobbyMatch = /^\/api\/games\/([^/]+)\/lobby\/(join|heartbeat|leave|members|private|invite)$/.exec(path);
       if (lobbyMatch) {
         const gameId = lobbyMatch[1], action = lobbyMatch[2];
         const user = await currentUser(req, env);
@@ -2082,14 +2273,47 @@ export default {
           ?? clampLobbyCapacity(lobbyGame.max_players);
         const now = Date.now();
         await lobbyExpire(env, gameId, now);
+        let metas = await lobbyMetas(env, gameId);
+        const priv = () => privateIdsOf(metas);
         if (action === "join" && req.method === "POST") {
           const b = await body(req);
           const character = b.character === "girl" || b.character === "boy"
             ? b.character
             : (user.character_type === "girl" ? "girl" : "boy");
           let members = await lobbyAllMembers(env, gameId);
+          // Targeted join: private room by lobbyId or invite code.
+          let targetId: string | null = null;
+          const wantId = typeof b.lobbyId === "string" ? b.lobbyId : "";
+          const wantCode = typeof b.code === "string"
+            ? b.code.trim().toUpperCase() : "";
+          if (wantId || wantCode) {
+            const meta = wantId ? metas.get(wantId)
+              : [...metas.values()].find((m) => m.invite_code === wantCode);
+            if (!meta) return reply(fail(404, "Room not found"));
+            if (meta.is_private && meta.owner_id !== user.id
+                && meta.invite_code !== wantCode) {
+              const inv = await env.DB.prepare(
+                `SELECT id FROM room_invites WHERE lobby_id = ?
+                   AND to_user = ? AND status = 'accepted'`,
+              ).bind(meta.id, user.id).first();
+              if (!inv) return reply(fail(403,
+                "Private room — you need an invite or the room code"));
+            }
+            if (members.filter((m) => m.lobby_id === meta.id).length >= capacity
+                && !members.some((m) => m.user_id === user.id
+                  && m.lobby_id === meta.id))
+              return reply(fail(409, "Room is full"));
+            targetId = meta.id;
+          }
           const existing = members.find((m) => m.user_id === user.id);
-          if (existing) {
+          if (existing && targetId && existing.lobby_id !== targetId) {
+            await env.DB.prepare(
+              "DELETE FROM lobby_members WHERE game_id = ? AND user_id = ?",
+            ).bind(gameId, user.id).run();
+            members = members.filter((m) => m.user_id !== user.id);
+          }
+          const existing2 = members.find((m) => m.user_id === user.id);
+          if (existing2) { const existing = existing2;
             existing.x = lobbyCoord(b.x); existing.y = lobbyCoord(b.y);
             existing.z = lobbyCoord(b.z); existing.rot = lobbyCoord(b.rot);
             existing.character = character; existing.username = user.username;
@@ -2108,8 +2332,9 @@ export default {
             const { results: lobbyRows } = await env.DB.prepare(
               "SELECT id FROM game_lobbies WHERE game_id = ? ORDER BY created_at, id",
             ).bind(gameId).all<{ id: string }>();
-            const known = (lobbyRows ?? []).map((r) => r.id);
-            let lobbyId = known
+            const known = (lobbyRows ?? []).map((r) => r.id)
+              .filter((id) => !priv().has(id)); // public never fills private
+            let lobbyId = targetId ?? known
               .filter((id) => (counts.get(id) ?? 0) > 0 && (counts.get(id) ?? 0) < capacity)
               .sort((a, b2) => (counts.get(b2) ?? 0) - (counts.get(a) ?? 0)
                 || (a < b2 ? -1 : 1))[0]
@@ -2140,11 +2365,73 @@ export default {
               row.last_seen).run();
             members.push(row);
           }
-          members = await lobbyRebalance(env, gameId, members, capacity);
-          const st = lobbyState(members, user.id, capacity);
+          members = await lobbyRebalance(env, gameId, members, capacity, priv());
+          const st = lobbyState(members, user.id, capacity, metas);
           return reply(json({ ok: true, ...st,
             wsUrl: st ? `/api/games/${gameId}/room/ws?lobbyId=${st.lobbyId}` : null,
             protocol: 1 }));
+        }
+        if (action === "private" && req.method === "POST") {
+          const b = await body(req);
+          const character = b.character === "girl" ? "girl" : "boy";
+          const lobbyId = newId();
+          let code = newInviteCode();
+          for (let i = 0; i < 5; i++) {
+            const clash = await env.DB.prepare(
+              "SELECT id FROM game_lobbies WHERE invite_code = ?",
+            ).bind(code).first();
+            if (!clash) break;
+            code = newInviteCode();
+          }
+          await env.DB.prepare(
+            `INSERT INTO game_lobbies (id, game_id, is_private, owner_id, invite_code)
+             VALUES (?, ?, 1, ?, ?)`,
+          ).bind(lobbyId, gameId, user.id, code).run();
+          await env.DB.prepare(
+            "DELETE FROM lobby_members WHERE game_id = ? AND user_id = ?",
+          ).bind(gameId, user.id).run();
+          await env.DB.prepare(
+            `INSERT INTO lobby_members
+               (game_id, lobby_id, user_id, slot, username, character,
+                x, y, z, rot, last_seen)
+             VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
+          ).bind(gameId, lobbyId, user.id, user.username, character,
+            lobbyCoord(b.x), lobbyCoord(b.y), lobbyCoord(b.z),
+            lobbyCoord(b.rot), now).run();
+          metas = await lobbyMetas(env, gameId);
+          const members = await lobbyAllMembers(env, gameId);
+          const st = lobbyState(members, user.id, capacity, metas);
+          return reply(json({ ok: true, ...st, inviteCode: code,
+            wsUrl: `/api/games/${gameId}/room/ws?lobbyId=${lobbyId}`,
+            protocol: 1 }));
+        }
+        if (action === "invite" && req.method === "POST") {
+          const b = await body(req);
+          const members = await lobbyAllMembers(env, gameId);
+          const me = members.find((m) => m.user_id === user.id);
+          if (!me) return reply(fail(409, "Join a room first"));
+          const meta = metas.get(me.lobby_id);
+          if (!meta?.is_private)
+            return reply(fail(400, "Create a private room to invite friends"));
+          if (meta.owner_id !== user.id)
+            return reply(fail(403, "Only the room owner can invite"));
+          const targetName = typeof b.username === "string" ? b.username.trim() : "";
+          const targetId = typeof b.userId === "string" ? b.userId : "";
+          const target = await env.DB.prepare(
+            "SELECT id, username FROM users WHERE id = ? OR username = ? COLLATE NOCASE",
+          ).bind(targetId, targetName).first<{ id: string; username: string }>();
+          if (!target) return reply(fail(404, "Player not found"));
+          if (target.id === user.id) return reply(fail(400, "That is you"));
+          if (!(await areFriends(env, user.id, target.id)))
+            return reply(fail(403, "You can only invite friends"));
+          const inviteId = newId();
+          await env.DB.prepare(
+            `INSERT INTO room_invites
+               (id, game_id, lobby_id, from_user, to_user, status, expires_at)
+             VALUES (?, ?, ?, ?, ?, 'pending', ?)`,
+          ).bind(inviteId, gameId, me.lobby_id, user.id, target.id,
+            now + 10 * 60_000).run();
+          return reply(json({ ok: true, inviteId, invited: target.username }));
         }
         if (action === "heartbeat" && req.method === "POST") {
           const b = await body(req);
@@ -2161,13 +2448,13 @@ export default {
              WHERE game_id = ? AND user_id = ?`,
           ).bind(me.x, me.y, me.z, me.rot, me.character, now,
             gameId, user.id).run();
-          members = await lobbyRebalance(env, gameId, members, capacity);
-          return reply(json({ ok: true, ...lobbyState(members, user.id, capacity) }));
+          members = await lobbyRebalance(env, gameId, members, capacity, priv());
+          return reply(json({ ok: true, ...lobbyState(members, user.id, capacity, metas) }));
         }
         if (action === "members" && req.method === "GET") {
           let members = await lobbyAllMembers(env, gameId);
-          members = await lobbyRebalance(env, gameId, members, capacity);
-          const st = lobbyState(members, user.id, capacity);
+          members = await lobbyRebalance(env, gameId, members, capacity, priv());
+          const st = lobbyState(members, user.id, capacity, metas);
           if (!st) return reply(fail(404, "Not in a lobby"));
           return reply(json({ ok: true, ...st }));
         }
@@ -2176,7 +2463,7 @@ export default {
             "DELETE FROM lobby_members WHERE game_id = ? AND user_id = ?",
           ).bind(gameId, user.id).run();
           const members = await lobbyAllMembers(env, gameId);
-          await lobbyRebalance(env, gameId, members, capacity);
+          await lobbyRebalance(env, gameId, members, capacity, priv());
           return reply(json({ ok: true, left: true }));
         }
         return reply(fail(405, "Method not allowed"));
