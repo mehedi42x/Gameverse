@@ -1098,7 +1098,10 @@ export default {
         const { results } = await env.DB.prepare(
           `SELECT g.id, g.developer_id, u.username AS developer_username, g.title,
                   g.description, g.category, g.thumbnail_url, g.status, g.max_players,
-                  g.play_count, g.created_at, g.updated_at, v.version AS current_version
+                  g.play_count, g.created_at, g.updated_at, v.version AS current_version,
+                  v.offline_supported AS offline_supported,
+                  (SELECT ROUND(AVG(stars), 1) FROM game_ratings r WHERE r.game_id = g.id) AS rating_avg,
+                  (SELECT COUNT(*) FROM game_ratings r WHERE r.game_id = g.id) AS rating_count
            FROM games g JOIN users u ON u.id = g.developer_id
            LEFT JOIN game_versions v ON v.id = g.current_version_id
            WHERE g.status = 'published' ORDER BY g.play_count DESC LIMIT 100`,
@@ -1697,13 +1700,60 @@ export default {
           `SELECT g.id, g.developer_id, u.username AS developer_username,
                   g.title, g.description, g.category, g.thumbnail_url,
                   g.status, g.max_players, g.play_count, g.created_at,
-                  g.updated_at, v.version AS current_version
+                  g.updated_at, v.version AS current_version,
+                  v.offline_supported AS offline_supported,
+                  (SELECT ROUND(AVG(stars), 1) FROM game_ratings r WHERE r.game_id = g.id) AS rating_avg,
+                  (SELECT COUNT(*) FROM game_ratings r WHERE r.game_id = g.id) AS rating_count
            FROM games g JOIN users u ON u.id = g.developer_id
            LEFT JOIN game_versions v ON v.id = g.current_version_id
            WHERE g.id = ? AND g.status = 'published'`,
         ).bind(gameDetailMatch[1]).first();
         if (!game) return reply(fail(404, "Game not found or not published"));
         return reply(json({ ok: true, game }));
+      }
+
+      // ---- Star ratings: one per user per game, upsert on re-rate ----
+      const ratingMatch = /^\/api\/games\/([^/]+)\/rating$/.exec(path);
+      if (ratingMatch && (req.method === "POST" || req.method === "GET")) {
+        const game = await env.DB.prepare(
+          "SELECT id, status FROM games WHERE id = ?",
+        ).bind(ratingMatch[1]).first<{ id: string; status: string }>();
+        if (!game || game.status !== "published") {
+          return reply(fail(404, "Game not found or not published"));
+        }
+        const aggregate = () => env.DB.prepare(
+          `SELECT ROUND(AVG(stars), 1) AS rating_avg, COUNT(*) AS rating_count
+           FROM game_ratings WHERE game_id = ?`,
+        ).bind(game.id).first<{ rating_avg: number | null; rating_count: number }>();
+        if (req.method === "GET") {
+          const user = await currentUser(req, env);
+          const agg = await aggregate();
+          let myRating: number | null = null;
+          if (user) {
+            const mine = await env.DB.prepare(
+              "SELECT stars FROM game_ratings WHERE game_id = ? AND user_id = ?",
+            ).bind(game.id, user.id).first<{ stars: number }>();
+            myRating = mine ? mine.stars : null;
+          }
+          return reply(json({ ok: true, rating_avg: agg?.rating_avg ?? null,
+            rating_count: agg?.rating_count ?? 0, my_rating: myRating }));
+        }
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const b = await body(req);
+        if (typeof b.stars !== "number" || !Number.isInteger(b.stars)
+            || b.stars < 1 || b.stars > 5) {
+          return reply(fail(400, "stars must be an integer 1-5"));
+        }
+        await env.DB.prepare(
+          `INSERT INTO game_ratings (game_id, user_id, stars, updated_at)
+           VALUES (?, ?, ?, datetime('now'))
+           ON CONFLICT(game_id, user_id) DO UPDATE SET
+             stars = excluded.stars, updated_at = datetime('now')`,
+        ).bind(game.id, user.id, b.stars).run();
+        const agg = await aggregate();
+        return reply(json({ ok: true, rating_avg: agg?.rating_avg ?? null,
+          rating_count: agg?.rating_count ?? 0, my_rating: b.stars }));
       }
 
       const reportMatch = /^\/api\/games\/([^/]+)\/report$/.exec(path);
