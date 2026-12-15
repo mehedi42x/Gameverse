@@ -368,7 +368,7 @@ input:focus{border-color:var(--vio)}
 
 <section id="gameScreen" class="screen">
  <button class="hudIconBtn" id="chatBtn" aria-label="Open chat"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></svg><span id="chatDot"></span></button>
- <div id="hudCenter"><span id="hudTime">0.0s</span><span class="sep">|</span><span id="hudCp">Checkpoint 0/0</span></div>
+ <div id="hudCenter"><span id="hudTime">0.0s</span><span class="sep">|</span><span id="hudCp">Checkpoint 0/0</span><span id="hudScoreWrap" style="display:none"><span class="sep">|</span> <span id="hudScore"></span></span><span id="hudLivesWrap" style="display:none"><span class="sep">|</span> <span id="hudLives"></span></span></div>
  <button class="hudIconBtn" id="gameSettingsBtn" aria-label="Open settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09c.24.72.86 1.24 1.51 1.51.6.22 1.3.1 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06c-.44.57-.56 1.27-.34 1.87.27.65.79 1.27 1.51 1.51H21a2 2 0 1 1 0 4h-.09c-.72.24-1.24.86-1.51 1.51z"/></svg></button>
  <canvas id="cv"></canvas>
  <div class="gamePopup" id="chatPopup"><div class="panel">
@@ -382,6 +382,7 @@ input:focus{border-color:var(--vio)}
   <button class="setBtn" id="resumeBtn">▶ Resume</button>
   <button class="setBtn ghost" id="restartBtn">↻ Restart</button>
   <div class="setRow"><span>Camera sensitivity<small>Drag speed for camera</small></span><input type="range" id="camSens" min="0.4" max="2" step="0.1" /></div>
+  <div class="setRow"><span>Camera zoom<small>Distance from character · pinch in game too</small></span><span style="display:flex;align-items:center;gap:8px"><input type="range" id="zoomRange" min="4" max="14" step="0.5" /><b id="zoomVal" style="min-width:34px;text-align:right">9.5</b></span></div>
   <div class="setRow"><span>Invert camera<small>Reverse drag direction</small></span><button class="setSwitch" id="invertToggle" aria-label="Toggle invert camera"></button></div>
   <div class="setRow"><span>Music<small>Background music</small></span><button class="setSwitch" id="musicToggle" aria-label="Toggle music"></button></div>
   <div class="setRow"><span>Sound effects<small>Jump and game sounds</small></span><button class="setSwitch" id="soundToggle" aria-label="Toggle sound effects"></button></div>
@@ -393,13 +394,13 @@ input:focus{border-color:var(--vio)}
     <button id="charBoyGame"><img src="assets/boy.webp" alt="Boy" />Boy</button>
     <button id="charGirlGame"><img src="assets/girl.webp" alt="Girl" />Girl</button>
    </div></div>
-  <div class="howTo"><b>How to play</b><br/>🕹️ Left joystick — move (push far to sprint)<br/>⬆ Right button — jump<br/>👆 Drag screen — move camera<br/>Reach the gold FINISH gate. Green pads are checkpoints.</div>
+  <div class="howTo"><b>How to play</b><br/>🕹️ Left joystick — move (push far to sprint)<br/>⬆ Right button — jump<br/>👆 Drag screen — move camera · 🤏 Pinch — zoom<br/>Reach the gold FINISH gate. Green pads are checkpoints.</div>
   <button class="setBtn danger" id="leaveBtn">⏏ Leave game</button>
  </div></div>
  <div id="joyBase"><div id="joyKnob"></div></div>
  <div class="touch"><button id="btnJump">⬆</button></div>
  <div id="winOverlay"><div class="box">
-  <div class="big">🏆 Finished!</div><p class="muted" id="winText"></p>
+  <div class="big" id="winTitle">🏆 Finished!</div><p class="muted" id="winText"></p>
   <button id="againBtn" class="btn">Play again</button>
   <button id="winHomeBtn" class="btn outline">Back to home</button>
  </div></div>
@@ -1047,7 +1048,7 @@ function downloadAndInstall(g, manifest, onProgress){
         delete partialDownloads[g.id];
         throw new Error("Downloaded package is corrupted.");
       }
-      if (!scene || !Array.isArray(scene.platforms) || !scene.platforms.length) {
+      if (!scene || (!(scene.platforms || []).length && !(scene.objects || []).length)) {
         delete partialDownloads[g.id];
         throw new Error("Downloaded package has no playable scene.");
       }
@@ -1186,7 +1187,7 @@ function launchInstalled(gameId){
   }
   return readPkg(gameId, inst.version).then(function(text){
     var scene = JSON.parse(text);
-    if (!scene || !Array.isArray(scene.platforms) || !scene.platforms.length) {
+    if (!scene || (!(scene.platforms || []).length && !(scene.objects || []).length)) {
       throw new Error("installed package is corrupted");
     }
     var reg = installedRegistry();
@@ -1341,6 +1342,9 @@ function addChatMsg(html){
 }
 function syncGameSettingsUI(){
   $("camSens").value = gameSettings.sens;
+  gameSettings.zoom = gvZoom(gameSettings.zoom);
+  var zr = $("zoomRange"); if (zr) zr.value = gameSettings.zoom;
+  var zv = $("zoomVal"); if (zv) zv.textContent = gameSettings.zoom.toFixed(1);
   $("invertToggle").classList.toggle("on", !!gameSettings.invert);
   $("musicToggle").classList.toggle("on", !!gameSettings.music);
   $("soundToggle").classList.toggle("on", !!gameSettings.sound);
@@ -1385,6 +1389,8 @@ $("chatInput").addEventListener("keydown", function(e){
 });
 addChatMsg("<b>GameVerse:</b> Welcome! Tap ⚙️ for settings, restart or leave.");
 $("camSens").oninput = function(){ gameSettings.sens = Number(this.value) || 1; saveGameSettings(); };
+$("zoomRange").oninput = function(){ gameSettings.zoom = gvZoom(this.value);
+  $("zoomVal").textContent = gameSettings.zoom.toFixed(1); saveGameSettings(); };
 $("qualitySel").onchange = function(){ gameSettings.quality = this.value; saveGameSettings(); resize(); };
 on("autoQualityToggle", function(){
   gameSettings.autoQuality = gameSettings.autoQuality === false;
@@ -1415,17 +1421,328 @@ var joy = { x:0, y:0, active:false };
 var cam = { yaw:0, pitch:0.32, dist:9.5, x:0, y:0, z:0, init:false };
 var P = { walk:6.2, sprint:9, grav:22, jump:8.6, half:0.35, height:1.8 };
 var frameDt = 0.016, popupOpen = false;
-var gameSettings = { sens:1, music:true, sound:true, quality:"high", invert:false, autoQuality:true };
+var gameSettings = { sens:1, music:true, sound:true, quality:"high", invert:false, autoQuality:true, zoom:9.5 };
 try { var _gs = JSON.parse(localStorage.getItem("gv_game_settings") || "{}");
   for (var _k in gameSettings) if (_gs[_k] !== undefined) gameSettings[_k] = _gs[_k]; } catch(e) {}
 function saveGameSettings(){ try { localStorage.setItem("gv_game_settings", JSON.stringify(gameSettings)); } catch(e) {} }
 function drawDist(){ return gameSettings.quality === "low" ? 130 : 230; }
 
 function checkpoints(){ return scene._cps || []; }
+
+/* ===== Scene format v4 (objects/triggers/rules/sky) =====
+   Object x/y/z is the CENTRE; sx/sy/sz are full sizes; rotY in DEGREES.
+   sky.fog = visibility distance (0 = no fog). Animation speed: spin
+   deg/sec, bob/move/bounce units/sec, distance = amplitude.
+   Protected Boy/Girl movement/animation/model are untouched. */
+/* GV4-PURE-START */
+function gvNum(v, d){ v = Number(v); return isFinite(v) ? v : d; }
+function gvZoom(v){ v = Number(v); if (!isFinite(v) || v <= 0) v = 9.5;
+  return Math.max(4, Math.min(14, v)); } // engine camera distance, metres
+var GV_TEX = { none:0, grass:1, brick:2, wood:3, stone:4, metal:5, water:6, lava:7, checker:8 };
+function gvTexId(t){ return GV_TEX[String(t || "none").toLowerCase()] || 0; }
+function gvHexRgb(hex, dflt){
+  if (Array.isArray(hex) && hex.length >= 3)
+    return [gvNum(hex[0],0), gvNum(hex[1],0), gvNum(hex[2],0)];
+  var n = parseInt(String(hex == null ? "" : hex).replace("#", ""), 16);
+  if (isNaN(n)) return dflt ? dflt.slice() : [0.42, 0.68, 0.95];
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+function gvParseSky(sky){
+  var out = { rgb:[0.42,0.68,0.95], fogRgb:null, fogNear:null, fogFar:null, noFog:false };
+  if (!sky || typeof sky !== "object") { out.fogRgb = out.rgb.slice(); return out; }
+  out.rgb = gvHexRgb(sky.color, out.rgb);
+  var fog = sky.fog;
+  if (typeof fog === "string" || Array.isArray(fog)) out.fogRgb = gvHexRgb(fog, out.rgb);
+  else if (typeof fog === "number") { // visibility distance; 0 = no fog
+    out.fogRgb = out.rgb.slice();
+    if (fog <= 0) out.noFog = true;
+    else { out.fogFar = fog; out.fogNear = fog * 0.45; }
+  }
+  else if (fog && typeof fog === "object") {
+    out.fogRgb = gvHexRgb(fog.color, out.rgb);
+    if (fog.near != null) out.fogNear = gvNum(fog.near, null);
+    if (fog.far != null) out.fogFar = gvNum(fog.far, null);
+    else if (fog.range != null) out.fogFar = gvNum(fog.range, null);
+  }
+  if (!out.fogRgb) out.fogRgb = out.rgb.slice();
+  return out;
+}
+var GV_OBJ_DEFAULTS = { // used only when a size field is absent
+  box:[1,1,1], sphere:[1,1,1], cylinder:[1,1,1], cone:[1,1,1],
+  tree:[1.6,3,1.6], house:[4,3,4], rock:[1.4,1,1.4], coin:[0.9,0.9,0.18],
+  star:[0.9,0.9,0.3], npc:[0.8,1.8,0.6], enemy:[0.9,1.7,0.7],
+  door:[1.2,2.2,0.3], sign:[1.2,1.4,0.2] };
+function gvNormObj(o, i){
+  o = (o && typeof o === "object") ? o : {};
+  var type = String(o.type || "box").toLowerCase();
+  if (!GV_OBJ_DEFAULTS[type]) type = "box";
+  var d = GV_OBJ_DEFAULTS[type];
+  var anim = (o.animation && typeof o.animation === "object") ? o.animation : null;
+  // npc/enemy patrol by default only when animation is ABSENT;
+  // an explicit {kind:"none"} keeps them stationary.
+  if (!anim && (type === "npc" || type === "enemy"))
+    anim = { kind:"move", axis:"x", distance:1.5, speed:1.2, _patrol:true };
+  var logic = (o.logic && typeof o.logic === "object") ? o.logic : null;
+  if (!logic && (o.message || o.text))
+    logic = { onTouch:"message", message:String(o.message || o.text) };
+  return { id: o.id != null ? String(o.id) : "obj" + i, type:type,
+    x:gvNum(o.x,0), y:gvNum(o.y,0), z:gvNum(o.z,0),
+    sx:Math.max(0.02, gvNum(o.sx, d[0])), sy:Math.max(0.02, gvNum(o.sy, d[1])),
+    sz:Math.max(0.02, gvNum(o.sz, d[2])),
+    rotY:gvNum(o.rotY, 0) * Math.PI / 180, // contract: degrees
+    color:(o.color != null ? o.color : null), texture:o.texture || "none",
+    solid:!!o.solid, animation:anim, logic:logic,
+    _collected:false, _inside:false, _pos:null, _rot:0, _prevPos:null,
+    _delta:{x:0,y:0,z:0} };
+}
+function gvAnimPos(o, t){ // animated center + facing at time t (seconds)
+  var x = o.x, y = o.y, z = o.z, rot = o.rotY, a = o.animation;
+  if (a) {
+    var kind = String(a.kind || "none").toLowerCase();
+    // spin speed = deg/sec; bob/move/bounce speed = units/sec (peak
+    // velocity of the sine), distance = amplitude in units.
+    var dist = gvNum(a.distance, kind === "bob" ? 0.35 : kind === "bounce" ? 0.8 : 2);
+    var speed = gvNum(a.speed, kind === "spin" ? 90
+      : kind === "bob" ? 0.7 : kind === "bounce" ? 1.6 : 2);
+    var phase = t * speed / Math.max(0.01, Math.abs(dist));
+    if (kind === "spin") rot += t * speed * Math.PI / 180;
+    else if (kind === "bob") y += Math.sin(phase) * dist;
+    else if (kind === "bounce") y += Math.abs(Math.sin(phase)) * dist;
+    else if (kind === "move") {
+      var off = Math.sin(phase) * dist, axis = String(a.axis || "x").toLowerCase();
+      if (axis === "y") y += off; else if (axis === "z") z += off; else x += off;
+      if ((o.type === "npc" || o.type === "enemy") && axis !== "y") {
+        var dir = Math.cos(phase) >= 0 ? 1 : -1; // face travel direction
+        rot = axis === "z" ? (dir > 0 ? 0 : Math.PI) : dir * Math.PI / 2;
+      }
+    }
+  }
+  return { x:x, y:y, z:z, rotY:rot };
+}
+function gvAabb(o, pos){ // axis-aligned bounds (rotY approximated by footprint)
+  var c = Math.abs(Math.cos(pos.rotY)), sn = Math.abs(Math.sin(pos.rotY));
+  var hx = (c * o.sx + sn * o.sz) / 2, hz = (sn * o.sx + c * o.sz) / 2;
+  return { minX:pos.x - hx, maxX:pos.x + hx, minY:pos.y - o.sy / 2,
+           maxY:pos.y + o.sy / 2, minZ:pos.z - hz, maxZ:pos.z + hz };
+}
+function gvOverlap(a, b, pad){
+  pad = pad || 0;
+  return a.minX - pad < b.maxX && a.maxX + pad > b.minX &&
+         a.minY - pad < b.maxY && a.maxY + pad > b.minY &&
+         a.minZ - pad < b.maxZ && a.maxZ + pad > b.minZ;
+}
+function gvPlayerAabb(g, half, height){
+  return { minX:g.x - half, maxX:g.x + half, minY:g.y, maxY:g.y + height,
+           minZ:g.z - half, maxZ:g.z + half };
+}
+function gvRules(scene){
+  var r = (scene && scene.rules && typeof scene.rules === "object") ? scene.rules : null;
+  if (!r) return null;
+  var wc = String(r.winCondition || "finish").toLowerCase();
+  if (["finish","collect_all","reach_score"].indexOf(wc) < 0) wc = "finish";
+  return { winCondition:wc,
+    lives:(r.lives != null ? Math.max(1, Math.round(gvNum(r.lives, 3))) : null),
+    timerSec:Math.max(0, gvNum(r.timerSec, 0)),
+    scoreTarget:(r.scoreTarget != null ? gvNum(r.scoreTarget, 0) : null) };
+}
+function gvWinMet(rules, score, collected, collectTotal){
+  if (!rules) return false;
+  if (rules.winCondition === "collect_all")
+    return collectTotal > 0 && collected >= collectTotal;
+  if (rules.winCondition === "reach_score")
+    return rules.scoreTarget != null && rules.scoreTarget > 0 && score >= rules.scoreTarget;
+  return false; // "finish" is checked against the finish gate itself
+}
+function gvTimeLeft(rules, elapsed){
+  return (!rules || !(rules.timerSec > 0)) ? null : rules.timerSec - elapsed;
+}
+// Score/lives arithmetic for collect/damage/heal. Mutates st, returns event.
+function gvApplyAmount(st, action, amount, maxLives){
+  var amt = (amount == null || !(Number(amount) > 0)) ? 1 : Number(amount);
+  if (action === "collect") { st.score += amt; st.collected++; return "collected"; }
+  if (action === "damage") {
+    st.lives = Math.max(0, st.lives - amt);
+    return st.lives <= 0 ? "dead" : "hurt";
+  }
+  if (action === "heal") {
+    var cap = (maxLives == null ? 99 : maxLives);
+    if (st.lives >= cap) return "full";
+    st.lives = Math.min(cap, st.lives + amt); return "healed";
+  }
+  return "none";
+}
+function gvTeleportDest(target, checkpoints, spawn, objects){
+  if (typeof target === "string" && objects) { // destination object id
+    for (var i = 0; i < objects.length; i++) {
+      var o = objects[i];
+      if (o.id === target) {
+        var pos = o._pos || o;
+        return { x:pos.x, y:pos.y - (o.sy || 0) / 2, z:pos.z }; // feet at its base
+      }
+    }
+    return null;
+  }
+  if (typeof target === "number" && checkpoints[target]) return checkpoints[target];
+  if (target && typeof target === "object") {
+    if (target.checkpoint != null && checkpoints[target.checkpoint])
+      return checkpoints[target.checkpoint];
+    if (target.x != null || target.y != null || target.z != null)
+      return { x:gvNum(target.x,0), y:gvNum(target.y,0), z:gvNum(target.z,0) };
+  }
+  return null; // caller falls back to checkpoint/spawn respawn
+}
+/* GV4-PURE-END */
+function sceneObjects(){ return scene._objs || []; }
+function prepareSceneRuntime(){ // (re)build v4 runtime state; safe on restart
+  // ENGINE-CONTROLLED CONTROLS: joystick, jump, camera, chat/settings and
+  // HUD belong to the platform. Any scene fields trying to alter them
+  // (controls/hud/joystick/buttons/input/camera/zoom) are stripped unread.
+  ["controls","hud","joystick","buttons","input","camera","zoom"]
+    .forEach(function(k){ try { delete scene[k]; } catch(e) {} });
+  scene.platforms = Array.isArray(scene.platforms) ? scene.platforms : [];
+  scene._cps = (Array.isArray(scene.checkpoints) ? scene.checkpoints : []).slice();
+  if (!scene.spawn) scene.spawn = { x:0, y:2, z:0 };
+  scene._objs = (Array.isArray(scene.objects) ? scene.objects : []).map(gvNormObj);
+  scene._triggers = (Array.isArray(scene.triggers) ? scene.triggers : []).map(function(t){
+    t = (t && typeof t === "object") ? t : {};
+    return { x:gvNum(t.x,0), y:gvNum(t.y,0), z:gvNum(t.z,0),
+      r:Math.max(0.1, gvNum(t.r, 2)), action:String(t.action || "message").toLowerCase(),
+      message:t.message, amount:t.amount, target:t.target, _inside:false };
+  });
+  scene._rules = gvRules(scene);
+  scene._sky = gvParseSky(scene.sky);
+  scene._collectTotal = scene._objs.filter(function(o){
+    return o.logic && o.logic.onTouch === "collect"; }).length;
+  var r = scene._rules;
+  game.score = 0; game.collected = 0; game.invuln = 0; game.animClock = 0;
+  game.lost = false; game.kbX = 0; game.kbZ = 0; game.teleCd = 0;
+  game.groundObj = null;
+  game.maxLives = (r && r.lives != null) ? r.lives : null;
+  game.lives = game.maxLives != null ? game.maxLives : 3;
+  game.showScore = scene._collectTotal > 0 || !!(r && r.scoreTarget);
+  game.showLives = !!(r && r.lives != null) || scene._objs.some(function(o){
+    return o.logic && (o.logic.onTouch === "damage" || o.logic.onTouch === "heal"); });
+  if (r && r.timerSec > 0) game.started = true; // countdown runs from entry
+  updateObjStates();
+  updateHud();
+}
+function updateObjStates(){ // animated pos/rot + per-frame delta (for carrying)
+  var objs = sceneObjects();
+  for (var i = 0; i < objs.length; i++) {
+    var o = objs[i], pos = gvAnimPos(o, game ? game.animClock : 0);
+    if (o._pos) o._delta = { x:pos.x - o._pos.x, y:pos.y - o._pos.y, z:pos.z - o._pos.z };
+    o._pos = pos; o._rot = pos.rotY;
+  }
+}
+function updateHud(){
+  if (!game || !scene) return;
+  var r = scene._rules, left = gvTimeLeft(r, game.time);
+  var ht = $("hudTime");
+  if (left != null) {
+    ht.textContent = "⏱ " + Math.max(0, Math.ceil(left)) + "s";
+    ht.style.color = left <= 10 ? "#fda4af" : "";
+  } else { ht.textContent = game.time.toFixed(1) + "s"; ht.style.color = ""; }
+  var cps = checkpoints();
+  $("hudCp").textContent = (cps.length
+      ? "Checkpoint " + Math.max(game.cp + 1, 0) + "/" + cps.length
+      : esc(currentGame ? currentGame.title : "Game")) +
+    (game.falls ? " · Falls " + game.falls : "");
+  var sw = $("hudScoreWrap"), lw = $("hudLivesWrap");
+  if (sw) { sw.style.display = game.showScore ? "" : "none";
+    $("hudScore").textContent = "⭐ " + game.score +
+      (r && r.winCondition === "reach_score" && r.scoreTarget ? "/" + r.scoreTarget
+       : scene._collectTotal ? " · 🎁 " + game.collected + "/" + scene._collectTotal : ""); }
+  if (lw) { lw.style.display = game.showLives ? "" : "none";
+    var hearts = ""; for (var i = 0; i < Math.min(5, game.lives); i++) hearts += "❤️";
+    $("hudLives").textContent = (hearts || "💔") + (game.lives > 5 ? "×" + game.lives : ""); }
+}
+function lose(reason){
+  if (!game || game.won || game.lost) return;
+  game.lost = true;
+  $("winTitle").textContent = "💀 Game Over";
+  $("winText").textContent = (reason || "You lost.") +
+    " · Score: " + game.score + " · Time: " + game.time.toFixed(1) + "s";
+  $("againBtn").textContent = "Try again";
+  $("winOverlay").style.display = "flex";
+}
+function doTeleport(target){
+  var dest = gvTeleportDest(target, checkpoints(), scene.spawn, sceneObjects());
+  if (!dest) { respawn(); }
+  else {
+    game.x = dest.x; game.y = dest.y + 0.05; game.z = dest.z;
+    game.vx = 0; game.vy = 0; game.vz = 0; game.groundY = dest.y; cam.init = false;
+  }
+  game.teleCd = 0.6; game.invuln = Math.max(game.invuln, 0.6);
+  sceneObjects().forEach(function(o){ o._inside = false; });
+  (scene._triggers || []).forEach(function(t){ t._inside = false; });
+}
+// Shared action handler for object logic + triggers. src = {x,z} for knockback.
+function doAction(action, opts, src, obj){
+  opts = opts || {};
+  if (game.won || game.lost) return;
+  if (action === "collect") {
+    if (obj) obj._collected = true;
+    gvApplyAmount(game, "collect", opts.amount, game.maxLives);
+    toast("⭐ +" + (Number(opts.amount) > 0 ? Number(opts.amount) : 1) + " · Score " + game.score);
+    if (gvWinMet(scene._rules, game.score, game.collected, scene._collectTotal))
+      win(opts.message || (scene._rules.winCondition === "collect_all"
+        ? "You collected everything! 🎉" : "Score target reached! 🎉"));
+  } else if (action === "damage") {
+    if (game.invuln > 0) return;
+    var ev = gvApplyAmount(game, "damage", opts.amount, game.maxLives);
+    game.invuln = 1.5;
+    if (src) { // knockback away from the source + small bounce
+      var dx = game.x - src.x, dz = game.z - src.z, l = Math.hypot(dx, dz) || 1;
+      game.kbX = dx / l * 7; game.kbZ = dz / l * 7; game.vy = Math.max(game.vy, 5);
+    }
+    if (ev === "dead") lose(opts.message || "Out of lives!");
+    else toast(opts.message || ("💔 Ouch! Lives: " + game.lives));
+  } else if (action === "heal") {
+    var hev = gvApplyAmount(game, "heal", opts.amount, game.maxLives);
+    if (hev === "healed") {
+      if (obj) obj._collected = true;
+      toast(opts.message || ("💚 Healed! Lives: " + game.lives));
+    } // at full lives the heal object stays for later
+  } else if (action === "win") win(opts.message);
+  else if (action === "lose") lose(opts.message);
+  else if (action === "teleport") { if (game.teleCd <= 0) doTeleport(opts.target); }
+  else if (action === "message") { if (opts.message) toast(String(opts.message)); }
+  updateHud();
+}
+function stepObjectLogic(){
+  var objs = sceneObjects(), pa = gvPlayerAabb(game, P.half, P.height);
+  for (var i = 0; i < objs.length; i++) {
+    var o = objs[i];
+    if (o._collected || !o.logic) { o._inside = false; continue; }
+    if (Math.abs(o._pos.x - game.x) > 6 || Math.abs(o._pos.z - game.z) > 6) {
+      o._inside = false; continue;
+    }
+    var touching = gvOverlap(pa, gvAabb(o, o._pos), 0.18);
+    var act = String(o.logic.onTouch || "none").toLowerCase();
+    // Damage re-fires while touching (gated by invulnerability);
+    // everything else fires on enter only, so teleports/messages don't loop.
+    if (touching && act !== "none" && (act === "damage" || !o._inside))
+      doAction(act, o.logic, o._pos, o);
+    o._inside = touching;
+    if (game.won || game.lost) return;
+  }
+  var trigs = scene._triggers || [];
+  for (i = 0; i < trigs.length; i++) {
+    var t = trigs[i];
+    var inside = Math.hypot(game.x - t.x, (game.y + 0.9) - t.y, game.z - t.z) <= t.r;
+    if (inside && !t._inside)
+      doAction(t.action, t, t, null);
+    t._inside = inside;
+    if (game.won || game.lost) return;
+  }
+}
+
 function newGame(){
   return { x:scene.spawn.x, y:scene.spawn.y, z:scene.spawn.z, vx:0, vy:0, vz:0,
     yaw:0, grounded:false, coyote:0, jumpBuf:0, cp:-1, time:0, falls:0,
-    won:false, started:false, animT:0, speed2d:0, groundY:scene.spawn.y };
+    won:false, lost:false, started:false, animT:0, speed2d:0, groundY:scene.spawn.y,
+    score:0, collected:0, lives:3, maxLives:null, invuln:0, animClock:0,
+    kbX:0, kbZ:0, teleCd:0, groundObj:null, showScore:false, showLives:false };
 }
 function respawn(){
   var cps = checkpoints();
@@ -1449,7 +1766,7 @@ function startGame(gameInfo, sceneData){
   }
   if (!scene) return;
   if (!gl) { alert("WebGL is not available on this device."); return; }
-  game = newGame(); respawn();
+  game = newGame(); prepareSceneRuntime(); respawn();
   if (gameInfo && sceneData) {
     var sv = pendingSaveApply; pendingSaveApply = null;
     if (sv && typeof sv.checkpoint === "number" && sv.checkpoint >= 0 &&
@@ -1470,6 +1787,7 @@ function startGame(gameInfo, sceneData){
     syncSave(currentGame.id);
   }
   $("winOverlay").style.display = "none";
+  $("winTitle").textContent = "🏆 Finished!"; $("againBtn").textContent = "Play again";
   closePopups();
   setOrientation("landscape");
   show("gameScreen"); resize(); initGL();
@@ -1477,7 +1795,7 @@ function startGame(gameInfo, sceneData){
   cancelAnimationFrame(raf); lastTs = 0;
   raf = requestAnimationFrame(frame);
 }
-function stopGame(){ if (game && game.cp >= 0 && !game.won) recordProgress(); cancelAnimationFrame(raf); closePopups(); setOrientation("portrait"); }
+function stopGame(){ if (game && game.cp >= 0 && !game.won && !game.lost) recordProgress(); cancelAnimationFrame(raf); closePopups(); setOrientation("portrait"); }
 function resize(){
   var dpr = Math.min(window.devicePixelRatio || 1, gameSettings.quality === "low" ? 1 : 2);
   cv.width = Math.floor(window.innerWidth * dpr);
@@ -1502,7 +1820,16 @@ function nearby(range){
   return out;
 }
 function step(dt){
-  if (game.won) return;
+  if (game.won || game.lost) return;
+  game.animClock += dt;
+  game.invuln = Math.max(0, game.invuln - dt);
+  game.teleCd = Math.max(0, game.teleCd - dt);
+  updateObjStates();
+  // Carry the player on a moving solid object they are standing on.
+  if (game.grounded && game.groundObj && !game.groundObj._collected) {
+    game.x += game.groundObj._delta.x; game.y += game.groundObj._delta.y;
+    game.z += game.groundObj._delta.z;
+  }
   var ix = joy.x + (keys.r ? 1 : 0) - (keys.l ? 1 : 0);
   var iy = joy.y + (keys.f ? 1 : 0) - (keys.b ? 1 : 0);
   var mag = Math.min(1, Math.hypot(ix, iy));
@@ -1522,7 +1849,8 @@ function step(dt){
     while (dy < -Math.PI) dy += Math.PI * 2;
     game.yaw += dy * Math.min(1, dt * 12);
   }
-  game.vx = mx * speed; game.vz = mz * speed;
+  game.vx = mx * speed + game.kbX; game.vz = mz * speed + game.kbZ;
+  var kbDecay = Math.exp(-6 * dt); game.kbX *= kbDecay; game.kbZ *= kbDecay;
   game.speed2d = speed;
   game.animT += dt * (0.6 + speed * 1.35);
   if (keys.jump) game.jumpBuf = 0.12; else game.jumpBuf = Math.max(0, game.jumpBuf - dt);
@@ -1533,6 +1861,16 @@ function step(dt){
   if (game.vy < -26) game.vy = -26;
 
   var plats = nearby(40);
+  // Solid v4 objects join platform physics as AABBs at their animated pos.
+  var _objs = sceneObjects();
+  for (var oi = 0; oi < _objs.length; oi++) {
+    var so = _objs[oi];
+    if (!so.solid || so._collected) continue;
+    if (Math.abs(so._pos.x - game.x) > 40 || Math.abs(so._pos.z - game.z) > 40) continue;
+    var bb = gvAabb(so, so._pos);
+    plats.push({ x:so._pos.x, z:so._pos.z, y:bb.minY,
+      w:bb.maxX - bb.minX, d:bb.maxZ - bb.minZ, h:so.sy, _obj:so });
+  }
   var sub = 2, sdt = dt / sub, i, p, top;
   for (var s = 0; s < sub; s++) {
     // Horizontal move + side collision (step-up allowance 0.35).
@@ -1570,11 +1908,11 @@ function step(dt){
     }
   }
   // Grounded: standing exactly on a platform top.
-  game.grounded = false;
+  game.grounded = false; game.groundObj = null;
   for (i = 0; i < plats.length; i++) {
     p = plats[i]; top = p.y + p.h;
     if (overlapXZ(p, game.x, game.z) && Math.abs(game.y - top) < 0.03 && game.vy <= 0) {
-      game.grounded = true; game.groundY = top; break;
+      game.grounded = true; game.groundY = top; game.groundObj = p._obj || null; break;
     }
   }
   game.coyote = game.grounded ? 0.1 : Math.max(0, game.coyote - dt);
@@ -1586,16 +1924,18 @@ function step(dt){
   }
   if (game.cp > prevCp) recordProgress();
   if (game.y < scene._voidY || game.y < game.groundY - 22) { game.falls++; respawn(); }
-  var f = scene.finish;
-  if (Math.abs(game.x - f.x) < f.w / 2 && Math.abs(game.z - f.z) < f.d / 2
+  var f = scene.finish, rules = scene._rules;
+  if (f && (!rules || rules.winCondition === "finish")
+      && Math.abs(game.x - f.x) < f.w / 2 && Math.abs(game.z - f.z) < f.d / 2
       && game.y > f.y - 1 && game.y < f.y + f.h) win();
-  $("hudTime").textContent = game.time.toFixed(1) + "s";
-  $("hudCp").textContent = (cps.length
-      ? "Checkpoint " + Math.max(game.cp + 1, 0) + "/" + cps.length
-      : esc(currentGame ? currentGame.title : "Game")) +
-    (game.falls ? " · Falls " + game.falls : "");
+  if (!game.won) stepObjectLogic(); // v4 object logic + triggers
+  var left = gvTimeLeft(rules, game.time);
+  if (!game.won && !game.lost && left != null && left <= 0)
+    lose("⏰ Time up!");
+  updateHud();
 }
-function win(){
+function win(reason){
+  if (game.won || game.lost) return;
   game.won = true;
   var t = game.time;
   var key = "gv_best_" + (currentGame ? currentGame.id : "game");
@@ -1610,7 +1950,10 @@ function win(){
       updatedAt: new Date().toISOString(), cloudVersion: oldSave.cloudVersion || 0 });
     syncSave(currentGame.id);
   }
-  $("winText").textContent = "Time: " + t.toFixed(1) + "s · Falls: " + game.falls +
+  $("winTitle").textContent = "🏆 Finished!";
+  $("winText").textContent = (reason ? reason + " " : "") +
+    "Time: " + t.toFixed(1) + "s · Falls: " + game.falls +
+    (game.showScore ? " · Score: " + game.score : "") +
     (isBest ? " · New best time! 🎉" : " · Best: " + best.toFixed(1) + "s");
   $("winOverlay").style.display = "flex";
 }
@@ -1619,14 +1962,48 @@ function win(){
 var glProg = null, glBuf = null, glLoc = {};
 function initGL(){
   if (glProg) return;
-  var vs = "attribute vec3 aPos; attribute vec4 aCol; uniform mat4 uMVP;"
-    + "varying vec4 vCol; varying float vDepth;"
+  var vs = "attribute vec3 aPos; attribute vec4 aCol; attribute float aTex;"
+    + "uniform mat4 uMVP; varying vec4 vCol; varying float vDepth;"
+    + "varying vec3 vPos; varying float vTex;"
     + "void main(){ vec4 p = uMVP * vec4(aPos,1.0); gl_Position = p;"
-    + " vCol = aCol; vDepth = p.w; }";
+    + " vCol = aCol; vDepth = p.w; vPos = aPos; vTex = aTex; }";
+  // Procedural textures (v4): pattern from world position, no image files.
+  // 1 grass 2 brick 3 wood 4 stone 5 metal 6 water 7 lava 8 checker
   var fs = "precision mediump float; varying vec4 vCol; varying float vDepth;"
-    + "uniform vec3 uFog; uniform vec2 uFogRange;"
-    + "void main(){ float f = clamp((vDepth - uFogRange.x) / uFogRange.y, 0.0, 1.0);"
-    + " gl_FragColor = vec4(mix(vCol.rgb, uFog, f), vCol.a); }";
+    + "varying vec3 vPos; varying float vTex;"
+    + "uniform vec3 uFog; uniform vec2 uFogRange; uniform float uTime;"
+    + "float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453); }"
+    + "void main(){ vec3 col = vCol.rgb; float alpha = vCol.a; float id = vTex;"
+    + " if (id > 0.5 && id < 1.5) {"
+    + "   float c = mod(floor(vPos.x*2.0)+floor(vPos.z*2.0)+floor(vPos.y*2.0), 2.0);"
+    + "   col = mix(col, vec3(0.15,0.52,0.17), 0.4) * (0.8 + 0.32*c); }"
+    + " else if (id > 1.5 && id < 2.5) {"
+    + "   float row = floor(vPos.y*2.0);"
+    + "   float u = (vPos.x + vPos.z) * 1.2 + mod(row, 2.0) * 0.5;"
+    + "   float mortar = max(step(fract(u), 0.07), step(fract(vPos.y*2.0), 0.12));"
+    + "   col = mix(col * 1.06, vec3(0.86,0.81,0.76), mortar * 0.85); }"
+    + " else if (id > 2.5 && id < 3.5) {"
+    + "   float g = 0.5 + 0.5 * sin((vPos.x+vPos.z)*13.0 + sin(vPos.y*3.0)*1.6);"
+    + "   col *= 0.72 + 0.45 * g; }"
+    + " else if (id > 3.5 && id < 4.5) {"
+    + "   vec3 cell = floor(vPos * 1.4);"
+    + "   col = mix(col, vec3(0.55), 0.35) * (0.72 + 0.5 * hash(cell)); }"
+    + " else if (id > 4.5 && id < 5.5) {"
+    + "   float band = step(fract(vPos.y*2.5), 0.1);"
+    + "   col = mix(col, vec3(0.75,0.8,0.88), 0.3) * (1.0 - band*0.35); }"
+    + " else if (id > 5.5 && id < 6.5) {"
+    + "   float w = sin(vPos.x*3.0 + uTime*2.2) + sin(vPos.z*4.0 - uTime*1.7);"
+    + "   col = mix(col, vec3(0.16,0.55,0.95), 0.5) * (0.88 + 0.14*w); alpha *= 0.86; }"
+    + " else if (id > 6.5 && id < 7.5) {"
+    + "   float n = sin(vPos.x*2.6 + uTime*1.4) * sin(vPos.z*3.1 - uTime*1.1)"
+    + "           + 0.6 * sin((vPos.x+vPos.y)*5.0 - uTime*2.0);"
+    + "   col = mix(vec3(0.4,0.04,0.0), vec3(1.0,0.52,0.04), clamp(0.5+0.42*n,0.0,1.0));"
+    + "   col += vec3(0.55,0.35,0.0) * step(0.92, 0.5+0.42*n); }"
+    + " else if (id > 7.5) {"
+    + "   float c = mod(floor(vPos.x)+floor(vPos.y)+floor(vPos.z), 2.0);"
+    + "   col *= mix(0.18, 1.18, c); }"
+    + " float f = clamp((vDepth - uFogRange.x) / uFogRange.y, 0.0, 1.0);"
+    + " gl_FragColor = vec4(mix(col, uFog, f), alpha); }";
   function shader(type, src){
     var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
@@ -1639,6 +2016,8 @@ function initGL(){
   gl.useProgram(glProg);
   glLoc.pos = gl.getAttribLocation(glProg, "aPos");
   glLoc.col = gl.getAttribLocation(glProg, "aCol");
+  glLoc.tex = gl.getAttribLocation(glProg, "aTex");
+  glLoc.time = gl.getUniformLocation(glProg, "uTime");
   glLoc.mvp = gl.getUniformLocation(glProg, "uMVP");
   glLoc.fog = gl.getUniformLocation(glProg, "uFog");
   glLoc.fogRange = gl.getUniformLocation(glProg, "uFogRange");
@@ -1654,6 +2033,7 @@ function hexCol(hex, shade, alpha){
           (n & 255) / 255 * shade, alpha == null ? 1 : alpha];
 }
 var verts = [];
+var curTex = 0; // current procedural texture id (0 = plain)
 // Axis-aligned (optionally yawed/pitched around a pivot) shaded box.
 // cx,cy,cz = center; sx,sy,sz = full sizes; color = [r,g,b,a] top color.
 function pushBox(cx, cy, cz, sx, sy, sz, color, yaw, pitch, pivotY){
@@ -1681,7 +2061,7 @@ function pushBox(cx, cy, cz, sx, sy, sz, color, yaw, pitch, pivotY){
     var order = [idx[0], idx[1], idx[2], idx[0], idx[2], idx[3]];
     for (var vi = 0; vi < 6; vi++) {
       var pt = pts[order[vi]];
-      verts.push(pt[0], pt[1], pt[2], col[0], col[1], col[2], col[3]);
+      verts.push(pt[0], pt[1], pt[2], col[0], col[1], col[2], col[3], curTex);
     }
   }
 }
@@ -1709,7 +2089,7 @@ function pushTriW(a, b, c, color){
   var col = [Math.min(1,color[0]*sh), Math.min(1,color[1]*sh),
              Math.min(1,color[2]*sh), color[3]];
   [a,b,c].forEach(function(pt){
-    verts.push(pt[0], pt[1], pt[2], col[0], col[1], col[2], col[3]); });
+    verts.push(pt[0], pt[1], pt[2], col[0], col[1], col[2], col[3], curTex); });
 }
 function cQuad(a, b, c, d, color){ // local-space quad a-b-c-d
   var A=cPt(a), B=cPt(b), C=cPt(c), D=cPt(d);
@@ -1791,6 +2171,190 @@ function cBox(c, size, color, pitch){
 }
 function joint(pivot, len, angle){ // limb endpoint, angle from hanging down
   return [pivot[0], pivot[1] - len*Math.cos(angle), pivot[2] + len*Math.sin(angle)];
+}
+
+/* ---- v4 scene objects: composite primitives in object-local space ----
+   Local: +Z facing, Y up, origin at object center. Reuses the character
+   primitive builders (cSphere/cSeg/cCapsule/cCone/cBox) via CT. */
+function objCol(o, dflt, shade){
+  var c = gvHexRgb(o.color != null ? o.color : dflt, gvHexRgb(dflt));
+  shade = shade == null ? 1 : shade;
+  return [Math.min(1,c[0]*shade), Math.min(1,c[1]*shade), Math.min(1,c[2]*shade), 1];
+}
+function fixedCol(hex, shade){ return hexCol(hex, shade == null ? 1 : shade); }
+function oBox(x,y,z,sx,sy,sz,color,pitch){ cBox([x,y,z],[sx,sy,sz],color,pitch||0); }
+function oSph(x,y,z,rx,ry,rz,color,seg){ cSphere([x,y,z],[rx,ry,rz],color,seg||11); }
+function oCyl(x,y,z,rx,rz,h,color){ // elliptical cylinder, capped
+  var seg = 12, j;
+  function ring(yy, jj){ var t = Math.PI*2*jj/seg;
+    return [x + rx*Math.sin(t), yy, z + rz*Math.cos(t)]; }
+  for (j = 0; j < seg; j++)
+    cQuad(ring(y-h/2,j), ring(y-h/2,j+1), ring(y+h/2,j+1), ring(y+h/2,j), color);
+  oSph(x, y+h/2, z, rx, Math.min(0.04,h*0.1), rz, color, seg);
+  oSph(x, y-h/2, z, rx, Math.min(0.04,h*0.1), rz, color, seg);
+}
+function oCone(x,y,z,rx,rz,h,color){ // elliptical cone, apex up
+  var seg = 12, j;
+  function ring(jj){ var t = Math.PI*2*jj/seg;
+    return [x + rx*Math.sin(t), y-h/2, z + rz*Math.cos(t)]; }
+  for (j = 0; j < seg; j++) {
+    pushTriW(cPt(ring(j)), cPt(ring(j+1)), cPt([x,y+h/2,z]), color);
+    pushTriW(cPt(ring(j+1)), cPt(ring(j)), cPt([x,y-h/2,z]), color);
+  }
+}
+function drawFigure(o, enemy){ // npc / enemy: simple cartoon figure (not Boy/Girl)
+  var sx=o.sx, sy=o.sy, sz=o.sz;
+  var body = objCol(o, enemy ? "#dc2626" : "#0ea5e9");
+  var bodyD = objCol(o, enemy ? "#991b1b" : "#0369a1", 0.75);
+  var skin = fixedCol(enemy ? "#7f1d1d" : "#f6c79b");
+  var legY = -sy/2;
+  [-1,1].forEach(function(sd){
+    cCapsule([sd*sx*0.22, legY+sy*0.30, 0], [sd*sx*0.24, legY+sy*0.04, 0],
+             sx*0.13, bodyD);                                            // legs
+    oSph(sd*sx*0.24, legY+sy*0.035, sz*0.10, sx*0.15, sy*0.035, sz*0.28,
+         fixedCol(enemy ? "#450a0a" : "#334155"), 9);                    // feet
+    var sh=[sd*sx*0.48, sy*0.16, 0], hand=[sd*sx*0.62, -sy*0.10, sz*0.08];
+    cCapsule(sh, hand, sx*0.11, body);                                   // arms
+    if (enemy) { // claws
+      for (var ci=-1; ci<=1; ci++)
+        cCone([hand[0]+ci*sx*0.07, hand[1], hand[2]],
+              [hand[0]+ci*sx*0.10, hand[1]-sy*0.10, hand[2]+sz*0.12], sx*0.035,
+              fixedCol("#f8fafc"));
+    } else oSph(hand[0],hand[1],hand[2], sx*0.12,sx*0.12,sx*0.12, skin, 9);
+  });
+  if (enemy) oSph(0, 0, 0, sx*0.52, sy*0.30, sz*0.52, body, 13);         // round monster body
+  else cFrustum(0, 0, -sy*0.22, sy*0.20, [sx*0.42,sz*0.42], [sx*0.46,sz*0.42], body);
+  oSph(0, sy*0.02, sz*0.34, sx*0.30, sy*0.18, sz*0.20,
+       fixedCol(enemy ? "#fecaca" : "#e0f2fe"), 11);                     // belly/chest
+  var hy = sy*0.36, hr = Math.min(sx, sy*0.5) * 0.42;
+  oSph(0, hy, 0, hr, hr*1.05, hr*0.95, skin, 13);                        // head
+  [-1,1].forEach(function(sd){
+    oSph(sd*hr*0.38, hy+hr*0.12, hr*0.82, hr*0.20, hr*0.24, hr*0.14,
+         fixedCol("#ffffff"), 9);                                        // eye white
+    oSph(sd*hr*0.38, hy+hr*0.10, hr*0.96, hr*0.10, hr*0.13, hr*0.08,
+         fixedCol(enemy ? "#ef4444" : "#1f2937"), 8);                    // pupil
+    if (enemy) { // horns + angry brows
+      cCone([sd*hr*0.62, hy+hr*0.72, 0], [sd*hr*1.05, hy+hr*1.55, -hr*0.1],
+            hr*0.26, fixedCol("#fde68a"));
+      cCapsule([sd*hr*0.12, hy+hr*0.48, hr*0.88], [sd*hr*0.66, hy+hr*0.30, hr*0.80],
+               hr*0.09, fixedCol("#450a0a"));
+    }
+  });
+  if (enemy) { // fangs
+    [-1,1].forEach(function(sd){
+      cCone([sd*hr*0.34, hy-hr*0.42, hr*0.82], [sd*hr*0.34, hy-hr*0.78, hr*0.86],
+            hr*0.11, fixedCol("#ffffff")); });
+    oBox(0, hy-hr*0.48, hr*0.80, hr*0.95, hr*0.16, hr*0.12, fixedCol("#450a0a"));
+  } else {
+    oSph(0, hy+hr*0.42, -hr*0.18, hr*1.02, hr*0.78, hr*0.95,
+         fixedCol("#92400e"), 12);                                       // hair cap
+    oSph(0, hy-hr*0.42, hr*0.86, hr*0.22, hr*0.10, hr*0.10,
+         fixedCol("#b23a48"), 8);                                        // smile
+    oSph(0, hy+hr*1.12, 0, hr*0.30, hr*0.30, hr*0.30,
+         fixedCol("#f59e0b"), 9);                                        // cap button
+  }
+}
+function drawObject(o){
+  var pos = o._pos || gvAnimPos(o, game ? game.animClock : 0);
+  CT = { x:pos.x, y:pos.y, z:pos.z, yaw:pos.rotY,
+         cos:Math.cos(pos.rotY), sin:Math.sin(pos.rotY), sx:1, sy:1 };
+  curTex = gvTexId(o.texture);
+  var sx=o.sx, sy=o.sy, sz=o.sz, main, i;
+  switch (o.type) {
+    case "sphere": oSph(0,0,0, sx/2, sy/2, sz/2, objCol(o,"#a855f7"), 14); break;
+    case "cylinder": oCyl(0,0,0, sx/2, sz/2, sy, objCol(o,"#38bdf8")); break;
+    case "cone": oCone(0,0,0, sx/2, sz/2, sy, objCol(o,"#f97316")); break;
+    case "tree": {
+      oCyl(0, -sy*0.28, 0, sx*0.13, sz*0.13, sy*0.46, fixedCol("#7c4a21"));
+      main = objCol(o, "#22c55e");
+      oSph(0, sy*0.22, 0, sx*0.52, sy*0.34, sz*0.52, main, 13);
+      oSph(-sx*0.30, sy*0.05, sz*0.12, sx*0.34, sy*0.24, sz*0.34, objCol(o,"#22c55e",0.85), 11);
+      oSph(sx*0.30, sy*0.08, -sz*0.10, sx*0.36, sy*0.26, sz*0.36, objCol(o,"#22c55e",1.1), 11);
+      oCone(0, sy*0.38, 0, sx*0.30, sz*0.30, sy*0.30, objCol(o,"#16a34a",0.95));
+      break; }
+    case "house": {
+      var wallH = sy*0.62, wallY = -sy/2 + wallH/2;
+      oBox(0, wallY, 0, sx, wallH, sz, objCol(o,"#fef3c7"));
+      var roof = fixedCol("#b45309"), roofY = -sy/2 + wallH + sy*0.16;
+      oBox(0, roofY, sz*0.24, sx*1.12, sy*0.09, sz*0.62, roof, 0.62);   // roof slabs
+      oBox(0, roofY, -sz*0.24, sx*1.12, sy*0.09, sz*0.62, fixedCol("#92400e"), -0.62);
+      oBox(sx*0.30, sy*0.34, -sz*0.16, sx*0.14, sy*0.30, sz*0.14, fixedCol("#78716c")); // chimney
+      oBox(0, -sy/2 + wallH*0.36, sz/2 + 0.03, sx*0.24, wallH*0.72, 0.08,
+           fixedCol("#7c4a21"));                                          // door
+      oSph(sx*0.08, -sy/2 + wallH*0.36, sz/2 + 0.09, 0.045,0.045,0.045,
+           fixedCol("#fbbf24"), 8);                                       // knob
+      [-1,1].forEach(function(sd){                                        // windows
+        oBox(sd*sx*0.30, wallY + wallH*0.12, sz/2 + 0.03, sx*0.22, wallH*0.34, 0.07,
+             fixedCol("#7dd3fc"));
+        oBox(sd*sx*0.30, wallY + wallH*0.12, sz/2 + 0.07, sx*0.24, 0.05, 0.04,
+             fixedCol("#ffffff"));
+      });
+      break; }
+    case "rock": {
+      main = objCol(o, "#8a8f98");
+      oSph(0, -sy*0.08, 0, sx*0.52, sy*0.46, sz*0.52, main, 11);
+      oSph(-sx*0.30, -sy*0.24, sz*0.16, sx*0.32, sy*0.30, sz*0.32, objCol(o,"#8a8f98",0.8), 10);
+      oSph(sx*0.28, -sy*0.18, -sz*0.14, sx*0.34, sy*0.34, sz*0.34, objCol(o,"#8a8f98",1.12), 10);
+      oSph(sx*0.05, sy*0.30, sz*0.08, sx*0.30, sy*0.26, sz*0.30, objCol(o,"#8a8f98",0.92), 10);
+      break; }
+    case "coin": {
+      var r = Math.min(sx, sy) / 2, th = Math.min(sz, Math.max(0.07, sx*0.2));
+      main = objCol(o, "#fbbf24");
+      cSeg([0,0,-th/2], [0,0,th/2], r, main, 16);
+      oSph(0,0,th/2, r, r, 0.03, objCol(o,"#fbbf24",1.12), 16);
+      oSph(0,0,-th/2, r, r, 0.03, objCol(o,"#fbbf24",0.9), 16);
+      oSph(0,0,th/2+0.02, r*0.62, r*0.62, 0.025, fixedCol("#fde68a"), 14);
+      oSph(0,0,-th/2-0.02, r*0.62, r*0.62, 0.025, fixedCol("#f59e0b"), 14);
+      break; }
+    case "star": {
+      main = objCol(o, "#facc15");
+      var R = Math.min(sx, sy) / 2;
+      oSph(0,0,0, R*0.52, R*0.52, Math.max(0.06, sz*0.4), main, 12);
+      for (i = 0; i < 5; i++) {
+        var a = Math.PI/2 + i * Math.PI*2/5;
+        cCone([Math.cos(a)*R*0.30, Math.sin(a)*R*0.30, 0],
+              [Math.cos(a)*R*1.05, Math.sin(a)*R*1.05, 0], R*0.34,
+              objCol(o,"#facc15", i % 2 ? 0.92 : 1.08));
+      }
+      break; }
+    case "npc": drawFigure(o, false); break;
+    case "enemy": drawFigure(o, true); break;
+    case "door": {
+      var frame = fixedCol("#7c4a21");
+      oBox(-sx/2 + sx*0.07, 0, 0, sx*0.14, sy, sz, frame);
+      oBox(sx/2 - sx*0.07, 0, 0, sx*0.14, sy, sz, frame);
+      oBox(0, sy/2 - sy*0.06, 0, sx, sy*0.12, sz, frame);
+      oBox(0, -sy*0.04, 0, sx*0.76, sy*0.88, sz*0.55, objCol(o,"#a16207"));
+      oBox(0, sy*0.18, sz*0.30, sx*0.52, sy*0.30, 0.05, objCol(o,"#a16207",0.8));
+      oBox(0, -sy*0.28, sz*0.30, sx*0.52, sy*0.30, 0.05, objCol(o,"#a16207",0.8));
+      oSph(sx*0.28, -sy*0.04, sz*0.42, Math.min(0.07,sx*0.07),Math.min(0.07,sx*0.07),
+           Math.min(0.07,sx*0.07), fixedCol("#fbbf24"), 9);               // knob
+      break; }
+    case "sign": {
+      oCyl(0, -sy*0.22, 0, Math.min(sx,sz)*0.16+0.03, Math.min(sx,sz)*0.16+0.03,
+           sy*0.58, fixedCol("#7c4a21"));
+      oBox(0, sy*0.24, 0, sx, sy*0.52, Math.max(0.07, sz*0.6), objCol(o,"#b45309"));
+      oBox(0, sy*0.24, Math.max(0.07, sz*0.6)/2 + 0.02, sx*0.84, sy*0.38, 0.04,
+           fixedCol("#fef3c7"));
+      oBox(0, sy*0.30, Math.max(0.07, sz*0.6)/2 + 0.05, sx*0.58, sy*0.07, 0.03,
+           fixedCol("#92400e"));                                          // text lines
+      oBox(0, sy*0.17, Math.max(0.07, sz*0.6)/2 + 0.05, sx*0.42, sy*0.07, 0.03,
+           fixedCol("#92400e"));
+      break; }
+    default: oBox(0,0,0, sx, sy, sz, objCol(o,"#4a6fd6")); break; // box
+  }
+  curTex = 0;
+}
+function drawObjects(){
+  var objs = sceneObjects(), range = drawDist();
+  for (var i = 0; i < objs.length; i++) {
+    var o = objs[i];
+    if (o._collected) continue;
+    var pos = o._pos || gvAnimPos(o, game.animClock);
+    if (Math.hypot(pos.x - game.x, pos.z - game.z) > range) continue;
+    drawObject(o);
+  }
+  curTex = 0;
 }
 
 function drawCharacter(){
@@ -1942,6 +2506,14 @@ function drawCharacter(){
     var p = plats[i], top2 = p.y + p.h;
     if (overlapXZ(p, x, z) && top2 <= y + 0.05 && top2 > gy) gy = top2;
   }
+  var _so = sceneObjects();
+  for (i = 0; i < _so.length; i++) {
+    var ob = _so[i];
+    if (!ob.solid || ob._collected || !ob._pos) continue;
+    var bb2 = gvAabb(ob, ob._pos);
+    if (x > bb2.minX && x < bb2.maxX && z > bb2.minZ && z < bb2.maxZ
+        && bb2.maxY <= y + 0.05 && bb2.maxY > gy) gy = bb2.maxY;
+  }
   if (gy > -Infinity) {
     var hgt = Math.min(1, (y - gy) / 8);
     pushBox(x, gy + 0.03, z, 0.85 - hgt * 0.3, 0.02, 0.85 - hgt * 0.3,
@@ -1974,10 +2546,12 @@ function lookAt(eye, center, up){
     -(zx * eye[0] + zy * eye[1] + zz * eye[2]), 1]);
 }
 function draw(dt){
-  var sky = [0.42, 0.68, 0.95];
+  var skyInfo = scene._sky || gvParseSky(scene.sky);
+  var sky = skyInfo.rgb, fogCol = skyInfo.fogRgb || sky;
   gl.clearColor(sky[0], sky[1], sky[2], 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   // Third-person orbit camera behind the player, smoothed.
+  cam.dist = gvZoom(gameSettings.zoom); // engine/player setting only
   var tx = game.x - Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist;
   var ty = game.y + 2.2 + Math.sin(cam.pitch) * cam.dist;
   var tz = game.z - Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist;
@@ -1992,8 +2566,11 @@ function draw(dt){
   var plats = nearby(drawDist()); // distance culling: course can be 10k+ units long
   for (var i = 0; i < plats.length; i++) {
     var p = plats[i];
+    curTex = gvTexId(p.texture);
     pushBox(p.x, p.y + p.h / 2, p.z, p.w, p.h, p.d, hexCol(p.color, 1), 0, 0);
   }
+  curTex = 0;
+  drawObjects();
   var cps = checkpoints();
   for (i = 0; i < cps.length; i++) {
     var cp = cps[i];
@@ -2003,7 +2580,7 @@ function draw(dt){
       hexCol(i <= game.cp ? "#ffd23f" : "#8b93b8", 1), 0, 0);
   }
   var f = scene.finish;
-  if (Math.hypot(f.x - game.x, f.z - game.z) < drawDist()) {
+  if (f && Math.hypot(f.x - game.x, f.z - game.z) < drawDist()) {
     var gold = hexCol("#ffd23f", 1);
     pushBox(f.x - f.w / 2, f.y + f.h / 2, f.z, 0.35, f.h, 0.35, gold, 0, 0);
     pushBox(f.x + f.w / 2, f.y + f.h / 2, f.z, 0.35, f.h, 0.35, gold, 0, 0);
@@ -2015,13 +2592,22 @@ function draw(dt){
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.DYNAMIC_DRAW);
   gl.enableVertexAttribArray(glLoc.pos);
   gl.enableVertexAttribArray(glLoc.col);
-  gl.vertexAttribPointer(glLoc.pos, 3, gl.FLOAT, false, 28, 0);
-  gl.vertexAttribPointer(glLoc.col, 4, gl.FLOAT, false, 28, 12);
+  gl.enableVertexAttribArray(glLoc.tex);
+  gl.vertexAttribPointer(glLoc.pos, 3, gl.FLOAT, false, 32, 0);
+  gl.vertexAttribPointer(glLoc.col, 4, gl.FLOAT, false, 32, 12);
+  gl.vertexAttribPointer(glLoc.tex, 1, gl.FLOAT, false, 32, 28);
   gl.uniformMatrix4fv(glLoc.mvp, false, mvp);
-  gl.uniform3f(glLoc.fog, sky[0], sky[1], sky[2]);
-  if (gameSettings.quality === "low") gl.uniform2f(glLoc.fogRange, 35, 95);
-  else gl.uniform2f(glLoc.fogRange, 60, 170);
-  gl.drawArrays(gl.TRIANGLES, 0, verts.length / 7);
+  gl.uniform3f(glLoc.fog, fogCol[0], fogCol[1], fogCol[2]);
+  gl.uniform1f(glLoc.time, game.animClock || 0);
+  if (skyInfo.noFog) gl.uniform2f(glLoc.fogRange, 1e6, 1);
+  else {
+  var fogNear = skyInfo.fogNear != null ? skyInfo.fogNear
+    : (gameSettings.quality === "low" ? 35 : 60);
+  var fogFar = skyInfo.fogFar != null ? skyInfo.fogFar
+    : (gameSettings.quality === "low" ? 130 : 230);
+  gl.uniform2f(glLoc.fogRange, fogNear, Math.max(1, fogFar - fogNear));
+  }
+  gl.drawArrays(gl.TRIANGLES, 0, verts.length / 8);
 }
 var fpsFrames = 0, fpsTime = 0, fpsLowSamples = 0;
 function frame(ts){
@@ -2087,12 +2673,31 @@ function frame(ts){
   });
 
   var dragId = null, lastX = 0, lastY = 0;
+  var cvPointers = {}, pinch = null; // pinch zoom: two fingers on canvas
+  function pinchDist(){
+    var pts = Object.keys(cvPointers).map(function(k){ return cvPointers[k]; });
+    return pts.length < 2 ? 0
+      : Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
   cv.addEventListener("pointerdown", function(e){
     if (popupOpen) return;
-    dragId = e.pointerId; lastX = e.clientX; lastY = e.clientY;
-    cv.setPointerCapture(e.pointerId);
+    cvPointers[e.pointerId] = { x:e.clientX, y:e.clientY };
+    try { cv.setPointerCapture(e.pointerId); } catch(err) {}
+    if (Object.keys(cvPointers).length === 2) {
+      dragId = null; // pinch takes over from camera drag
+      pinch = { d0:Math.max(1, pinchDist()), zoom0:gvZoom(gameSettings.zoom) };
+    } else if (!pinch) {
+      dragId = e.pointerId; lastX = e.clientX; lastY = e.clientY;
+    }
   });
   cv.addEventListener("pointermove", function(e){
+    if (cvPointers[e.pointerId])
+      cvPointers[e.pointerId] = { x:e.clientX, y:e.clientY };
+    if (pinch && Object.keys(cvPointers).length >= 2) {
+      // Spread fingers = zoom in (smaller camera distance), clamp 4-14.
+      gameSettings.zoom = gvZoom(pinch.zoom0 * pinch.d0 / Math.max(1, pinchDist()));
+      return;
+    }
     if (e.pointerId !== dragId) return;
     var inv = gameSettings.invert ? -1 : 1;
     cam.yaw -= (e.clientX - lastX) * 0.0055 * gameSettings.sens * inv;
@@ -2101,8 +2706,19 @@ function frame(ts){
     lastX = e.clientX; lastY = e.clientY;
   });
   ["pointerup","pointercancel"].forEach(function(ev){
-    cv.addEventListener(ev, function(){ dragId = null; });
+    cv.addEventListener(ev, function(e){
+      delete cvPointers[e.pointerId];
+      if (pinch && Object.keys(cvPointers).length < 2) {
+        pinch = null; saveGameSettings(); // persist pinch zoom
+      }
+      if (e.pointerId === dragId) dragId = null;
+    });
   });
+  cv.addEventListener("wheel", function(e){ // desktop convenience
+    if (popupOpen) return;
+    gameSettings.zoom = gvZoom(gvZoom(gameSettings.zoom) + (e.deltaY > 0 ? 0.7 : -0.7));
+    saveGameSettings(); e.preventDefault();
+  }, { passive:false });
 })();
 document.addEventListener("keydown", function(e){
   if (popupOpen) return;
