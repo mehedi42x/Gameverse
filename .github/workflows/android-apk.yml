@@ -117,6 +117,22 @@ jobs:
         working-directory: apps/android
         run: npx cap sync android
 
+      - name: Bump versionCode per build (update must apply + be visible)
+        working-directory: apps/android
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+          p = pathlib.Path("android/app/build.gradle")
+          s = p.read_text()
+          n = os.environ["RUN_NUMBER"]
+          s = re.sub(r"versionCode\s+\d+", f"versionCode {n}", s)
+          s = re.sub(r'versionName\s+"[^"]*"', f'versionName "0.1.{n}"', s)
+          p.write_text(s)
+          print([l.strip() for l in s.splitlines() if "version" in l])
+          PY
+
       - name: Build debug APK
         working-directory: apps/android/android
         run: ./gradlew assembleDebug
