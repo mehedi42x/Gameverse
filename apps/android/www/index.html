@@ -572,6 +572,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
  <div class="topbar"><button class="iconBtn" data-go="profileScreen"><img src="assets/icons/back.webp" alt="Back" style="width:26px;height:26px;display:block;margin:auto" /></button><h1 style="flex:1;font-size:24px">Settings</h1></div>
  <div class="card" style="padding:6px 18px" id="settingsRows"></div>
  <div id="settingsDetail"></div>
+ <p class="muted" style="margin-top:14px;font-size:12px;text-align:center" id="gvBuildStamp"></p>
 </section>
 
 <section id="studioScreen" class="screen">
@@ -676,6 +677,10 @@ setTimeout(function(){
 <script>
 "use strict";
 
+/* Build stamp: shown in Settings so the owner can verify the phone
+   really installed the new APK (versionCode also bumps per CI run). */
+var GV_BUILD = "2026-12-16 body-fix";
+window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
 var WEBSITE = "https://gameverse-website.pages.dev";
@@ -686,6 +691,7 @@ var NAV_SCREENS = ["homeScreen","discoverScreen","myGamesScreen","friendsScreen"
   "detailsScreen","economyScreen","inventoryScreen","notifScreen","settingsScreen","studioScreen"];
 function $(id){ return document.getElementById(id); }
 function on(id,fn){ var el=$(id); if(el) el.onclick=fn; return el; }
+(function(){ var el=$("gvBuildStamp"); if(el) el.textContent="GameVerse build " + GV_BUILD; })();
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(ch){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]; }); }
 function gvIcon(name,cls){ return '<img class="gvIcon' + (cls ? " " + cls : "") + '" src="assets/icons/' + name + '.png" alt="" />'; }
@@ -8695,16 +8701,19 @@ function cSeg(a, b, r, color, seg){ // tapered cylinder between local points
     localPtW(b[0]+ox*r2, b[1]+oy*r2, b[2]+oz*r2, _ringB, j * 3);
     _ringSA[j] = _ringSB[j] = shadeNormal(ox, oy, oz);
   }
+  /* Winding: outward (CCW front). This was inward, so with backface
+     culling on (M12 GPU fix) limb/body segment front faces were
+     culled -- outfit/head (sphere/box) showed, body went missing. */
   for (var k = 0; k < seg; k++) {
     var a3 = k * 3, b3 = (k + 1) * 3;
     pushTriShade(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
-             _ringA[b3], _ringA[b3+1], _ringA[b3+2],
-             _ringB[b3], _ringB[b3+1], _ringB[b3+2], color,
-             _ringSA[k], _ringSA[k+1], _ringSB[k+1]);
-    pushTriShade(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
              _ringB[b3], _ringB[b3+1], _ringB[b3+2],
-             _ringB[a3], _ringB[a3+1], _ringB[a3+2], color,
-             _ringSA[k], _ringSB[k+1], _ringSB[k]);
+             _ringA[b3], _ringA[b3+1], _ringA[b3+2], color,
+             _ringSA[k], _ringSB[k+1], _ringSA[k+1]);
+    pushTriShade(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
+             _ringB[a3], _ringB[a3+1], _ringB[a3+2],
+             _ringB[b3], _ringB[b3+1], _ringB[b3+2], color,
+             _ringSA[k], _ringSB[k], _ringSB[k+1]);
   }
 }
 function cCap(c, r, dir, u, v, color, flip){
@@ -8785,11 +8794,11 @@ function cCone(base, apex, r, color){ // cone from base center to apex point
   for (var k = 0; k < seg; k++) {
     var a3 = k * 3, b3 = (k + 1) * 3;
     triLocal(_ringA[a3], _ringA[a3+1], _ringA[a3+2],
-             _ringA[b3], _ringA[b3+1], _ringA[b3+2],
-             apex[0], apex[1], apex[2], color);
+             apex[0], apex[1], apex[2],
+             _ringA[b3], _ringA[b3+1], _ringA[b3+2], color);
     triLocal(_ringA[b3], _ringA[b3+1], _ringA[b3+2],
-             _ringA[a3], _ringA[a3+1], _ringA[a3+2],
-             base[0], base[1], base[2], color);
+             base[0], base[1], base[2],
+             _ringA[a3], _ringA[a3+1], _ringA[a3+2], color);
   }
 }
 function cFrustum(cx, cz, yBot, yTop, rBot, rTop, color){ // elliptical skirt/torso
@@ -8797,21 +8806,22 @@ function cFrustum(cx, cz, yBot, yTop, rBot, rTop, color){ // elliptical skirt/to
   for (var j = 0; j < seg; j++) {
     var s0 = shadeNormal(tt.s[j] / rBot[0], 0.18, tt.c[j] / rBot[1]);
     var s1 = shadeNormal(tt.s[j+1] / rBot[0], 0.18, tt.c[j+1] / rBot[1]);
+    /* Outward winding (was inward: culled under backface culling). */
     triLocalShade(cx + rBot[0]*tt.s[j],   yBot, cz + rBot[1]*tt.c[j],
-              cx + rBot[0]*tt.s[j+1], yBot, cz + rBot[1]*tt.c[j+1],
               cx + rTop[0]*tt.s[j+1], yTop, cz + rTop[1]*tt.c[j+1],
+              cx + rBot[0]*tt.s[j+1], yBot, cz + rBot[1]*tt.c[j+1],
               color, s0, s1, s1);
     triLocalShade(cx + rBot[0]*tt.s[j],   yBot, cz + rBot[1]*tt.c[j],
-              cx + rTop[0]*tt.s[j+1], yTop, cz + rTop[1]*tt.c[j+1],
               cx + rTop[0]*tt.s[j],   yTop, cz + rTop[1]*tt.c[j],
-              color, s0, s1, s0);
+              cx + rTop[0]*tt.s[j+1], yTop, cz + rTop[1]*tt.c[j+1],
+              color, s0, s0, s1);
     /* Flat cap discs replace a 190-tri flattened sphere. */
     triLocal(cx, yTop, cz,
-             cx + rTop[0]*tt.s[j], yTop, cz + rTop[1]*tt.c[j],
-             cx + rTop[0]*tt.s[j+1], yTop, cz + rTop[1]*tt.c[j+1], color);
+             cx + rTop[0]*tt.s[j+1], yTop, cz + rTop[1]*tt.c[j+1],
+             cx + rTop[0]*tt.s[j], yTop, cz + rTop[1]*tt.c[j], color);
     triLocal(cx, yBot, cz,
-             cx + rBot[0]*tt.s[j+1], yBot, cz + rBot[1]*tt.c[j+1],
-             cx + rBot[0]*tt.s[j], yBot, cz + rBot[1]*tt.c[j], color);
+             cx + rBot[0]*tt.s[j], yBot, cz + rBot[1]*tt.c[j],
+             cx + rBot[0]*tt.s[j+1], yBot, cz + rBot[1]*tt.c[j+1], color);
   }
 }
 function cRing(c, R, tube, color, tilt){ // hairband / collar / belt (torus)
@@ -10194,7 +10204,8 @@ function loadGirlRig(){
   }
   function attempt(urls){
     if(!urls.length){girlRig.state="failed";girlRig.reason="asset-load";window.__girlRigState="failed:asset-load";return;}
-    var xhr=new window.XMLHttpRequest(); xhr.open("GET",urls[0],true); xhr.responseType="arraybuffer";
+    var xhr; try{ xhr=new window.XMLHttpRequest(); }catch(e){ attempt(urls.slice(1)); return; }
+    xhr.open("GET",urls[0],true); xhr.responseType="arraybuffer";
     xhr.onload=function(){ if((xhr.status===200||xhr.status===0)&&xhr.response){try{parse(xhr.response);}catch(e){attempt(urls.slice(1));}} else attempt(urls.slice(1)); };
     xhr.onerror=function(){attempt(urls.slice(1));};
     try{xhr.send();}catch(e){attempt(urls.slice(1));}
@@ -10420,6 +10431,9 @@ function drawGirlRigged(mvp, fogCol, fogNear, fogFar){
   attrib("aUv", girlRig.bufs.uv, 2, gl.UNSIGNED_SHORT, true);
   if (!girlRig.cpuSkin) { attrib("aJoint", girlRig.bufs.joints, 4, gl.UNSIGNED_BYTE, false); attrib("aWeight", girlRig.bufs.weights, 4, gl.UNSIGNED_BYTE, true); }
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, girlRig.bufs.idx);
+  /* Source material is doubleSided:true -- never cull the rigged
+     Girl, or body parts vanish while head/outfit remain. */
+  gl.disable(gl.CULL_FACE);
   gl.frontFace(gl.CW); // game yaw basis is mirrored vs glTF CCW
   for (var i = 0; i < queue.length; i++) {
     if (girlRig.cpuSkin) {
@@ -10440,6 +10454,7 @@ function drawGirlRigged(mvp, fogCol, fogNear, fogFar){
     calls++;
   }
   gl.frontFace(gl.CCW);
+  gl.enable(gl.CULL_FACE);
   ["aPos","aNrm","aUv","aJoint","aWeight"].forEach(function(n){
     gl.disableVertexAttribArray(loc[n]); });
   gl.activeTexture(gl.TEXTURE0);
@@ -10449,7 +10464,7 @@ function drawGirlRigged(mvp, fogCol, fogNear, fogFar){
 function drawCharacter(remote){
   var girl = remote ? String(remote.character||"").toLowerCase() === "girl"
                     : state.character === "girl";
-  if (girl && girlRigReady()) {
+  if (girl && girlRigReady() && ensureGirlRigBuffers()) {
     var _gx = remote ? remote.rx : game.x, _gy = remote ? remote.ry : game.y,
         _gz = remote ? remote.rz : game.z, _gyaw = remote ? remote.ryaw : game.yaw;
     var _gq = queueGirlRigged(_gx, _gy, _gz, _gyaw,
@@ -11280,6 +11295,7 @@ cv.addEventListener("webglcontextrestored", function(){
   glProg = null; glBuf = null; glLoc = {};   // force shader rebuild
   boardProg = null; boardBuf = null; boardTexCache = {};
   girlRig.prog = null; girlRig.bufs = null; girlRig.tex = null; girlRig.boneTex = null;
+  girlRig.glFailed = false; girlRig.loc = {};
   Object.keys(gvAssets.textures).forEach(function(k){
     gvAssets.textures[k].tex = null; });
   staticCache = null; farmCache = null; _farmBuildJob = null;
