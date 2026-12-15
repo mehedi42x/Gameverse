@@ -186,8 +186,8 @@ test("farming: invalid crop/plot/shop/market/currency rejected", () => {
     ["startingCoins -1", farming({ startingCoins: -1 }), /startingCoins/],
     ["startingCoins too big", farming({ startingCoins: 100001 }), /startingCoins/],
     ["startingCoins fractional", farming({ startingCoins: 1.5 }), /startingCoins/],
-    ["plots empty", farming({ plots: [] }), /farming\.plots must be an array of 1-200/],
-    ["plots too many", farming({ plots: Array.from({ length: 201 },
+    ["plots empty", farming({ plots: [] }), /farming\.plots must be an array of 1-500/],
+    ["plots too many", farming({ plots: Array.from({ length: 501 },
       (_, i) => ({ id: `p-${i}`, x: 0, y: 0, z: 0 })) }), /farming\.plots/],
     ["plot duplicate id", farming({ plots: [
       { id: "plot-1", x: 0, y: 0, z: 0 }, { id: "plot-1", x: 4, y: 0, z: 0 }] }),
@@ -249,7 +249,7 @@ test("generated games/farmverse/scene.json is a valid farming scene", () => {
   assert.equal(scene.farming.enabled, true);
   assert.equal(scene.farming.currencyName, "Farm Coins");
   assert.equal(scene.farming.startingCoins, 500);
-  assert.equal(scene.farming.plots.length, 72);
+  assert.equal(scene.farming.plots.length, 216);
   assert.equal(scene.farming.crops.length, 28);
   assert.deepEqual(scene.farming.crops.map((c: any) => c.id),
     ["carrot", "potato", "tomato", "wheat", "corn", "cabbage",
@@ -271,20 +271,32 @@ test("generated games/farmverse/scene.json is a valid farming scene", () => {
   }
   assert.equal((byId.get("shop") as any).type, "shop");
   assert.equal((byId.get("market") as any).type, "market");
-  assert.equal(byId.get("barn"), undefined); // v2: no houses/barns
-  assert.ok(!scene.objects.some((o: any) => o.type === "house"));
+  assert.equal(byId.get("barn"), undefined);
+  // v2.1: one small house per land, vine fence, tall solid shops.
+  assert.equal(scene.objects.filter((o: any) => o.type === "house").length, 6);
+  assert.ok(scene.objects.filter((o: any) => o.id.includes("-vine-")).length >= 120);
+  assert.ok((byId.get("shop") as any).sy >= 5);
+  assert.ok((byId.get("market") as any).sy >= 5);
   assert.equal(scene.finish, undefined);
   assert.equal(scene.rules.lives, undefined); // no health bar
   assert.equal(scene.voidY, -25);
   assert.deepEqual(scene.bounds,
     { minX: -40.6, maxX: 40.6, minZ: -60.6, maxZ: 60.6 });
   assert.equal(scene.farming.ownerName, "Mehedi");
-  // v2 multiplayer: 6 lands x 12 plots, every land fully unlocked.
+  // v2.1 multiplayer: 6 lands x 36 plots, first 12 open, then
+  // groups of 12 unlock together for a group price.
   assert.equal(scene.farming.multiplayer.enabled, true);
   assert.equal(scene.farming.multiplayer.maxPlayers, 6);
-  assert.equal(scene.farming.plots.filter((p: any) => p.locked).length, 0);
+  assert.equal(scene.farming.multiplayer.plotsPerLand, 36);
+  assert.equal(scene.farming.plots.filter((p: any) => !p.locked).length, 72);
   for (let slot = 0; slot < 6; slot++) {
-    assert.equal(scene.farming.plots.filter((p: any) => p.land === slot).length, 12);
+    assert.equal(scene.farming.plots.filter((p: any) => p.land === slot).length, 36);
+    for (const g of [0, 1, 2]) {
+      const gp = scene.farming.plots.filter(
+        (p: any) => p.land === slot && p.group === g);
+      assert.equal(gp.length, 12);
+      assert.ok(gp.every((p: any) => p.locked === (g > 0)));
+    }
     assert.equal((byId.get(`board-land-${slot}`) as any).type, "sign");
   }
   assert.equal(scene.farming.crops.filter((c: any) => c.premium).length, 18);
@@ -300,6 +312,7 @@ test("generated games/farmverse/scene.json is a valid farming scene", () => {
   assert.equal((byId.get("marketkeeper") as any).type, "npc");
   // Nothing floats or bobs: every object base sits on the ground.
   for (const o of scene.objects) {
+    if (o.id.includes("-vine-")) continue; // vines grow on the fence
     assert.ok(Math.abs(o.y - o.sy / 2) <= 0.31, `${o.id} floats`);
     assert.equal(o.animation.kind, "none", `${o.id} animates in air`);
   }
