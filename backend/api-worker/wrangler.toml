@@ -28,3 +28,14 @@ name = "gameverse-api-staging"
 [env.production]
 name = "gameverse-api"
 # Set ALLOWED_ORIGIN to the production website origin in the dashboard/CI.
+
+# Multiplayer Networking 2.0: one Durable Object per room/lobby.
+# Workers Builds deploy (wrangler deploy) applies this migration and
+# creates the RoomServer class on first deploy.
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "RoomServer"
+
+[[migrations]]
+tag = "v1-rooms"
+new_sqlite_classes = ["RoomServer"]
