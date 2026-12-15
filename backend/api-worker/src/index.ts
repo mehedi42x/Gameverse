@@ -51,12 +51,17 @@ export {
 import {
   extractFarmConfig, farmActionFingerprint, publicFarmState,
   validateFarmState, initialFarmState, applyFarmAction,
+  claimDailyTask, buyDecoration, placeDecoration, removeDecoration,
+  publicDailyTasks, FARM_DECORATIONS,
   type FarmConfig, type FarmState,
 } from "./farm-authority.ts";
 export {
   validateFarmConfig, validateFarmState, initialFarmState,
   farmPlotStatus, applyFarmAction, extractFarmConfig,
   farmActionFingerprint, publicFarmState,
+  generateDailyTasks, dailyTaskProgress, publicDailyTasks,
+  claimDailyTask, buyDecoration, placeDecoration, removeDecoration,
+  FARM_DECORATIONS, DECOR_BOUNDS, MAX_DAILY_TASK_REWARD,
 } from "./farm-authority.ts";
 import {
   normalizeNotification, parsePagination, publicNotification,
@@ -68,12 +73,29 @@ export {
 } from "./notifications.ts";
 import {
   validateAssetUpload, decodeBase64Asset, assetSha256, assetR2Key,
-  publicAsset, MAX_ASSET_BYTES, type GameAssetRow,
+  publicAsset, MAX_ASSET_BYTES, extractAssetRefs, resolveAssetRefs,
+  validateAssetDownloadRow, assetDownloadHeaders,
+  type GameAssetRow, type ResolvedAssetRef,
 } from "./assets.ts";
 export {
   validateAssetUpload, decodeBase64Asset, assetR2Key, publicAsset,
-  MAX_ASSET_BYTES,
+  MAX_ASSET_BYTES, extractAssetRefs, resolveAssetRefs,
+  validateAssetDownloadRow, assetDownloadHeaders, MAX_ASSET_REFS,
 } from "./assets.ts";
+import {
+  resolveEmailConfig, resolveCaptchaConfig, emailCaptchaStatus,
+  sendEmail, verifyCaptcha, generateAuthToken, parseAuthToken,
+  hashAuthToken, evaluateAuthToken, AUTH_TOKEN_TTL_MS,
+} from "./email-captcha.ts";
+export {
+  resolveEmailConfig, resolveCaptchaConfig, emailCaptchaStatus,
+  sendEmail, verifyCaptcha, buildTurnstileVerifyRequest,
+  parseTurnstileVerifyResponse, buildEmailSendRequest,
+  validateEmailMessage, generateAuthToken, parseAuthToken,
+  hashAuthToken, evaluateAuthToken, consumeAuthToken,
+  evaluateRateLimit, authRateLimitKey, hashedAuthRateLimitKey,
+  AUTH_RATE_LIMITS, AUTH_TOKEN_TTL_MS, TURNSTILE_VERIFY_URL,
+} from "./email-captcha.ts";
 import {
   signEd25519PackageHash, normalizeEd25519PublicKeyHex,
 } from "./package-verify.ts";
@@ -108,6 +130,20 @@ export interface Env {
   /** Optional Ed25519 public key: 32 raw bytes hex. Safe to serve in
    *  manifests (signaturePublicKeyHex) so clients can pin/verify. */
   PACKAGE_ED25519_PUBLIC_KEY_HEX?: string;
+  /** Email + captcha: DISABLED unless the flag is exactly "true" AND
+   *  the provider secret/config below is present (see email-captcha.ts).
+   *  Secrets via `wrangler secret put`; never commit values. Login and
+   *  register never require captcha/verified email. */
+  EMAIL_ENABLED?: string;
+  EMAIL_PROVIDER?: string;
+  EMAIL_API_KEY?: string;
+  EMAIL_API_URL?: string;
+  EMAIL_FROM?: string;
+  CAPTCHA_ENABLED?: string;
+  CAPTCHA_PROVIDER?: string;
+  CAPTCHA_SECRET_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  CAPTCHA_EXPECTED_HOSTNAME?: string;
 }
 
 const SESSION_DAYS = 30;
@@ -1045,7 +1081,8 @@ export async function sha256Hex(text: string): Promise<string> {
 
 interface PackageVersionRow {
   id: string; game_id: string; version: string; status: string;
-  scene_json: string | null; content_hash: string | null;
+  scene_json: string | null; manifest_json?: string | null;
+  content_hash: string | null;
   package_size: number | null; engine_version: string | null;
   min_runtime_version: string | null; offline_supported: number | null;
   published_at: string | null;
@@ -1068,7 +1105,53 @@ async function ensurePackageMeta(env: Env, v: PackageVersionRow): Promise<Packag
   return v;
 }
 
-export function buildPackageManifest(game: GameRow, v: PackageVersionRow) {
+/**
+ * Validate manifest/scene assetRefs against game_assets (deploy +
+ * publish). No refs = ok with no DB query, so existing deploys are
+ * untouched. Foreign/unknown/mismatched refs are rejected; a missing
+ * game_assets table (pre-0017) with refs present answers 503.
+ */
+export async function checkAssetRefs(
+  env: Env, gameId: string, manifest: unknown, scene: unknown,
+): Promise<{ ok: true; resolved: ResolvedAssetRef[] }
+  | { ok: false; status: 400 | 503; reason: string }> {
+  const extracted = extractAssetRefs(manifest, scene);
+  if (!extracted.ok) return { ok: false, status: 400, reason: extracted.reason };
+  if (extracted.refs.length === 0) return { ok: true, resolved: [] };
+  const ids = extracted.refs.map((r) => r.assetId).filter(Boolean) as string[];
+  const shas = extracted.refs.map((r) => r.sha256).filter(Boolean) as string[];
+  const clauses: string[] = [];
+  const binds: string[] = [];
+  if (ids.length) {
+    clauses.push(`id IN (${ids.map(() => "?").join(",")})`);
+    binds.push(...ids);
+  }
+  if (shas.length) {
+    clauses.push(`sha256 IN (${shas.map(() => "?").join(",")})`);
+    binds.push(...shas);
+  }
+  let rows: GameAssetRow[];
+  try {
+    const { results } = await env.DB.prepare(
+      `SELECT * FROM game_assets WHERE ${clauses.join(" OR ")}`,
+    ).bind(...binds).all<GameAssetRow>();
+    rows = results ?? [];
+  } catch (e) {
+    if (isMissingTable(e)) {
+      return { ok: false, status: 503,
+        reason: "Assets are not available yet (migration 0017 pending)" };
+    }
+    throw e;
+  }
+  const resolved = resolveAssetRefs(extracted.refs, rows, gameId);
+  if (!resolved.ok) return { ok: false, status: 400, reason: resolved.reason };
+  return { ok: true, resolved: resolved.resolved };
+}
+
+export function buildPackageManifest(
+  game: GameRow, v: PackageVersionRow,
+  assetRefs: ResolvedAssetRef[] = [],
+) {
   return {
     gameId: game.id,
     name: game.title,
@@ -1078,6 +1161,10 @@ export function buildPackageManifest(game: GameRow, v: PackageVersionRow) {
     minimumRuntimeVersion: v.min_runtime_version ?? RUNTIME_VERSION,
     entryScene: "scenes/main.scene",
     assets: [] as string[],
+    // Uploaded binary assets referenced by the published manifest/scene
+    // (validated at deploy/publish). Runtime downloads each downloadUrl
+    // and verifies bytes against sha256. Empty for games without refs.
+    assetRefs,
     scripts: [] as string[],
     permissions: [] as string[],
     packageSize: v.package_size
@@ -1107,10 +1194,22 @@ async function publishedPackage(env: Env, gameId: string): Promise<PublishedPack
     return null;
   }
   await ensurePackageMeta(env, version);
+  // Resolve declared assetRefs for the runtime manifest. Best-effort:
+  // refs were validated at deploy/publish, and a lookup failure here
+  // must never break the package download itself.
+  let assetRefs: ResolvedAssetRef[] = [];
+  try {
+    const declaredManifest = version.manifest_json
+      ? JSON.parse(version.manifest_json) : null;
+    const declaredScene = JSON.parse(version.scene_json);
+    const check = await checkAssetRefs(
+      env, game.id, declaredManifest, declaredScene);
+    if (check.ok) assetRefs = check.resolved;
+  } catch { /* manifest simply carries no assetRefs */ }
   return {
     game,
     version: version as PackageVersionRow & { scene_json: string },
-    manifest: buildPackageManifest(game, version),
+    manifest: buildPackageManifest(game, version, assetRefs),
   };
 }
 
@@ -1858,6 +1957,253 @@ export default {
         return reply(json({ ok: true, enabled: false }));
       }
 
+
+      // ---- Email verification / password reset / captcha ---------------
+      // DISABLED BY DEFAULT (see email-captcha.ts): unless the owner set
+      // EMAIL_ENABLED/CAPTCHA_ENABLED to exactly "true" AND configured
+      // the provider secret/config, status reports enabled:false and
+      // every action below answers 503 disabled — honestly, with no
+      // email sent and no token issued. Login/register are unaffected
+      // and never require captcha or a verified email. When enabled,
+      // tokens are stored only as SHA-256 hashes in the existing
+      // email_verifications (0001) / password_reset_tokens (0008, the
+      // same table the legacy forgot/reset routes use),
+      // are purpose-bound, expiring and single-use.
+      if (path === "/api/auth/email-captcha/status" && req.method === "GET") {
+        return reply(json({ ok: true, ...emailCaptchaStatus(env) }));
+      }
+
+      if (path === "/api/auth/captcha/verify" && req.method === "POST") {
+        const config = resolveCaptchaConfig(env);
+        if (!config.enabled) {
+          return reply(json({ ok: false, disabled: true,
+            error: "Captcha is not enabled" }, 503));
+        }
+        const b = await body(req);
+        const result = await verifyCaptcha(env,
+          b.token ?? b.captchaToken ?? b.response,
+          { remoteIp: req.headers.get("cf-connecting-ip") ?? undefined });
+        if (!result.ok) {
+          return reply(json({ ok: false, disabled: result.disabled,
+            error: result.reason, errorCodes: result.errorCodes }, 400));
+        }
+        return reply(json({ ok: true, verified: true }));
+      }
+
+      if (path === "/api/auth/email/verify-request" && req.method === "POST") {
+        if (!resolveEmailConfig(env).enabled) {
+          return reply(json({ ok: false, disabled: true,
+            error: "Email verification is not enabled" }, 503));
+        }
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        if (rateLimited(`email-verify-request:${user.id}`, 5, 60 * 60_000)) {
+          return reply(fail(429, "Too many verification emails. Try again later."));
+        }
+        const { token, record } = await generateAuthToken("email_verify");
+        try {
+          await env.DB.batch([
+            env.DB.prepare(
+              "DELETE FROM email_verifications WHERE user_id = ?",
+            ).bind(user.id),
+            env.DB.prepare(
+              `INSERT INTO email_verifications (token_hash, user_id, expires_at)
+               VALUES (?, ?, ?)`,
+            ).bind(record.tokenHash, user.id,
+              new Date(record.expiresAtMs).toISOString()),
+          ]);
+        } catch (e) {
+          if (isMissingTable(e)) {
+            return reply(fail(503, "Email verification is not available yet"));
+          }
+          throw e;
+        }
+        const origin = env.ALLOWED_ORIGIN ?? "https://gameverse-website.pages.dev";
+        const sent = await sendEmail(env, {
+          to: user.email,
+          subject: "Verify your GameVerse email",
+          text: `Confirm this email for your GameVerse account:\n`
+            + `${origin}/verify-email?token=${token}\n`
+            + `The link expires in ${AUTH_TOKEN_TTL_MS.email_verify / 3600000} hours `
+            + `and can be used once. If you did not request it, ignore this email.`,
+        });
+        if (!sent.ok) {
+          await env.DB.prepare(
+            "DELETE FROM email_verifications WHERE token_hash = ?",
+          ).bind(record.tokenHash).run().catch(() => {});
+          return reply(fail(502, "Verification email could not be sent"));
+        }
+        return reply(json({ ok: true, sent: true }));
+      }
+
+      if (path === "/api/auth/email/verify" && req.method === "POST") {
+        if (!resolveEmailConfig(env).enabled) {
+          return reply(json({ ok: false, disabled: true,
+            error: "Email verification is not enabled" }, 503));
+        }
+        const b = await body(req);
+        const parsed = parseAuthToken(b.token);
+        if (!parsed || parsed.purpose !== "email_verify") {
+          return reply(fail(400, "Invalid or expired verification token"));
+        }
+        const tokenHash = await hashAuthToken(b.token as string);
+        let row: { user_id: string; expires_at: string } | null;
+        try {
+          row = await env.DB.prepare(
+            `SELECT user_id, expires_at FROM email_verifications
+              WHERE token_hash = ?`,
+          ).bind(tokenHash).first<{ user_id: string; expires_at: string }>();
+        } catch (e) {
+          if (isMissingTable(e)) {
+            return reply(fail(503, "Email verification is not available yet"));
+          }
+          throw e;
+        }
+        const check = row ? await evaluateAuthToken({
+          purpose: "email_verify", tokenHash,
+          createdAtMs: 0, expiresAtMs: Date.parse(row.expires_at),
+          usedAtMs: null,
+        }, b.token) : { ok: false as const };
+        if (!row || !check.ok) {
+          return reply(fail(400, "Invalid or expired verification token"));
+        }
+        // Single-use: deleting the row is the consumption, in the same
+        // batch that marks the email verified.
+        await env.DB.batch([
+          env.DB.prepare(
+            `UPDATE users SET email_verified_at = datetime('now')
+              WHERE id = ?`,
+          ).bind(row.user_id),
+          env.DB.prepare(
+            "DELETE FROM email_verifications WHERE token_hash = ?",
+          ).bind(tokenHash),
+        ]);
+        return reply(json({ ok: true, emailVerified: true }));
+      }
+
+      if (path === "/api/auth/password-reset/request" && req.method === "POST") {
+        if (!resolveEmailConfig(env).enabled) {
+          return reply(json({ ok: false, disabled: true,
+            error: "Password reset by email is not enabled" }, 503));
+        }
+        const b = await body(req);
+        const email = typeof b.email === "string" ? b.email.trim() : "";
+        // Generic response either way: never reveal whether the email
+        // has an account. Rate-limited per email + per IP.
+        const generic = () => reply(json({ ok: true,
+          message: "If that email has a GameVerse account, a reset "
+            + "email is on its way." }));
+        if (!email || validateEmail(email)) return generic();
+        if (rateLimited(`password-reset:${email.toLowerCase()}`, 5, 60 * 60_000)
+          || rateLimited(`password-reset-ip:${clientIp}`, 20, 60 * 60_000)) {
+          return generic();
+        }
+        const user = await env.DB.prepare(
+          "SELECT id, email, suspended_at FROM users WHERE email = ?",
+        ).bind(email).first<{ id: string; email: string;
+          suspended_at: string | null }>();
+        if (!user || user.suspended_at) return generic();
+        const { token, record } = await generateAuthToken("password_reset");
+        try {
+          await env.DB.batch([
+            env.DB.prepare(
+              `UPDATE password_reset_tokens SET used_at = datetime('now')
+                WHERE user_id = ? AND used_at IS NULL`,
+            ).bind(user.id),
+            env.DB.prepare(
+              `INSERT INTO password_reset_tokens
+                 (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, ?)`,
+            ).bind(newId(), user.id, record.tokenHash,
+              new Date(record.expiresAtMs).toISOString()),
+          ]);
+        } catch (e) {
+          if (isMissingTable(e)) {
+            return reply(fail(503, "Password reset is not available yet"));
+          }
+          throw e;
+        }
+        const origin = env.ALLOWED_ORIGIN ?? "https://gameverse-website.pages.dev";
+        const sent = await sendEmail(env, {
+          to: user.email,
+          subject: "Reset your GameVerse password",
+          text: `Reset your GameVerse password:\n`
+            + `${origin}/reset-password?token=${token}\n`
+            + `The link expires in ${AUTH_TOKEN_TTL_MS.password_reset / 60000} minutes `
+            + `and can be used once. If you did not request it, ignore this email.`,
+        });
+        if (!sent.ok) {
+          console.error("password reset email failed", sent.reason);
+          await env.DB.prepare(
+            `UPDATE password_reset_tokens SET used_at = datetime('now')
+              WHERE token_hash = ?`,
+          ).bind(record.tokenHash).run().catch(() => {});
+        }
+        return generic();
+      }
+
+      if (path === "/api/auth/password-reset/confirm" && req.method === "POST") {
+        if (!resolveEmailConfig(env).enabled) {
+          return reply(json({ ok: false, disabled: true,
+            error: "Password reset by email is not enabled" }, 503));
+        }
+        const b = await body(req);
+        const passwordErr = validatePassword(b.newPassword ?? b.password);
+        if (passwordErr) return reply(fail(400, passwordErr));
+        const parsed = parseAuthToken(b.token);
+        const legacyToken = typeof b.token === "string"
+          && /^[0-9a-f]{64}$/.test(b.token);
+        if ((!parsed || parsed.purpose !== "password_reset")
+          && !legacyToken) {
+          return reply(fail(400, "Invalid or expired reset token"));
+        }
+        const tokenHash = await hashAuthToken(b.token as string);
+        let row: { user_id: string; expires_at: string;
+          used_at: string | null } | null;
+        try {
+          row = await env.DB.prepare(
+            `SELECT user_id, expires_at, used_at FROM password_reset_tokens
+              WHERE token_hash = ?`,
+          ).bind(tokenHash).first<{ user_id: string; expires_at: string;
+            used_at: string | null }>();
+        } catch (e) {
+          if (isMissingTable(e)) {
+            return reply(fail(503, "Password reset is not available yet"));
+          }
+          throw e;
+        }
+        const check = !row ? { ok: false as const }
+          : legacyToken
+          ? { ok: !row.used_at
+              && Date.parse(row.expires_at) > Date.now() }
+          : await evaluateAuthToken({
+              purpose: "password_reset", tokenHash, createdAtMs: 0,
+              expiresAtMs: Date.parse(row.expires_at),
+              usedAtMs: row.used_at ? Date.parse(row.used_at) : null,
+            }, b.token);
+        if (!row || !check.ok) {
+          return reply(fail(400, "Invalid or expired reset token"));
+        }
+        // Consume the token, set the new password, and sign out every
+        // existing session in one batch.
+        await env.DB.batch([
+          env.DB.prepare(
+            `UPDATE password_reset_tokens SET used_at = datetime('now')
+              WHERE token_hash = ? AND used_at IS NULL`,
+          ).bind(tokenHash),
+          env.DB.prepare(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+          ).bind(await hashPassword(String(b.newPassword ?? b.password)),
+            row.user_id),
+          env.DB.prepare("DELETE FROM sessions WHERE user_id = ?")
+            .bind(row.user_id),
+          env.DB.prepare(
+            `UPDATE password_reset_tokens SET used_at = datetime('now')
+              WHERE user_id = ? AND used_at IS NULL`,
+          ).bind(row.user_id),
+        ]);
+        return reply(json({ ok: true, passwordReset: true }));
+      }
+
       if (path === "/api/me" && req.method === "GET") {
         const user = await currentUser(req, env);
         if (!user) return reply(fail(401, "Not signed in"));
@@ -2168,6 +2514,13 @@ export default {
         if (sceneErr) return reply(fail(400, sceneErr));
         const manifestErr = validateDeployManifest(b.manifest, game.title);
         if (manifestErr) return reply(fail(400, manifestErr));
+        // Uploaded-asset references (manifest.assetRefs / scene.assetRefs)
+        // must resolve to this game's own game_assets rows.
+        const deployRefs = await checkAssetRefs(
+          env, game.id, b.manifest, sceneObj);
+        if (!deployRefs.ok) {
+          return reply(fail(deployRefs.status, deployRefs.reason));
+        }
         const manifest = (b.manifest as Record<string, unknown> | undefined) ?? {
           title: game.title, version: b.version, maxPlayers: game.max_players,
           characterSystem: { protected: true, characters: ["boy", "girl"],
@@ -2204,6 +2557,7 @@ export default {
           id: versionId, version: b.version, status: "in_review",
           contentHash, packageSize: sceneBytes,
           offlineSupported: offlineSupported === 1,
+          assetRefs: deployRefs.resolved,
         } }, 201));
       }
 
@@ -2238,6 +2592,23 @@ export default {
               : compileC(String(sc.clogic.source));
             if (!re.ok) return reply(fail(403, "C logic failed security scan; publish blocked")); }
         } catch { return reply(fail(400, "Stored scene is corrupted")); }
+        // Re-validate asset references at publish (assets may have been
+        // removed since deploy; foreign/unknown refs never publish).
+        let publishRefs: ResolvedAssetRef[] = [];
+        {
+          let storedManifest: unknown = null;
+          let storedScene: unknown = null;
+          try {
+            storedManifest = version.manifest_json
+              ? JSON.parse(version.manifest_json) : null;
+            storedScene = version.scene_json
+              ? JSON.parse(version.scene_json) : null;
+          } catch { return reply(fail(400, "Stored scene is corrupted")); }
+          const check = await checkAssetRefs(
+            env, game.id, storedManifest, storedScene);
+          if (!check.ok) return reply(fail(check.status, check.reason));
+          publishRefs = check.resolved;
+        }
         // Owner self-publish for now; admin review/takedown exists separately
         // (Phase 8) and can still reject versions or take the game down.
         await env.DB.batch([
@@ -2259,7 +2630,8 @@ export default {
           await putPackageToR2(env, game.id, version.version, version.scene_json);
         }
         return reply(json({ ok: true, game: { id: game.id, status: "published" },
-          version: { id: version.id, version: version.version, status: "published" } }));
+          version: { id: version.id, version: version.version, status: "published" },
+          assetRefs: publishRefs }));
       }
 
       const sceneMatch = /^\/api\/games\/([^/]+)\/scene$/.exec(path);
@@ -2570,18 +2942,25 @@ export default {
         return reply(json({ ok: true, version: nextVersion }));
       }
 
-      // ---- Server-authoritative farm (migration 0016) ------------------
+      // ---- Server-authoritative farm (migrations 0016 + 0018) ----------
       // GET  /api/player/games/:id/farm/state
+      // GET  /api/player/games/:id/farm/daily-tasks
+      // GET  /api/player/games/:id/farm/decorations
       // POST /api/player/games/:id/farm/action
       //   body: the action itself {type, plotId?/cropId?, quantity?,
-      //   idempotencyKey} (or {action: {...}}). Prices/growth/yields come
-      //   ONLY from the published scene's farming block; growth uses
-      //   server time. This is separate from player_game_saves, which is
-      //   untouched. Pre-migration: 503.
+      //   idempotencyKey} (or {action: {...}}). Types: plant/water/
+      //   harvest/sell plus claim_daily_task {taskId}, buy_decoration
+      //   {decorationId}, place_decoration {decorationId, instanceId,
+      //   x, y, rotation?}, remove_decoration {instanceId}. Prices/
+      //   growth/yields/rewards come ONLY from the published scene's
+      //   farming block + server catalogs; growth/daily reset use
+      //   server time (UTC). This is separate from player_game_saves,
+      //   which is untouched. Pre-migration: 503 (0016 for state,
+      //   0018 for the new ledger actions).
       const farmMatch =
-        /^\/api\/player\/games\/([^/]+)\/farm\/(state|action)$/.exec(path);
+        /^\/api\/player\/games\/([^/]+)\/farm\/(state|action|daily-tasks|decorations)$/.exec(path);
       if (farmMatch
-        && ((farmMatch[2] === "state" && req.method === "GET")
+        && ((farmMatch[2] !== "action" && req.method === "GET")
           || (farmMatch[2] === "action" && req.method === "POST"))) {
         const user = await currentUser(req, env);
         if (!user) return reply(fail(401, "Not signed in"));
@@ -2610,6 +2989,8 @@ export default {
             startingCoins: config.startingCoins,
           },
           state: publicFarmState(state, config, serverNowMs),
+          dailyTasks: publicDailyTasks(state, user.id, config, serverNowMs),
+          decorationCatalog: FARM_DECORATIONS,
         });
 
         interface FarmRow {
@@ -2674,6 +3055,20 @@ export default {
         if (farmMatch[2] === "state") {
           return reply(json(farmView(state, farmRow.version)));
         }
+        if (farmMatch[2] === "daily-tasks") {
+          return reply(json({ ok: true, gameId, serverNowMs, currencyName,
+            version: farmRow.version,
+            dailyTasks: publicDailyTasks(
+              state, user.id, config, serverNowMs) }));
+        }
+        if (farmMatch[2] === "decorations") {
+          return reply(json({ ok: true, gameId, serverNowMs, currencyName,
+            version: farmRow.version,
+            decorationCatalog: FARM_DECORATIONS,
+            decorations: publicFarmState(state, config, serverNowMs)
+              .decorations,
+            balance: state.balance }));
+        }
 
         const b = await body(req);
         const action = isRecord(b.action) ? b.action : b;
@@ -2708,11 +3103,21 @@ export default {
               replayed: true, delta: 0, balanceAfter: state.balance }));
           }
         }
-        const result = applyFarmAction(state, config, action, serverNowMs);
+        const result = action.type === "claim_daily_task"
+          ? claimDailyTask(state, config, user.id, action, serverNowMs)
+          : action.type === "buy_decoration"
+          ? buyDecoration(state, config, action, serverNowMs)
+          : action.type === "place_decoration"
+          ? placeDecoration(state, config, action, serverNowMs)
+          : action.type === "remove_decoration"
+          ? removeDecoration(state, config, action, serverNowMs)
+          : applyFarmAction(state, config, action, serverNowMs);
         if (!result.ok) {
           const status = result.code === "idempotency_conflict" ? 409
             : result.code === "invalid_config" ? 422
-            : ["invalid_action", "unknown_plot", "unknown_crop"]
+            : ["invalid_action", "unknown_plot", "unknown_crop",
+               "unknown_decoration", "task_not_found",
+               "placement_out_of_bounds", "instance_not_found"]
                 .includes(result.code) ? 400
             : 409;
           return reply(json({ ok: false, error: result.reason,
@@ -2758,6 +3163,13 @@ export default {
           if (isMissingTable(e)) {
             return reply(fail(503,
               "Server farm is not available yet (migration 0016 pending)"));
+          }
+          if (/CHECK constraint/i.test(String(e))) {
+            // Pre-0018 farm_ledger rejects the new action names; the
+            // D1 batch is transactional, so state was not changed.
+            return reply(fail(503,
+              "Farm daily tasks/decorations are not available yet "
+              + "(migration 0018 pending)"));
           }
           if (/UNIQUE/i.test(String(e))) {
             return reply(json({ ok: false,
@@ -2868,6 +3280,63 @@ export default {
           }
         }
         return reply(fail(404, "Not found"));
+      }
+
+
+      // ---- Asset download (runtime referencing) ------------------------
+      // GET /api/games/:gameId/assets/:assetId/download
+      // Published game: public-read (the app fetches referenced assets
+      // and verifies bytes against sha256 / x-content-sha256).
+      // Unpublished game: owner session only, everyone else gets 404
+      // (existence is not leaked). Bytes are verified against the
+      // stored size + SHA-256 before serving; a mismatch is a 502 and
+      // the bytes are never served.
+      const assetDownloadMatch =
+        /^\/api\/games\/([^/]+)\/assets\/([^/]+)\/download$/.exec(path);
+      if (assetDownloadMatch && req.method === "GET") {
+        const [, gameId, assetId] = assetDownloadMatch;
+        const game = await env.DB.prepare("SELECT * FROM games WHERE id = ?")
+          .bind(gameId).first<GameRow>();
+        if (!game) return reply(fail(404, "Game not found"));
+        const publicRead = game.status === "published";
+        if (!publicRead) {
+          const user = await currentUser(req, env);
+          if (!user || user.id !== game.developer_id) {
+            return reply(fail(404, "Asset not found"));
+          }
+        }
+        let asset: GameAssetRow | null;
+        try {
+          asset = await env.DB.prepare(
+            "SELECT * FROM game_assets WHERE id = ? AND game_id = ?",
+          ).bind(assetId, gameId).first<GameAssetRow>();
+        } catch (e) {
+          if (isMissingTable(e)) {
+            return reply(fail(503,
+              "Assets are not available yet (migration 0017 pending)"));
+          }
+          throw e;
+        }
+        if (!asset) return reply(fail(404, "Asset not found"));
+        const guard = validateAssetDownloadRow(asset, gameId);
+        if (guard) return reply(fail(502, `Stored asset is invalid: ${guard}`));
+        if (!env.PACKAGES) {
+          return reply(fail(503,
+            "Asset storage is not configured (R2 PACKAGES binding missing)"));
+        }
+        const headers = assetDownloadHeaders(asset, { publicRead });
+        if (req.headers.get("if-none-match") === headers.etag) {
+          return reply(new Response(null, { status: 304, headers }));
+        }
+        const object = await env.PACKAGES.get(asset.r2_key);
+        if (!object) return reply(fail(404, "Asset bytes not found"));
+        const bytes = new Uint8Array(await object.arrayBuffer());
+        if (bytes.length !== asset.size_bytes
+          || await assetSha256(bytes) !== asset.sha256.toLowerCase()) {
+          console.error("asset integrity mismatch", asset.id);
+          return reply(fail(502, "Stored asset failed integrity verification"));
+        }
+        return reply(new Response(bytes as BodyInit, { status: 200, headers }));
       }
 
       // ---- Developer binary assets (migration 0017 + R2 PACKAGES) -----
@@ -3889,9 +4358,11 @@ export default {
             "SELECT id, suspended_at FROM users WHERE email = ?",
           ).bind(email).first<{ id: string; suspended_at: string | null }>();
           if (user && !user.suspended_at) {
-            // Only the token hash is stored. Email delivery is NOT
-            // implemented yet (no provider configured), so the token is
-            // created for when delivery lands but never returned here.
+            // Only the token hash is stored; the token is never
+            // returned here. Email is sent only when the owner has
+            // enabled it (EMAIL_ENABLED="true" + provider config, see
+            // email-captcha.ts); while disabled this route behaves
+            // exactly as before and no email is sent.
             const token = newSessionToken();
             const expires = new Date(Date.now() + 3600_000).toISOString();
             await env.DB.batch([
@@ -3904,6 +4375,26 @@ export default {
                    (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, ?)`,
               ).bind(newId(), user.id, await hashToken(token), expires),
             ]);
+            if (resolveEmailConfig(env).enabled) {
+              const account = await env.DB.prepare(
+                "SELECT email FROM users WHERE id = ?",
+              ).bind(user.id).first<{ email: string }>();
+              if (account) {
+                const origin = env.ALLOWED_ORIGIN
+                  ?? "https://gameverse-website.pages.dev";
+                const sent = await sendEmail(env, {
+                  to: account.email,
+                  subject: "Reset your GameVerse password",
+                  text: `Reset your GameVerse password:\n`
+                    + `${origin}/reset-password?token=${token}\n`
+                    + "The link expires in 60 minutes and can be used "
+                    + "once. If you did not request it, ignore this email.",
+                });
+                if (!sent.ok) {
+                  console.error("forgot-password email failed", sent.reason);
+                }
+              }
+            }
           }
         }
         // Always the same generic response: no account enumeration.

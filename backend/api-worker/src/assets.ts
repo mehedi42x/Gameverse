@@ -201,3 +201,186 @@ export function publicAsset(r: GameAssetRow) {
     createdAt: r.created_at,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Asset references from published scenes / package manifests.
+//
+// A developer deploy may reference already-uploaded game_assets from
+// `manifest.assetRefs` and/or `scene.assetRefs`: an array of
+// { assetId?, sha256?, name? } with at least one of assetId/sha256.
+// References are validated at deploy AND publish against game_assets:
+// the row must exist, belong to the SAME game (foreign or unknown refs
+// are rejected, never silently dropped), and id/sha256/name must agree
+// when several are given. The runtime then downloads bytes from
+// GET /api/games/:gameId/assets/:assetId/download and verifies them
+// against the sha256 in the ref / x-content-sha256 header.
+// ---------------------------------------------------------------------------
+
+export const MAX_ASSET_REFS = 200;
+const SHA256_RE = /^[0-9a-f]{64}$/;
+
+export interface AssetRef {
+  assetId: string | null;
+  sha256: string | null;
+  name: string | null;
+}
+
+export interface ResolvedAssetRef extends AssetRef {
+  assetId: string;
+  sha256: string;
+  name: string;
+  kind: string;
+  contentType: string;
+  sizeBytes: number;
+  downloadUrl: string;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Extract + shape-validate assetRefs from a manifest and/or scene
+ * object (either may be null/undefined). Additive: absent assetRefs
+ * means no references and existing deploys are unaffected.
+ */
+export function extractAssetRefs(
+  manifest: unknown, scene: unknown,
+): { ok: true; refs: AssetRef[] } | { ok: false; reason: string } {
+  const refs: AssetRef[] = [];
+  const seen = new Set<string>();
+  for (const [label, doc] of [["manifest", manifest], ["scene", scene]] as const) {
+    if (!isRecord(doc) || doc.assetRefs === undefined) continue;
+    if (!Array.isArray(doc.assetRefs)) {
+      return { ok: false, reason: `${label}.assetRefs must be an array` };
+    }
+    if (doc.assetRefs.length > MAX_ASSET_REFS) {
+      return { ok: false,
+        reason: `${label}.assetRefs has over ${MAX_ASSET_REFS} entries` };
+    }
+    for (const [i, raw] of doc.assetRefs.entries()) {
+      const at = `${label}.assetRefs[${i}]`;
+      if (!isRecord(raw)) return { ok: false, reason: `${at} must be an object` };
+      const assetId = raw.assetId ?? raw.id ?? null;
+      const sha256 = typeof raw.sha256 === "string"
+        ? raw.sha256.toLowerCase() : raw.sha256 ?? null;
+      const name = raw.name ?? null;
+      if (assetId !== null && (typeof assetId !== "string"
+        || assetId.length < 1 || assetId.length > 128)) {
+        return { ok: false, reason: `${at}.assetId must be a string of 1-128 characters` };
+      }
+      if (sha256 !== null && (typeof sha256 !== "string" || !SHA256_RE.test(sha256))) {
+        return { ok: false, reason: `${at}.sha256 must be 64 lowercase hex characters` };
+      }
+      if (name !== null && (typeof name !== "string"
+        || name.length < 1 || name.length > 256)) {
+        return { ok: false, reason: `${at}.name must be a string of 1-256 characters` };
+      }
+      if (assetId === null && sha256 === null) {
+        return { ok: false, reason: `${at} must give assetId and/or sha256` };
+      }
+      const ref: AssetRef = {
+        assetId: assetId as string | null,
+        sha256: sha256 as string | null,
+        name: name as string | null,
+      };
+      const key = `${ref.assetId ?? ""}|${ref.sha256 ?? ""}`;
+      if (!seen.has(key)) { seen.add(key); refs.push(ref); }
+    }
+  }
+  if (refs.length > MAX_ASSET_REFS) {
+    return { ok: false, reason: `assetRefs has over ${MAX_ASSET_REFS} entries` };
+  }
+  return { ok: true, refs };
+}
+
+/**
+ * Resolve refs against candidate game_assets rows (rows matching any
+ * ref id/sha, from any game, so foreign refs are detected as foreign
+ * rather than unknown). Every ref must resolve to a row of `gameId`.
+ */
+export function resolveAssetRefs(
+  refs: AssetRef[], rows: GameAssetRow[], gameId: string,
+): { ok: true; resolved: ResolvedAssetRef[] }
+  | { ok: false; reason: string } {
+  const resolved: ResolvedAssetRef[] = [];
+  for (const ref of refs) {
+    const byId = ref.assetId
+      ? rows.find((r) => r.id === ref.assetId) : undefined;
+    const bySha = ref.sha256
+      ? rows.filter((r) => r.sha256.toLowerCase() === ref.sha256)
+      : [];
+    const row = byId ?? bySha.find((r) => r.game_id === gameId) ?? bySha[0];
+    const label = ref.assetId ?? ref.sha256 ?? "(empty)";
+    if (!row) {
+      return { ok: false,
+        reason: `assetRef ${label} does not match any uploaded asset` };
+    }
+    if (row.game_id !== gameId) {
+      return { ok: false,
+        reason: `assetRef ${label} belongs to a different game` };
+    }
+    if (ref.sha256 && row.sha256.toLowerCase() !== ref.sha256) {
+      return { ok: false,
+        reason: `assetRef ${label} sha256 does not match the uploaded asset` };
+    }
+    if (ref.name && row.name !== ref.name) {
+      return { ok: false,
+        reason: `assetRef ${label} name does not match the uploaded asset` };
+    }
+    resolved.push({
+      assetId: row.id,
+      sha256: row.sha256.toLowerCase(),
+      name: row.name,
+      kind: row.kind,
+      contentType: row.content_type,
+      sizeBytes: row.size_bytes,
+      downloadUrl: `/api/games/${gameId}/assets/${row.id}/download`,
+    });
+  }
+  return { ok: true, resolved };
+}
+
+const ALLOWED_DOWNLOAD_CONTENT_TYPES = new Set(
+  Object.values(ASSET_CONTENT_TYPES));
+
+/**
+ * Guards before serving stored bytes: row metadata must still describe
+ * an allowed asset of this game (defense against tampered rows).
+ */
+export function validateAssetDownloadRow(
+  row: GameAssetRow, gameId: string,
+): string | null {
+  if (row.game_id !== gameId) return "asset belongs to a different game";
+  if (!SHA256_RE.test(row.sha256.toLowerCase())) return "asset sha256 is invalid";
+  if (!Number.isInteger(row.size_bytes) || row.size_bytes < 1
+    || row.size_bytes > MAX_ASSET_BYTES) {
+    return "asset size is outside the supported range";
+  }
+  if (!ALLOWED_DOWNLOAD_CONTENT_TYPES.has(row.content_type)) {
+    return "asset content type is not allowed";
+  }
+  if (!row.r2_key.startsWith(`assets/${encodeURIComponent(gameId)}/`)) {
+    return "asset storage key is invalid";
+  }
+  return null;
+}
+
+/** Response headers for an asset download (hash + etag for verification). */
+export function assetDownloadHeaders(
+  row: GameAssetRow, opts: { publicRead: boolean },
+): Record<string, string> {
+  const filename = (row.name.split("/").pop() ?? "asset")
+    .replace(/[^A-Za-z0-9._-]/g, "_");
+  return {
+    "content-type": row.content_type,
+    "content-length": String(row.size_bytes),
+    "content-disposition": `inline; filename="${filename}"`,
+    "x-content-sha256": row.sha256.toLowerCase(),
+    etag: `"${row.sha256.toLowerCase()}"`,
+    // Content-addressed bytes never change: public assets may be cached
+    // hard; owner-only (unpublished) assets must not be shared-cached.
+    "cache-control": opts.publicRead
+      ? "public, max-age=31536000, immutable"
+      : "private, no-store",
+  };
+}
