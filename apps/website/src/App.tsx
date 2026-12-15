@@ -188,7 +188,7 @@ export default function App() {
                   <a href="/wallet" onClick={link("/wallet")}>Wallet</a>
                   <a href="/developer" onClick={link("/developer")}>Developer</a>
                   {user.isAdmin &&
-                    <a href="/admin" onClick={link("/admin")}>Admin</a>}
+                    <a href="/admin.html">Admin</a>}
                   <button onClick={logout}>Log out</button>
                 </div>
               )}
@@ -217,7 +217,7 @@ export default function App() {
               <a href="/profile" onClick={link("/profile")}>Profile ({user.username})</a>
               <a href="/wallet" onClick={link("/wallet")}>Wallet</a>
               <a href="/developer" onClick={link("/developer")}>Developer</a>
-              {user.isAdmin && <a href="/admin" onClick={link("/admin")}>Admin</a>}
+              {user.isAdmin && <a href="/admin.html">Admin</a>}
               <button className="drawerBtn" onClick={logout}>Log out</button>
             </>) : (<>
               <a href="/login" onClick={link("/login")}>Log in</a>
@@ -245,7 +245,7 @@ export default function App() {
         {path.startsWith("/users/") &&
           <PublicProfile username={decodeURIComponent(path.slice("/users/".length))}
             go={go} />}
-        {path === "/admin" && <Admin user={user} go={go} />}
+        {path === "/admin" && <AdminRedirect />}
         {path.startsWith("/developer") &&
           <Developer user={user} setUser={setUser} go={go} path={path} />}
         {path === "/about" && <Static title="About GameVerse" body="GameVerse is a user-generated gaming platform. Create and publish games from this website; play them in the Android app with the protected Boy and Girl characters, server-authoritative multiplayer, proximity voice and room chat. One account works for both playing and developing — there are no built-in games, every game is deployed and published by a developer account." />}
@@ -1071,6 +1071,20 @@ function looseText(row: LooseRow, keys: string[]): string {
     .map(String).join(" · ");
 }
 
+/** Admin is a separate webpage now (admin.html / src/admin.tsx). */
+function AdminRedirect() {
+  useEffect(() => { window.location.replace("/admin.html"); }, []);
+  return (
+    <section className="page narrow center">
+      <h1>Admin</h1>
+      <p className="muted">The admin panel has moved to its own page.</p>
+      <p><a className="btn" href="/admin.html">Open GameVerse Admin</a></p>
+    </section>
+  );
+}
+
+// Superseded by the standalone admin webpage (src/admin.tsx); kept unused
+// for reference/rollback. Do not route to it.
 function Admin({ user, go }: { user: ApiUser | null; go: (p: string) => void }) {
   const [stats, setStats] = useState<ApiAdminStats | null>(null);
   const [statsErr, setStatsErr] = useState("");

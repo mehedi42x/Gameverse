@@ -54,8 +54,9 @@ const TOKEN_KEY = "gv_token";
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 const setToken = (t: string | null) => t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY);
 
-const ECONOMY = (import.meta.env.VITE_ECONOMY_URL as string | undefined)
-  ?? "https://gameverse-economy.vid0.workers.dev";
+// Single backend: economy routes are served by gameverse-api itself
+// (the standalone gameverse-economy Worker is deprecated).
+const ECONOMY = API;
 
 export class ApiError extends Error {
   code?: string; status?: number;
@@ -172,7 +173,7 @@ export const api = {
   adminAudit: () => call<{ logs: LooseRow[] }>("/api/admin/audit"),
 };
 
-// ---- GV Economy (separate Worker, same session token) ---------------------
+// ---- GV Economy (same single backend + session token as the API) ----------
 export type Row = Record<string, string | number | null>;
 const eco = <T>(path: string, init: RequestInit = {}) => call<T>(path, init, ECONOMY);
 const post = (body: unknown): RequestInit =>
