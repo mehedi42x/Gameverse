@@ -176,3 +176,52 @@ test("scene is served only after publish; republish supersedes old version", asy
   const list = await call("GET", "/api/developer/games/g1/versions", owner);
   assert.equal(list.data.versions.length, 2);
 });
+
+const goodScene3d = {
+  format: "3d",
+  spawn: { x: 0, y: 10, z: -2 },
+  platforms: [
+    { x: 0, y: 8.8, z: 0, w: 9, d: 9, h: 1.2, color: "#7c5cff" },
+    { x: 1, y: 9.4, z: 9, w: 4, d: 4, h: 1.2 },
+  ],
+  checkpoints: [{ x: 1, y: 10.6, z: 9 }],
+  finish: { x: 1, y: 10.6, z: 9, w: 5, d: 5, h: 4 },
+  voidY: -20,
+};
+
+test("3D scene validation: accepts format 3d, rejects invalid 3D shapes", () => {
+  assert.equal(validateScene(goodScene3d), null);
+  assert.equal(validateScene({ ...goodScene3d,
+    platforms: Array(1400).fill(goodScene3d.platforms[0]),
+    checkpoints: Array(27).fill({ x: 0, y: 10, z: 0 }) }), null); // long 3D course
+  assert.match(validateScene({ ...goodScene3d, format: "4d" })!, /format/);
+  assert.match(validateScene({ ...goodScene3d, spawn: { x: 0, y: 10 } })!, /spawn/);
+  assert.match(validateScene({ ...goodScene3d,
+    platforms: [{ x: 0, y: 0, w: 4, h: 1 }] })!, /platforms\[0\].*z, w, d, h/);
+  assert.match(validateScene({ ...goodScene3d,
+    platforms: [{ x: 0, y: 0, z: 0, w: 4, d: 0, h: 1 }] })!, /platforms\[0\]/);
+  assert.match(validateScene({ ...goodScene3d,
+    platforms: [{ x: 0, y: 0, z: 2e6, w: 4, d: 4, h: 1 }] })!, /platforms\[0\]/);
+  assert.match(validateScene({ ...goodScene3d,
+    checkpoints: [{ x: 0, y: 0 }] })!, /checkpoints\[0\]/);
+  assert.match(validateScene({ ...goodScene3d,
+    finish: { x: 0, y: 0, w: 5, h: 4 } })!, /finish/);
+  // Legacy 2D scenes (no format) still accepted.
+  assert.equal(validateScene(goodScene), null);
+});
+
+test("deploy + publish a 3D scene end to end", async () => {
+  const { owner, call } = await setup();
+  const bad = await call("POST", "/api/developer/games/g1/versions", owner,
+    { version: "3.0.0", scene: { ...goodScene3d, platforms: [{ x: 0, y: 0, w: 1, h: 1 }] } });
+  assert.equal(bad.status, 400);
+  const ok = await call("POST", "/api/developer/games/g1/versions", owner,
+    { version: "3.0.0", scene: goodScene3d });
+  assert.equal(ok.status, 201);
+  await call("POST", "/api/developer/games/g1/publish", owner,
+    { versionId: ok.data.version.id });
+  const scene = await call("GET", "/api/games/g1/scene");
+  assert.equal(scene.status, 200);
+  assert.equal(scene.data.scene.format, "3d");
+  assert.equal(scene.data.scene.platforms[0].d, 9);
+});
