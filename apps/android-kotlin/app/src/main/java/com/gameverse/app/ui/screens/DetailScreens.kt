@@ -25,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.gameverse.app.core.AppConfig
@@ -41,6 +43,7 @@ fun AuthScreen(state: AppState) {
     var email by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var mfaCode by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -83,12 +86,27 @@ fun AuthScreen(state: AppState) {
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth(),
         )
+        if (!registerMode) {
+            // Optional and only sent when filled in. The backend does not
+            // enforce MFA yet; the field is ready for accounts that enable
+            // an authenticator once server-side MFA lands.
+            OutlinedTextField(
+                value = mfaCode,
+                onValueChange = { input ->
+                    mfaCode = input.filter { it.isDigit() }.take(8)
+                },
+                label = { Text("Authenticator code (if enabled)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         Button(
             onClick = {
                 if (registerMode) {
                     state.register(email, username, password)
                 } else {
-                    state.login(email, password)
+                    state.login(email, password, mfaCode.ifBlank { null })
                 }
             },
             enabled = !state.loading && email.isNotBlank() && password.isNotBlank() &&
