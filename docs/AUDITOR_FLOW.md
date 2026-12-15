@@ -35,6 +35,61 @@ the auditor repo works with just the workflow + that one script.
 4. Keep the auditor repo free of any other secrets, deploy keys, or
    write-capable tokens. Do not add `pull_request_target` workflows.
 
+## Studio submission (website)
+
+GameVerse Studio (`apps/website/src/studio.tsx`, audit panel under the
+code editor) offers two ways to submit source for the selected game.
+Both are owner + developer only, use the normal session token, and hit
+the same endpoint:
+
+```http
+POST /api/developer/games/:id/audit/submit
+{ "sourceUrl": "https://github.com/owner/repo/archive/refs/heads/main.zip" }
+```
+```http
+POST /api/developer/games/:id/audit/submit
+{ "archiveBase64": "<base64 of the raw .zip/.tar.gz bytes>",
+  "archiveName": "source.zip" }
+```
+
+- **URL submit** (existing): https only, host allowlist `github.com` /
+  `codeload.github.com` / `raw.githubusercontent.com`, enforced in the
+  client and again on the backend (`validateAuditSourceUrl`).
+- **Archive upload** (Studio client): file input accepts `.zip` and
+  `.tar.gz` only, capped at **10 MB on the client** before base64
+  encoding; the client also checks magic bytes (zip `PK\x03\x04` /
+  `PK\x05\x06`, gzip `\x1f\x8b`) so a renamed file is rejected before
+  upload. The client cap is UX only — the backend re-validates decoded
+  size (10 MiB), strict base64, magic bytes and extension agreement
+  (`decodeAuditArchive`), stores the archive in private R2 (PACKAGES,
+  migration 0021), and hands the workflow a backend download URL with a
+  short-lived HMAC token as `source_url` — never a public/signed R2
+  URL, and the R2 key is never exposed in API views. The workflow
+  itself still only ever downloads an https archive (50 MB cap there).
+  Job/report views expose `sourceKind`, `sourceName`, `sourceFormat`,
+  `sourceSizeBytes`, `sourceSha256`, `hasArchive`.
+- **Honest disabled state**: while `GITHUB_AUDITOR_TOKEN` /
+  `AUDITOR_CALLBACK_SECRET` are unset, responses carry
+  `enabled: false` and jobs are `queued_disabled`. Studio shows a
+  warning banner and per-job wording that the submission was recorded
+  but **not audited** — never a pass. `GET /api/developer/audit/status`
+  and the reports list both expose `enabled`.
+- **Progress UI**: stages (Submitted → Queued → Auditor running →
+  Report) are derived only from the job status
+  (`queued_disabled|queued|dispatched|dispatch_failed|running|
+  completed|failed`) plus the `tools[]` array from the callback; there
+  is no live per-stage feed, so tool detail appears when the callback
+  lands. Studio polls the reports list every 15 s while a job is
+  queued/dispatched/running and stops at a terminal status.
+- **Report detail**: severity-count chips (report `severityCounts` when
+  sent, else counted from `findings[]`), per-tool status chips
+  (completed/skipped/failed + finding counts + reason), and a findings
+  list (severity, title, `file_path:start_line`, tool/rule, detail).
+  All values render as plain text, never HTML. Skipped/failed tools are
+  called out as "not a full pass" when no verdict is present; a
+  completed audit with zero findings is worded as "nothing blocking
+  found", not "safe".
+
 ## Trigger
 
 The backend (or a human) dispatches the workflow:
@@ -155,6 +210,12 @@ python3 audit/scripts/audit-source.py audit-local --root <dir> --out-dir <out>
 
 ## Honest limitations
 
+- Archive upload needs migration 0021 applied and the PACKAGES R2
+  binding live; until then the backend cannot store archives and Studio
+  surfaces the server rejection as "nothing was queued" — it does not
+  fake a queued job. The Studio client cap (10 MB, .zip/.tar.gz only)
+  is stricter than the backend decoder, which also recognises
+  tar/tar.bz2/tar.xz magic bytes.
 - Not yet run on GitHub: pinned binary versions/asset names, apt package
   names, freshclam, and each tool's CLI flags are as documented upstream
   but must be verified on the first real dispatch. Failures degrade to
