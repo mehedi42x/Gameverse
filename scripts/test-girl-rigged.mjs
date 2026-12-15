@@ -8,7 +8,7 @@ const start = html.indexOf("var girlRig =");
 const end = html.indexOf("function drawCharacter(remote){");
 assert(start > 0 && end > start, "girl runtime block present");
 const block = html.slice(start, end);
-assert(block.includes("boneMat") && block.includes("OES_texture_float"), "GPU skinning shader");
+assert(block.includes("boneMat") && block.includes("cpuSkin") && block.includes("girl-rigged.bin"), "GPU+CPU skinning fallback");
 assert(html.includes("drawGirlRigged(mvp"), "rigged draw wired");
 assert(html.includes("queueGirlRigged("), "queue wired");
 
@@ -25,9 +25,9 @@ const tex = fs.statSync(new URL("../apps/android/www/assets/girl-rigged.webp", i
 assert(tex.size > 50000 && tex.size < 400000, "texture size sane: " + tex.size);
 
 // Eval pose code with stubs; loadGirlRig/fetch not exercised.
-const fn = new Function("gl", "ctxLost", block + `
+const fn = new Function("gl", "ctxLost", "window", block + `
   return { girlRig, queueGirlRigged, girlClipPose };`);
-const { girlRig, queueGirlRigged } = fn(null, false);
+const { girlRig, queueGirlRigged } = fn(null, false, {XMLHttpRequest:function(){this.open=function(){};this.send=function(){this.onerror&&this.onerror();};}});
 function sec(name, Type) {
   const s = head.sections[name];
   return new Type(ab, s[0], s[1] / Type.BYTES_PER_ELEMENT);
