@@ -497,8 +497,8 @@ function validateSceneFarming(farming: unknown): string | null {
     }
     if (raw.land !== undefined
       && (typeof raw.land !== "number" || !Number.isInteger(raw.land)
-        || raw.land < 0 || raw.land > 5)) {
-      return `${at}.land must be an integer between 0 and 5`;
+        || raw.land < 0 || raw.land > PLATFORM.maxPlayersPerRoom - 1)) {
+      return `${at}.land must be an integer between 0 and ${PLATFORM.maxPlayersPerRoom - 1}`;
     }
     if (raw.localId !== undefined && !idOk(raw.localId)) {
       return `${at}.localId must be a string of 1-64 characters`;
@@ -510,7 +510,7 @@ function validateSceneFarming(farming: unknown): string | null {
     if (typeof mp.enabled !== "boolean") {
       return "scene.farming.multiplayer.enabled must be a boolean";
     }
-    for (const [key, max] of [["maxPlayers", 6], ["lands", 6],
+    for (const [key, max] of [["maxPlayers", PLATFORM.maxPlayersPerRoom], ["lands", PLATFORM.maxPlayersPerRoom],
         ["plotsPerLand", 64]] as const) {
       if (mp[key] !== undefined
         && (typeof mp[key] !== "number" || !Number.isInteger(mp[key])
@@ -982,16 +982,45 @@ async function inVoiceLobby(env: Env, gameId: string, roomId: string,
 
 
 // ---------------------------------------------------------------------------
-// Multiplayer lobbies (migration 0011): max 6 players per lobby, each
-// member owns land slot 0-5. Join fills the fullest lobby with space
-// first (20 online => 6/6/6/2); a new player goes straight into a
-// lobby with space. Rebalance on join/leave/heartbeat: when a lobby
-// has space and a SMALLER lobby exists, players move from the smallest
-// lobby into the fuller one (with their land/save) — e.g. 4+2 -> 6.
-// The "smaller source" rule keeps it stable (4+6 never ping-pongs).
+// Multiplayer lobbies (migration 0011): lobby size is DEVELOPER-
+// controlled, never hardcoded. Capacity = clamp(developer setting,
+// 1, PLATFORM.maxPlayersPerRoom=50), read from the published scene's
+// farming.multiplayer.maxPlayers, else the version manifest's
+// maxPlayers, else games.max_players (dashboard/Studio setting).
+// FarmVerse's developer setting is 6 (6 lands); another game may use
+// 1 (solo lobbies), 12, 50, ... Each member owns slot 0..capacity-1.
+// Join fills the fullest lobby with space first (capacity 6, 20
+// online => 6/6/6/2); a new player goes straight into a lobby with
+// space. Rebalance on join/leave/heartbeat: when a lobby has space
+// and a SMALLER lobby exists, players move from the smallest lobby
+// into the fuller one (with their land/save) — e.g. 4+2 -> 6 at
+// capacity 6. The "smaller source" rule keeps it stable (a fuller
+// lobby never pulls from an equal/larger one, so no ping-pong).
 // Presence expires after 15s without heartbeat, freeing the slot.
 // ---------------------------------------------------------------------------
-export const LOBBY_CAPACITY = 6;
+export function clampLobbyCapacity(v: unknown): number {
+  const n = typeof v === "number" && Number.isFinite(v) ? Math.floor(v) : NaN;
+  return Number.isNaN(n) ? 1
+    : Math.max(1, Math.min(PLATFORM.maxPlayersPerRoom, n));
+}
+const declaredMaxPlayers = (v: unknown): number | null =>
+  typeof v === "number" && Number.isInteger(v) && v >= 1
+    ? clampLobbyCapacity(v) : null;
+/** Developer-declared lobby size from a version's scene/manifest JSON. */
+export function declaredLobbyCapacity(
+  sceneJson: string | null, manifestJson: string | null,
+): number | null {
+  try {
+    const scene = sceneJson ? JSON.parse(sceneJson) : null;
+    const fromScene = declaredMaxPlayers(
+      scene?.farming?.multiplayer?.maxPlayers);
+    if (fromScene !== null) return fromScene;
+  } catch { /* fall through to manifest */ }
+  try {
+    const manifest = manifestJson ? JSON.parse(manifestJson) : null;
+    return declaredMaxPlayers(manifest?.maxPlayers);
+  } catch { return null; }
+}
 export const LOBBY_STALE_MS = 15_000;
 interface LobbyMemberRow {
   game_id: string; lobby_id: string; user_id: string; slot: number;
@@ -1011,8 +1040,9 @@ async function lobbyExpire(env: Env, gameId: string, now: number): Promise<void>
 }
 /** Deterministic merge; returns members with moves applied + persisted. */
 export async function lobbyRebalance(
-  env: Env, gameId: string, members: LobbyMemberRow[],
+  env: Env, gameId: string, members: LobbyMemberRow[], capacity: number,
 ): Promise<LobbyMemberRow[]> {
+  capacity = clampLobbyCapacity(capacity);
   for (let guard = 0; guard < 64; guard++) {
     const groups = new Map<string, LobbyMemberRow[]>();
     for (const m of members) {
@@ -1023,13 +1053,13 @@ export async function lobbyRebalance(
     const sorted = [...groups.entries()]
       .map(([id, ms]) => ({ id, ms: ms.slice().sort((a, b) => a.slot - b.slot) }))
       .sort((a, b) => b.ms.length - a.ms.length || (a.id < b.id ? -1 : 1));
-    const target = sorted.find((g) => g.ms.length < LOBBY_CAPACITY);
+    const target = sorted.find((g) => g.ms.length < capacity);
     if (!target) break;
     const source = sorted[sorted.length - 1];
     // Only pull from a strictly smaller lobby: fills the fuller lobby
     // first and can never oscillate (4+2->6, 5+3->6+2, 4+6 stays).
     if (source.id === target.id || source.ms.length >= target.ms.length) break;
-    const space = LOBBY_CAPACITY - target.ms.length;
+    const space = capacity - target.ms.length;
     const moving = source.ms.slice(0, Math.min(space, source.ms.length));
     const used = new Set(target.ms.map((m) => m.slot));
     for (const m of moving) {
@@ -1046,13 +1076,13 @@ export async function lobbyRebalance(
   }
   return members;
 }
-function lobbyState(members: LobbyMemberRow[], userId: string) {
+function lobbyState(members: LobbyMemberRow[], userId: string, capacity: number) {
   const me = members.find((m) => m.user_id === userId);
   if (!me) return null;
   return {
     lobbyId: me.lobby_id,
     slot: me.slot,
-    capacity: LOBBY_CAPACITY,
+    capacity: clampLobbyCapacity(capacity),
     members: members
       .filter((m) => m.lobby_id === me.lobby_id)
       .sort((a, b) => a.slot - b.slot)
@@ -1225,7 +1255,8 @@ export default {
         const err = validateGameTitle(b.title);
         if (err) return reply(fail(400, err));
         const maxPlayers = typeof b.maxPlayers === "number" ? b.maxPlayers : 20;
-        if (maxPlayers < 1 || maxPlayers > PLATFORM.maxPlayersPerRoom) {
+        if (!Number.isInteger(maxPlayers) || maxPlayers < 1
+            || maxPlayers > PLATFORM.maxPlayersPerRoom) {
           return reply(fail(400, `maxPlayers must be 1-${PLATFORM.maxPlayersPerRoom}`));
         }
         const id = newId();
@@ -1472,9 +1503,10 @@ export default {
           return reply(fail(400, "versionId is required"));
         }
         const version = await env.DB.prepare(
-          "SELECT id, game_id, version, status, scene_json FROM game_versions WHERE id = ?",
+          "SELECT id, game_id, version, status, scene_json, manifest_json FROM game_versions WHERE id = ?",
         ).bind(b.versionId).first<{ id: string; game_id: string; version: string;
-          status: string; scene_json: string | null }>();
+          status: string; scene_json: string | null;
+          manifest_json: string | null }>();
         if (!version || version.game_id !== game.id) {
           return reply(fail(404, "Version not found for this game"));
         }
@@ -1489,8 +1521,12 @@ export default {
             "UPDATE game_versions SET status = 'published', published_at = datetime('now') WHERE id = ?",
           ).bind(version.id),
           env.DB.prepare(
-            "UPDATE games SET status = 'published', current_version_id = ?, updated_at = datetime('now') WHERE id = ?",
-          ).bind(version.id, game.id),
+            `UPDATE games SET status = 'published', current_version_id = ?,
+               max_players = COALESCE(?, max_players),
+               updated_at = datetime('now') WHERE id = ?`,
+          ).bind(version.id,
+            declaredLobbyCapacity(version.scene_json, version.manifest_json),
+            game.id),
         ]);
         if (version.scene_json) {
           await putPackageToR2(env, game.id, version.version, version.scene_json);
@@ -1713,10 +1749,10 @@ export default {
           return reply(fail(400, "versionId is required"));
         }
         const version = await env.DB.prepare(
-          "SELECT id, game_id, version, status, scene_json FROM game_versions WHERE id = ?",
+          "SELECT id, game_id, version, status, scene_json, manifest_json FROM game_versions WHERE id = ?",
         ).bind(b.versionId)
           .first<{ id: string; game_id: string; version: string; status: string;
-            scene_json: string | null }>();
+            scene_json: string | null; manifest_json: string | null }>();
         if (!version || version.game_id !== game.id) {
           return reply(fail(404, "Version not found for this game"));
         }
@@ -1733,8 +1769,12 @@ export default {
             "UPDATE game_versions SET status = 'published', published_at = datetime('now') WHERE id = ?",
           ).bind(version.id),
           env.DB.prepare(
-            "UPDATE games SET status = 'published', current_version_id = ?, updated_at = datetime('now') WHERE id = ?",
-          ).bind(version.id, game.id),
+            `UPDATE games SET status = 'published', current_version_id = ?,
+               max_players = COALESCE(?, max_players),
+               updated_at = datetime('now') WHERE id = ?`,
+          ).bind(version.id,
+            declaredLobbyCapacity(version.scene_json, version.manifest_json),
+            game.id),
           env.DB.prepare(
             `INSERT INTO package_validation_logs (id, game_id, version_id, result, detail)
              VALUES (?, ?, ?, 'rollback', ?)`,
@@ -1821,15 +1861,30 @@ export default {
       }
 
 
-      // ---- Multiplayer lobbies: 6 players, land slot per member ------
+      // ---- Multiplayer lobbies: developer-set size (1-50) ------
       const lobbyMatch = /^\/api\/games\/([^/]+)\/lobby\/(join|heartbeat|leave|members)$/.exec(path);
       if (lobbyMatch) {
         const gameId = lobbyMatch[1], action = lobbyMatch[2];
         const user = await currentUser(req, env);
         if (!user) return reply(fail(401, "Not signed in"));
-        if (!(await publishedGame(env, gameId))) {
+        const lobbyGame = await env.DB.prepare(
+          `SELECT g.id, g.status, g.max_players,
+                  v.scene_json, v.manifest_json
+             FROM games g
+             LEFT JOIN game_versions v ON v.id = g.current_version_id
+            WHERE g.id = ?`,
+        ).bind(gameId).first<{ id: string; status: string;
+          max_players: number; scene_json: string | null;
+          manifest_json: string | null }>();
+        if (!lobbyGame || lobbyGame.status !== "published") {
           return reply(fail(404, "Game not found or not published"));
         }
+        // Developer-controlled lobby size: scene declaration wins
+        // (FarmVerse = 6 lands), then manifest, then the dashboard /
+        // Studio games.max_players setting. Clamped to 1-50.
+        const capacity = declaredLobbyCapacity(
+          lobbyGame.scene_json, lobbyGame.manifest_json)
+          ?? clampLobbyCapacity(lobbyGame.max_players);
         const now = Date.now();
         await lobbyExpire(env, gameId, now);
         if (action === "join" && req.method === "POST") {
@@ -1860,7 +1915,7 @@ export default {
             ).bind(gameId).all<{ id: string }>();
             const known = (lobbyRows ?? []).map((r) => r.id);
             let lobbyId = known
-              .filter((id) => (counts.get(id) ?? 0) > 0 && (counts.get(id) ?? 0) < LOBBY_CAPACITY)
+              .filter((id) => (counts.get(id) ?? 0) > 0 && (counts.get(id) ?? 0) < capacity)
               .sort((a, b2) => (counts.get(b2) ?? 0) - (counts.get(a) ?? 0)
                 || (a < b2 ? -1 : 1))[0]
               ?? known.find((id) => !(counts.get(id) ?? 0));
@@ -1890,8 +1945,8 @@ export default {
               row.last_seen).run();
             members.push(row);
           }
-          members = await lobbyRebalance(env, gameId, members);
-          return reply(json({ ok: true, ...lobbyState(members, user.id) }));
+          members = await lobbyRebalance(env, gameId, members, capacity);
+          return reply(json({ ok: true, ...lobbyState(members, user.id, capacity) }));
         }
         if (action === "heartbeat" && req.method === "POST") {
           const b = await body(req);
@@ -1908,13 +1963,13 @@ export default {
              WHERE game_id = ? AND user_id = ?`,
           ).bind(me.x, me.y, me.z, me.rot, me.character, now,
             gameId, user.id).run();
-          members = await lobbyRebalance(env, gameId, members);
-          return reply(json({ ok: true, ...lobbyState(members, user.id) }));
+          members = await lobbyRebalance(env, gameId, members, capacity);
+          return reply(json({ ok: true, ...lobbyState(members, user.id, capacity) }));
         }
         if (action === "members" && req.method === "GET") {
           let members = await lobbyAllMembers(env, gameId);
-          members = await lobbyRebalance(env, gameId, members);
-          const st = lobbyState(members, user.id);
+          members = await lobbyRebalance(env, gameId, members, capacity);
+          const st = lobbyState(members, user.id, capacity);
           if (!st) return reply(fail(404, "Not in a lobby"));
           return reply(json({ ok: true, ...st }));
         }
@@ -1923,7 +1978,7 @@ export default {
             "DELETE FROM lobby_members WHERE game_id = ? AND user_id = ?",
           ).bind(gameId, user.id).run();
           const members = await lobbyAllMembers(env, gameId);
-          await lobbyRebalance(env, gameId, members);
+          await lobbyRebalance(env, gameId, members, capacity);
           return reply(json({ ok: true, left: true }));
         }
         return reply(fail(405, "Method not allowed"));
