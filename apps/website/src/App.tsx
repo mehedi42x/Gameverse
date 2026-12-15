@@ -69,7 +69,7 @@ export default function App() {
         {path === "/terms" && <Static title="Terms of Service" body="You are responsible for content you publish. You may not replace or modify the protected GameVerse character system, cheat, or abuse other players. Games and accounts that break the rules may be removed. Full terms will be published before public launch." />}
         {path === "/community-guidelines" && <Static title="Community Guidelines" body="Be kind. No harassment, hate, scams, or sharing personal information. Use block and report tools in game. Voice and chat are moderated; younger players get stricter communication settings." />}
         {!["/", "/games", "/download", "/login", "/register", "/forgot-password", "/dashboard",
-          "/profile", "/settings", "/about", "/help", "/privacy", "/terms", "/community-guidelines"]
+          "/profile", "/settings", "/wallet", "/about", "/help", "/privacy", "/terms", "/community-guidelines"]
           .includes(path) && !path.startsWith("/developer") && !path.startsWith("/games/") && (
           <section className="page"><h1>Not found</h1><p>That page does not exist.</p></section>
         )}
