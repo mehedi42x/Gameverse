@@ -187,3 +187,13 @@ Native bounds/isolation/SDK exact allowlist (ctest 6/6 Debug/Release/ASan+UBSan)
 
 ## Increment 2026-12-15
 MFA TOTP backend, package client-verify contract, admin Security dashboard, WASM module validation gate, Kotlin fail-closed hash. Migration 0016 not applied; no prod deploy. Remaining: apply 0016 + MFA UI enrollment, Ed25519 dual-signing, WASM runtime integration, device/load/payment/signing blockers.
+
+## Continue increment 2026-12-15
+Email/captcha disabled-by-default gating (flag+secret, no network when
+disabled, hashed single-use tokens, fail-closed Turnstile verify),
+asset download SHA-256-verified before serving + foreign-ref rejection
+at deploy/publish, glTF loader bounded/no-external-URI + protected
+character refusal, farm daily/decor server-priced + idempotent claim.
+api-worker 164/164, ctest 8/8 ASan/UBSan. Blockers unchanged: migrations
+0016-0018 not applied, email/captcha providers not chosen, WASM runtime,
+SFU/TURN, device/load tests, release signing. Prod readiness NOT declared.

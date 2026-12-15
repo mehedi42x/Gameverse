@@ -246,3 +246,14 @@ Phase7-16 increment (2026-12-15): Kotlin Compose shell expanded (5-tab screens, 
 - Admin Security dashboard UI consuming security events/risk/retention; website build passed.
 - Load scripts scripts/load (RoomCore sim 2/10/25/50, 0 rejects; simulation != production proof, WS mode not run).
 - Still blocked/needs owner/device/provider: prod deploy of 0016, Ed25519 signing secret, WASM runtime vendoring+benchmark, GLES device test, Kotlin compile/device, TURN/SFU, payments/payouts, release signing, 50-player prod load.
+
+## Continue increment 2026-12-15 (farm client/assets/glTF/audio/daily/email/staging)
+See docs/GAMEVERSE_CONTINUE_INCREMENT.md. Farm client now server-authority
+with honest save fallback; asset refs validated deploy/publish + verified
+download + client texture/sound runtime; native rigged glTF loader with
+protected Boy/Girl guard (CPU skinning, no rig asset yet) + native audio
+mixer (NullBackend); farm daily tasks + decorations server+client
+(migration 0018 not applied); email/captcha code disabled by default
+(503 until owner enables); staging wrangler env + runbook (no deploy).
+Verified: api-worker 164/164 + tsc, native ctest 8/8 ASan/UBSan,
+Android node --check. Not device-tested; nothing deployed.
