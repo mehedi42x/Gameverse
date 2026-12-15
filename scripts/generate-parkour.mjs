@@ -12,10 +12,10 @@
  * Spawn/checkpoint y is the player's feet height (standing on a pad top).
  *
  * Runtime physics (apps/android/www/index.html), units ~metres:
- *   walk 6.2 u/s, sprint 9 u/s, gravity 22 u/s^2, jump velocity 8.6 u/s,
+ *   walk 4.2 u/s, sprint 6 u/s, gravity 18 u/s^2, jump velocity 6.57 u/s,
  *   player AABB half-width 0.35, height 1.8.
- * Max jump height = 8.6^2/(2*22) = 1.68u.
- * Airtime to land `rise` higher: t = (8.6 + sqrt(8.6^2 - 2*22*rise))/22.
+ * Max jump height = 6.57^2/(2*18) = 1.20u.
+ * Airtime to land `rise` higher: t = (6.57 + sqrt(6.57^2 - 2*18*rise))/18.
  * Every jump is validated at WALK speed (no sprint needed) with margin:
  * edge-to-edge AABB gap (incl. lateral offset) <= 75% of max walk jump
  * distance at that rise, rise <= 70% of max jump height.
@@ -24,8 +24,8 @@ import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const WALK = 6.2, SPRINT = 9, GRAV = 22, JUMP = 8.6;
-const MAX_RISE = (JUMP * JUMP) / (2 * GRAV); // 1.68
+const WALK = 4.2, SPRINT = 6, GRAV = 18, JUMP = 6.57;
+const MAX_RISE = (JUMP * JUMP) / (2 * GRAV); // 1.20
 const TOTAL = 1400;
 const CHECKPOINT_EVERY = 50;
 const TOP_MIN = 0, TOP_MAX = 70;
