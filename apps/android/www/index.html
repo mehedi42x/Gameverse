@@ -104,11 +104,14 @@ input:focus{border-color:var(--vio)}
 #cv{display:block;width:100vw;height:100vh;background:#6baee8;touch-action:none}
 #hudCenter{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:6;display:flex;gap:8px;align-items:center;background:rgba(13,7,38,.55);backdrop-filter:blur(10px);border:1.5px solid rgba(168,85,247,.45);border-radius:999px;padding:7px 16px;color:#fff;font-size:13.5px;font-weight:800;pointer-events:none;white-space:nowrap}
 #hudCenter .sep{opacity:.45}
-.hudIconBtn{position:fixed;top:calc(10px + env(safe-area-inset-top));z-index:8;width:40px;height:40px;border-radius:50%;border:1.5px solid rgba(196,181,253,.55);background:rgba(23,16,56,.55);backdrop-filter:blur(10px);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 26px rgba(0,0,0,.4);transition:transform .15s ease,background .2s ease}
+.hudIconBtn{position:fixed;top:calc(10px + env(safe-area-inset-top));z-index:8;width:36px;height:36px;border-radius:50%;border:1.5px solid rgba(196,181,253,.55);background:rgba(23,16,56,.55);backdrop-filter:blur(10px);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 26px rgba(0,0,0,.4);transition:transform .15s ease,background .2s ease}
 .hudIconBtn:active{transform:scale(.9);background:rgba(124,58,237,.75)}
 .hudIconBtn svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 5px rgba(0,0,0,.55))}
 #chatBtn{left:calc(10px + env(safe-area-inset-left))}
-#micBtn{left:calc(56px + env(safe-area-inset-left))}
+#micBtn{left:calc(52px + env(safe-area-inset-left))}
+#speakerBtn{left:calc(94px + env(safe-area-inset-left))}
+#speakerBtn.muted{opacity:.75}
+#speakerBtn.muted:after{content:"";position:absolute;left:5px;right:5px;top:50%;height:3px;border-radius:99px;background:#f43f5e;transform:rotate(-45deg);box-shadow:0 1px 4px rgba(0,0,0,.6)}
 #micBtn.joining{border-color:#facc15;animation:gvPulse 1s ease-in-out infinite}
 #micBtn .micSlash{display:none}
 #micBtn.muted{opacity:.75}
@@ -165,9 +168,10 @@ input:focus{border-color:var(--vio)}
 .touch button{width:74px;height:74px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(124,58,237,.55);backdrop-filter:blur(6px);color:#fff;font-size:30px;font-weight:900;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 8px 26px rgba(124,58,237,.5)}
 .touch button:active{background:rgba(168,85,247,.9)}
 .poseRow{display:flex;gap:10px}
-.touch button.poseBtn{width:46px;height:46px;font-size:0;padding:3px;background:rgba(23,16,56,.55)}
-.touch button.poseBtn img{width:100%;height:100%;border-radius:50%;object-fit:cover;pointer-events:none}
-.touch button.poseBtn.on{border-color:#fde047;background:rgba(124,58,237,.85);box-shadow:0 0 0 2px rgba(253,224,71,.7),0 8px 22px rgba(124,58,237,.55)}
+.touch button.poseBtn{width:46px;height:46px;font-size:0;padding:5px;background:rgba(23,16,56,.28);border-color:rgba(255,255,255,.35);box-shadow:none;backdrop-filter:blur(3px)}
+.touch button.poseBtn img{width:100%;height:100%;border-radius:50%;object-fit:cover;pointer-events:none;opacity:.62;mix-blend-mode:screen}
+.touch button.poseBtn.on{border-color:rgba(253,224,71,.9);background:rgba(124,58,237,.42);box-shadow:0 0 0 2px rgba(253,224,71,.55)}
+.touch button.poseBtn.on img{opacity:.92}
 
 /* Button customization (Settings > Controls edit mode) */
 #btnEditOverlay{position:fixed;inset:0;z-index:28;display:none;background:rgba(5,2,20,.45);touch-action:none}
@@ -221,12 +225,14 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 .nearBtn:active{transform:scale(.93);background:rgba(124,58,237,.8)}
 .nearBtn .gvIcon{width:19px;height:19px}
 #nameplates{position:fixed;inset:0;z-index:5;pointer-events:none;overflow:hidden}
-.nameplate{position:absolute;transform:translate(-50%,-100%);padding:3px 10px;border-radius:999px;background:rgba(13,7,38,.62);border:1px solid rgba(196,181,253,.65);color:#fff;font-size:12px;font-weight:850;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.7);backdrop-filter:blur(4px)}
+.nameplate{position:absolute;left:0;top:0;will-change:transform;padding:3px 10px;border-radius:999px;background:rgba(13,7,38,.62);border:1px solid rgba(196,181,253,.65);color:#fff;font-size:12px;font-weight:850;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.7);backdrop-filter:blur(4px)}
 .roomModeRow{display:flex;gap:10px;margin-top:12px}
 .roomModeBtn{flex:1 1 0;min-width:0;height:48px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 8px;border-radius:15px;border:1.5px solid rgba(168,85,247,.65);background:rgba(124,58,237,.28);color:#fff;font-family:inherit;font-size:13.5px;font-weight:900;cursor:pointer;white-space:nowrap;overflow:hidden}
 .roomModeBtn:active{transform:scale(.97)}
 .roomModeBtn.on{background:linear-gradient(120deg,#7c3aed,#db2777);border-color:#f0abfc}
 .roomModeBtn img{width:19px;height:19px;flex:none}
+.privateToggle{display:flex;align-items:center;gap:8px;flex:none;padding:0 4px 0 8px;color:#fff;font-size:13.5px;font-weight:900}
+.privateToggle small{display:block;color:var(--mut);font-size:10.5px;font-weight:700}
 #roomPanel{margin-top:10px}
 .roomPanelCard{padding:6px 16px 16px;border-radius:20px;border:1.5px solid rgba(168,85,247,.55);background:rgba(30,20,80,.55)}
 .roomTick{color:#4ade80;font-weight:900;font-size:15px;white-space:nowrap}
@@ -324,7 +330,7 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 .navItem.on .ni img{opacity:1;filter:drop-shadow(0 0 10px rgba(168,85,247,.95));transform:scale(1.14)}
 .iconBtn{display:inline-flex;align-items:center;justify-content:center}
 .iconBtn img{width:27px;height:27px;object-fit:contain;filter:drop-shadow(0 3px 5px rgba(0,0,0,.5))}
-.hudIconBtn img{width:29px;height:29px;object-fit:contain;filter:drop-shadow(0 3px 5px rgba(0,0,0,.55));pointer-events:none}
+.hudIconBtn img{width:25px;height:25px;object-fit:contain;filter:drop-shadow(0 3px 5px rgba(0,0,0,.55));pointer-events:none}
 #micBtn.muted img{opacity:.55;filter:grayscale(.7) drop-shadow(0 3px 5px rgba(0,0,0,.55))}
 #micBtn.muted:after{content:"";position:absolute;left:6px;right:6px;top:50%;height:3px;border-radius:99px;background:#f43f5e;transform:rotate(-45deg);box-shadow:0 1px 4px rgba(0,0,0,.6)}
 .row .ic img{width:36px;height:36px;object-fit:contain}
@@ -521,6 +527,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 <section id="gameScreen" class="screen">
  <button class="hudIconBtn" id="chatBtn" aria-label="Open chat"><img src="assets/icons/chat.png" alt="" /><span id="chatDot"></span></button>
  <button class="hudIconBtn muted" id="micBtn" aria-label="Proximity voice chat"><img src="assets/icons/mic.png" alt="" /></button>
+ <button class="hudIconBtn" id="speakerBtn" aria-label="Mute incoming voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="#fff" stroke="none"/><path d="M16 9c1.2 1.8 1.2 4.2 0 6M18.5 6.5c2.6 3.4 2.6 7.6 0 11"/></svg></button>
  <div id="voiceStatus"></div>
  <div id="hudCenter"><span id="hudTime">0.0s</span><span class="sep">|</span><span id="hudCp">Checkpoint 0/0</span><span id="hudScoreWrap" style="display:none"><span class="sep">|</span> <span id="hudScore"></span></span><span id="hudLivesWrap" style="display:none"><span class="sep">|</span> <span id="hudLives"></span></span></div>
  <button class="hudIconBtn" id="gameSettingsBtn" aria-label="Open settings"><img src="assets/icons/settings.png" alt="" /></button>
@@ -843,7 +850,8 @@ function openDetails(id){
    ((g.max_players || 1) > 1
      ? '<div class="roomModeRow">' +
        '<button class="roomModeBtn" id="playFriendBtn"><img src="assets/icons/friends.png" alt="" />Play with Friend</button>' +
-       '<button class="roomModeBtn" id="createRoomBtn"><img src="assets/icons/controller.png" alt="" />Create Room</button></div>' +
+       '<span class="privateToggle"><span>Private<small id="privateModeText">Off · public fill</small></span>' +
+       '<button class="setSwitch" id="privateRoomToggle" aria-label="Toggle private room"></button></span></div>' +
        '<div id="roomPanel"></div>'
      : '') +
    '<button class="btn playGameBtn" data-id="' + esc(g.id) + '">▶ Play</button>' +
@@ -861,9 +869,16 @@ function openDetails(id){
   $("shareBtn").onclick = function(){ shareGame(g); };
   $("ratingBtn").onclick = function(){ openRatingPopup(g); };
   if ($("playFriendBtn")) $("playFriendBtn").onclick = function(){
-    openRoomMode(id, "party"); };
-  if ($("createRoomBtn")) $("createRoomBtn").onclick = function(){
-    openRoomMode(id, "private"); };
+    openRoomMode(id, roomPrivateOn ? "private" : "party"); };
+  if ($("privateRoomToggle")) $("privateRoomToggle").onclick = function(){
+    roomPrivateOn = !roomPrivateOn; roomModeButtons();
+    if (roomSetup && roomSetup.gameId === id) {
+      roomSetupCleanup(true);
+      var rp = $("roomPanel"); if (rp) rp.innerHTML = "";
+      openRoomMode(id, roomPrivateOn ? "private" : "party");
+    }
+  };
+  roomModeButtons();
   if (typeof roomSetup !== "undefined" && roomSetup
       && roomSetup.gameId === id) renderRoomPanel();
   else if (typeof friendReady !== "undefined" && friendReady
@@ -1733,15 +1748,12 @@ function searchFriends(){
     });
   }).catch(function(e){ toast(e.message); });
 }
-/* ---- Play with Friend / Create Room (game details, inline) ----
-   Two buttons below the chips, above Play. Clicking either creates
-   the room and shows the friend list BELOW on the same page:
-   Invite -> loading spinner -> friend accepts -> tick mark ->
-   friend arrives in the room -> Start. Create Room = private
-   (only invited friends, outsiders never). Play with Friend =
-   public party (invited friends same lobby, random players fill
-   the rest). Heartbeat keeps the owner's seat while inviting;
-   invite-status polling drives spinner/tick. */
+/* ---- Play with Friend + Private toggle (game details, inline) ----
+   One option below the chips, above Play. Private OFF = public
+   party (invited friends same lobby, random players fill up to the
+   game's max_players). Private ON = only invited/selected players.
+   Friend list shows below: Invite -> loading -> tick -> Start. */
+var roomPrivateOn = false;
 var roomSetup = null; /* {gameId,mode,lobbyId,code,friends,states,
                           members,capacity,timer,poll,started} */
 function roomSetupCleanup(leave){
@@ -1753,9 +1765,13 @@ function roomSetupCleanup(leave){
   roomSetup = null;
 }
 function roomModeButtons(){
-  var pf = $("playFriendBtn"), cr = $("createRoomBtn");
-  if (pf) pf.classList.toggle("on", !!roomSetup && roomSetup.mode === "party");
-  if (cr) cr.classList.toggle("on", !!roomSetup && roomSetup.mode === "private");
+  var pf = $("playFriendBtn"), tg = $("privateRoomToggle"),
+      tx = $("privateModeText");
+  if (roomSetup) roomPrivateOn = roomSetup.mode === "private";
+  if (pf) pf.classList.toggle("on", !!roomSetup);
+  if (tg) tg.classList.toggle("on", !!roomPrivateOn);
+  if (tx) tx.textContent = roomPrivateOn
+    ? "On · invited only" : "Off · public fill";
 }
 function openRoomMode(gameId, mode){
   if (!state.token) { toast("Log in to play with friends"); show("loginScreen"); return; }
@@ -1768,7 +1784,7 @@ function openRoomMode(gameId, mode){
   var panel = $("roomPanel");
   if (panel) panel.innerHTML = '<div class="roomPanelCard"><p class="muted">'
     + '<span class="roomSpin"></span>'
-    + (mode === "private" ? "Creating your room…" : "Creating party…")
+    + (mode === "private" ? "Creating private room…" : "Creating party…")
     + '</p></div>';
   roomModeButtons();
   api("/api/games/" + encodeURIComponent(gameId) + "/lobby/"
@@ -1846,8 +1862,8 @@ function renderRoomPanel(){
   panel.innerHTML = '<div class="roomPanelCard">'
     + '<p class="muted" style="margin:14px 0 2px">'
     + (rs.mode === "private"
-        ? "Private room — only invited friends can join."
-        : "Party — friends join you, other players fill the lobby.")
+        ? "Private — only invited friends can join."
+        : "Public — friends join you, other players fill the lobby.")
     + ' Code <b>' + esc(rs.code) + '</b>'
     + (rs.capacity ? ' · ' + rs.members + '/' + rs.capacity + ' in room' : '')
     + '</p>' + rows
@@ -1954,7 +1970,7 @@ function syncGameSettingsUI(){
   var zr = $("zoomRange"); if (zr) zr.value = gameSettings.zoomPct;
   var zv = $("zoomVal"); if (zv) zv.textContent = gameSettings.zoomPct + "%";
   var ac = $("autoCamToggle");
-  if (ac) ac.classList.toggle("on", gameSettings.autoCam !== false);
+  if (ac) ac.classList.toggle("on", gameSettings.autoCam === true);
   var st = $("soundToggle");
   if (st) st.classList.toggle("on", !!gameSettings.sound);
   var vt = $("voiceToggle");
@@ -2002,7 +2018,8 @@ $("zoomRange").oninput = function(){ gameSettings.zoomPct = gvZoomPct(this.value
   $("zoomVal").textContent = gameSettings.zoomPct + "%"; saveGameSettings(); };
 $("qualitySel").onchange = function(){ gameSettings.quality = this.value; adapt.level = 0; adapt.dpr = 1; adapt.cull = 1; saveGameSettings(); resize(); syncGameSettingsUI(); };
 on("autoCamToggle", function(){
-  gameSettings.autoCam = gameSettings.autoCam === false;
+  gameSettings.autoCam = gameSettings.autoCam !== true;
+  gameSettings.autoCamV = 2;
   saveGameSettings(); syncGameSettingsUI();
 });
 on("soundToggle", function(){
@@ -2028,9 +2045,10 @@ var GV_BTN_DEFS = [
   { id:"btnJump", name:"Jump", base:74 },
   { id:"btnSit", name:"Sit", base:46 },
   { id:"btnLie", name:"Lie", base:46 },
-  { id:"chatBtn", name:"Chat", base:40 },
-  { id:"micBtn", name:"Mic", base:40 },
-  { id:"gameSettingsBtn", name:"Settings", base:40 },
+  { id:"chatBtn", name:"Chat", base:36 },
+  { id:"micBtn", name:"Mic", base:36 },
+  { id:"speakerBtn", name:"Speaker", base:36 },
+  { id:"gameSettingsBtn", name:"Settings", base:36 },
   { id:"farmHotbar", name:"Hotbar", base:0 }
 ];
 var gvBtnLayout = {};
@@ -2171,9 +2189,11 @@ var resetJoystick = null; /* installed by the controls block below */
 var cam = { yaw:0, pitch:0.32, dist:9.5, x:0, y:0, z:0, init:false };
 var P = { walk:6.2, sprint:9, grav:22, jump:8.6, half:0.35, height:1.8 };
 var frameDt = 0.016, popupOpen = false;
-var gameSettings = { sens:1, music:true, sound:true, quality:"high", invert:false, autoQuality:true, zoomPct:100, profiler:false, autoCam:true };
+var gameSettings = { sens:1, music:true, sound:true, quality:"high", invert:false, autoQuality:true, zoomPct:100, profiler:false, autoCam:false, autoCamV:2 };
 try { var _gs = JSON.parse(localStorage.getItem("gv_game_settings") || "{}");
-  for (var _k in gameSettings) if (_gs[_k] !== undefined) gameSettings[_k] = _gs[_k]; } catch(e) {}
+  for (var _k in gameSettings) if (_gs[_k] !== undefined) gameSettings[_k] = _gs[_k];
+  if (_gs.autoCamV !== 2) { gameSettings.autoCam = false; gameSettings.autoCamV = 2; }
+} catch(e) {}
 function saveGameSettings(){ try { localStorage.setItem("gv_game_settings", JSON.stringify(gameSettings)); } catch(e) {} }
 if (["low","high","ultra"].indexOf(gameSettings.quality) < 0) gameSettings.quality = "high";
 /* ENGINE-PURE-START */
@@ -2936,11 +2956,19 @@ function prepareSceneRuntime(){ // (re)build v4 runtime state; safe on restart
 function updateObjStates(){ // animated pos/rot + per-frame delta (for carrying)
   var objs = sceneObjects();
   for (var i = 0; i < objs.length; i++) {
-    var o = objs[i], pos = gvAnimPos(o, game ? game.animClock : 0);
-    // Shop/market keeper bots stand still and face the player.
-    if (o.type === "npc" && /keeper/i.test(o.id) && game)
+    var o = objs[i];
+    var animated = o.animation
+      && String(o.animation.kind || "none").toLowerCase() !== "none";
+    var keeper = o.type === "npc" && /keeper/i.test(o.id);
+    if (!animated && !keeper && o._pos) continue; // static: no alloc/work
+    var pos = gvAnimPos(o, game ? game.animClock : 0);
+    if (keeper && game)
       pos.rotY = Math.atan2(game.x - pos.x, game.z - pos.z);
-    if (o._pos) o._delta = { x:pos.x - o._pos.x, y:pos.y - o._pos.y, z:pos.z - o._pos.z };
+    if (!o._delta) o._delta = { x:0, y:0, z:0 };
+    if (o._pos) {
+      o._delta.x = pos.x - o._pos.x; o._delta.y = pos.y - o._pos.y;
+      o._delta.z = pos.z - o._pos.z;
+    }
     o._pos = pos; o._rot = pos.rotY;
   }
 }
@@ -3023,7 +3051,7 @@ function lobbyApplyState(d, first){
     var front = lobbyLandFront(lobby.slot);
     if (front && game) {
       game.x = front.x; game.z = front.z; game.y = 0.05;
-      game.yaw = front.yaw; cam.yaw = front.yaw; cam.init = false;
+      game.yaw = front.yaw; cam.yaw = front.yaw; cam.init = false; if (typeof resetRenderInterp === "function") resetRenderInterp();
     }
     if (!first && prevLobby) toast("Lobby rebalanced — your land moved with you");
   }
@@ -3184,7 +3212,7 @@ function lobbyJoin(){
     farmApplyLandSlot();
     var front = lobbyLandFront(0);
     if (front && game) { game.x = front.x; game.z = front.z;
-      game.yaw = front.yaw; cam.yaw = front.yaw; cam.init = false; }
+      game.yaw = front.yaw; cam.yaw = front.yaw; cam.init = false; if (typeof resetRenderInterp === "function") resetRenderInterp(); }
     toast("Log in to play multiplayer — guest land is slot 1");
     return;
   }
@@ -4043,7 +4071,7 @@ function doTeleport(target){
   if (!dest) { respawn(); }
   else {
     game.x = dest.x; game.y = dest.y + 0.05; game.z = dest.z;
-    game.vx = 0; game.vy = 0; game.vz = 0; game.groundY = dest.y; cam.init = false;
+    game.vx = 0; game.vy = 0; game.vz = 0; game.groundY = dest.y; cam.init = false; if (typeof resetRenderInterp === "function") resetRenderInterp();
   }
   game.teleCd = 0.6; game.invuln = Math.max(game.invuln, 0.6);
   sceneObjects().forEach(function(o){ o._inside = false; });
@@ -4143,7 +4171,7 @@ function respawn(){
   // Face the next checkpoint (or finish) so the player sees the way on.
   var target = cps[game.cp + 1] || scene.finish;
   if (target) { game.yaw = Math.atan2(target.x - game.x, target.z - game.z); cam.yaw = game.yaw; }
-  cam.init = false;
+  cam.init = false; if (typeof resetRenderInterp === "function") resetRenderInterp();
 }
 
 /* ===== Proximity voice chat (engine-controlled HUD) =====
@@ -4151,12 +4179,31 @@ function respawn(){
    presence. Hearing 20u (bands 0-5/5-10/10-15/15-20), subscribe <18u,
    unsubscribe >22u. STUN only (no TURN/SFU yet): strict-NAT pairs may
    fail to connect - status shows that honestly. */
-var voice = { joined:false, joining:false, muted:true, stream:null,
+var voice = { joined:false, joining:false, muted:true,
+  speakerMuted:localStorage.getItem("gv_speaker_muted") === "1", stream:null,
   ctx:null, analyser:null, source:null, peers:{}, nearby:[], timers:[],
   speaking:false, status:"", _gen:0 };
 /* No label under the mic icon (owner rule): problems surface as a
    toast only. voiceSetStatus just records state for diagnostics. */
 function voiceSetStatus(msg){ voice.status = msg || ""; }
+function voiceApplySpeaker(){
+  Object.keys(voice.peers).forEach(function(id){
+    var peer = voice.peers[id];
+    if (peer.gain) peer.gain.gain.value = voice.speakerMuted
+      ? 0 : voiceVolumeFor(peer.distance);
+    if (peer.audio && !peer.gain) {
+      peer.audio.muted = voice.speakerMuted;
+      peer.audio.volume = voice.speakerMuted ? 0
+        : voiceVolumeFor(peer.distance);
+    }
+  });
+  var sb = $("speakerBtn");
+  if (sb) {
+    sb.classList.toggle("muted", voice.speakerMuted);
+    sb.setAttribute("aria-label", voice.speakerMuted
+      ? "Unmute incoming voice" : "Mute incoming voice");
+  }
+}
 function voiceRenderBtn(){
   var b = $("micBtn"); if (!b) return;
   b.classList.toggle("muted", voice.muted || !voice.joined);
@@ -4165,6 +4212,7 @@ function voiceRenderBtn(){
   b.classList.toggle("speaking", voice.speaking && !voice.muted);
   b.setAttribute("aria-label", !voice.joined ? "Join proximity voice"
     : voice.muted ? "Unmute microphone" : "Mute microphone");
+  voiceApplySpeaker();
 }
 function voiceOnEnterGame(){ voiceRenderBtn(); }
 function voiceVolumeFor(d){ /* mirrors shared-types proximityVolume */
@@ -4204,7 +4252,7 @@ function voiceSyncPeers(){
     if (!peer && n.distance <= 18) peer = voiceCreatePeer(n.userId, n.username);
     if (peer) {
       peer.distance = n.distance;
-      if (peer.gain) peer.gain.gain.value = voiceVolumeFor(n.distance);
+      if (peer.gain) peer.gain.gain.value = voice.speakerMuted ? 0 : voiceVolumeFor(n.distance);
       if (n.distance > 22) voiceClosePeer(n.userId);
     }
   });
@@ -4240,11 +4288,12 @@ function voiceCreatePeer(userId, username){
       var src = voice.ctx.createMediaStreamSource(stream);
       peer.source = src;
       peer.gain = voice.ctx.createGain();
-      peer.gain.gain.value = voiceVolumeFor(peer.distance);
+      peer.gain.gain.value = voice.speakerMuted ? 0 : voiceVolumeFor(peer.distance);
       src.connect(peer.gain); peer.gain.connect(voice.ctx.destination);
       peer.analyser = voice.ctx.createAnalyser(); peer.analyser.fftSize = 512;
       src.connect(peer.analyser);
-    } catch(err) { peer.audio.muted = false; peer.audio.volume = voiceVolumeFor(peer.distance); }
+    } catch(err) { peer.audio.muted = voice.speakerMuted;
+      peer.audio.volume = voice.speakerMuted ? 0 : voiceVolumeFor(peer.distance); }
   };
   pc.onconnectionstatechange = function(){
     if (pc.connectionState === "failed") {
@@ -4497,6 +4546,13 @@ function voiceLeave(){
   if (wasActive && gid && state.token) api("/api/voice/presence?gameId="
     + encodeURIComponent(gid) + "&roomId=main", { method:"DELETE" }).catch(function(){});
 }
+on("speakerBtn", function(){
+  voice.speakerMuted = !voice.speakerMuted;
+  try { localStorage.setItem("gv_speaker_muted",
+    voice.speakerMuted ? "1" : "0"); } catch(e) {}
+  voiceApplySpeaker();
+  toast(voice.speakerMuted ? "Speaker muted" : "Speaker on");
+});
 on("micBtn", function(){
   if (voice.joining) return; // permission dialog already open
   if (!voice.joined) voiceJoin();
@@ -4628,8 +4684,8 @@ function step(dt){
   var ix = joy.x + (keys.r ? 1 : 0) - (keys.l ? 1 : 0);
   var iy = joy.y + (keys.f ? 1 : 0) - (keys.b ? 1 : 0);
   var mag = Math.min(1, Math.hypot(ix, iy));
-  if (game.pose !== "stand" && (mag > 0.05 || keys.jump)) {
-    game.pose = "stand"; syncPoseButtons(); // move/jump stands up
+  if (game.pose !== "stand" && keys.jump) {
+    game.pose = "stand"; syncPoseButtons(); // jump stands up; move = crouch/crawl
   }
   var _pr = dt * 4.5;
   game.sitT += Math.max(-_pr, Math.min(_pr,
@@ -4639,7 +4695,8 @@ function step(dt){
   if (mag > 0.05 || keys.jump) game.started = true;
   if (game.started) game.time += dt;
   var sprint = keys.sprint || mag > 0.92;
-  var speed = (sprint ? P.sprint : P.walk) * mag;
+  var poseSpeed = game.pose === "sit" ? 1.7 : game.pose === "lie" ? 1.15 : 0;
+  var speed = (poseSpeed || (sprint ? P.sprint : P.walk)) * mag;
   var fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);       // camera forward
   var rx = -Math.cos(cam.yaw), rz = Math.sin(cam.yaw);      // camera right
   var mx = 0, mz = 0;
@@ -4650,22 +4707,28 @@ function step(dt){
     var dy = targetYaw - game.yaw;
     while (dy > Math.PI) dy -= Math.PI * 2;
     while (dy < -Math.PI) dy += Math.PI * 2;
-    game.yaw += dy * Math.min(1, dt * 12);
+    game.yaw += dy * (1 - Math.exp(-dt * 9));
     /* Camera auto-align: smoothly swing behind the movement
        direction (sideways/backward runs included) unless the
        player is dragging the camera or turned follow off. */
-    if (gameSettings.autoCam !== false && !cam.dragging && mag > 0.25) {
+    if (gameSettings.autoCam === true && !cam.dragging && mag > 0.35) {
       var cd = targetYaw - cam.yaw;
       while (cd > Math.PI) cd -= Math.PI * 2;
       while (cd < -Math.PI) cd += Math.PI * 2;
-      if (Math.abs(cd) > 0.04)
-        cam.yaw += cd * Math.min(1, dt * 1.9);
+      if (Math.abs(cd) > 0.12) {
+        var camStep = cd * (1 - Math.exp(-dt * 0.55)); // very gradual
+        var camMax = dt * 0.45; // max ~26 deg/sec, never snaps/flips
+        cam.yaw += Math.max(-camMax, Math.min(camMax, camStep));
+      }
     }
   }
-  game.vx = mx * speed + game.kbX; game.vz = mz * speed + game.kbZ;
+  var _acc = 1 - Math.exp(-dt * (mag > 0.05 ? 9 : 12));
+  game.vx += (mx * speed - game.vx) * _acc;
+  game.vz += (mz * speed - game.vz) * _acc;
+  game.vx += game.kbX * dt * 6; game.vz += game.kbZ * dt * 6;
   var kbDecay = Math.exp(-6 * dt); game.kbX *= kbDecay; game.kbZ *= kbDecay;
   game.speed2d = speed;
-  game.animT += dt * (0.6 + speed * 1.35);
+  game.animT += dt * (game.pose === "lie" && speed > 0.1 ? 1.15 : game.pose === "sit" && speed > 0.1 ? 1.35 : 0.6 + speed * 1.35);
   if (keys.jump) game.jumpBuf = 0.12; else game.jumpBuf = Math.max(0, game.jumpBuf - dt);
   if (game.jumpBuf > 0 && (game.grounded || game.coyote > 0)) {
     game.vy = P.jump; game.grounded = false; game.coyote = 0; game.jumpBuf = 0;
@@ -4684,8 +4747,11 @@ function step(dt){
     if (!so.solid || so._collected) continue;
     if (Math.abs(so._pos.x - game.x) > 40 || Math.abs(so._pos.z - game.z) > 40) continue;
     var bb = gvAabb(so, so._pos);
-    plats.push({ x:so._pos.x, z:so._pos.z, y:bb.minY,
-      w:bb.maxX - bb.minX, d:bb.maxZ - bb.minZ, h:so.sy, _obj:so });
+    if (!so._plat) so._plat = { x:0, z:0, y:0, w:0, d:0, h:0, _obj:so };
+    so._plat.x = so._pos.x; so._plat.z = so._pos.z; so._plat.y = bb.minY;
+    so._plat.w = bb.maxX - bb.minX; so._plat.d = bb.maxZ - bb.minZ;
+    so._plat.h = so.sy;
+    plats.push(so._plat);
   }
   var sub = Math.max(2, Math.min(12, Math.ceil(Math.max(
     Math.abs(game.vy) * dt / 0.22,
@@ -5533,11 +5599,11 @@ function drawObject(o){
            fixedCol("#166534"));
       oBox(0, floorY + sy*0.88, sz/2 - 0.01, sx*0.30, sy*0.045, 0.04,
            fixedCol("#65a30d"));
-      // Striped awning over the open front.
+      // Small striped awning high above the open front (far above head).
       for (i = 0; i < 8; i++)
-        oBox(-sx*0.46 + i*sx*0.132, floorY + sy*0.79, sz/2 - sz*0.08,
-             sx*0.135, 0.07, sz*0.16,
-             fixedCol(i % 2 ? "#ffffff" : "#22c55e"), 0.45);
+        oBox(-sx*0.40 + i*sx*0.115, floorY + sy*0.82, sz/2 - sz*0.05,
+             sx*0.118, 0.06, sz*0.10,
+             fixedCol(i % 2 ? "#ffffff" : "#22c55e"), 0.32);
       // Counter across the front (keeper stands behind it).
       oBox(0, floorY + sy*0.20, sz/2 - sz*0.16, sx*0.88, sy*0.34, 0.55,
            fixedCol("#92400e"));
@@ -5562,73 +5628,56 @@ function drawObject(o){
                0.36, 0.4, 0.36,
                fixedCol(bagCols[(i + sh) % bagCols.length]));
       }
-      // Display plants in pots flanking the entrance.
-      [-1,1].forEach(function(sd){
-        var px = sd*sx*0.42, pz = sz/2 - 0.55;
-        oCyl(px, floorY + 0.3, pz, 0.42, 0.42, 0.6, fixedCol("#b45309"));
-        oSph(px, floorY + 1.05, pz, 0.55, 0.6, 0.55,
-             fixedCol("#22c55e"), 11);
-        oSph(px, floorY + 1.5, pz, 0.2, 0.2, 0.2,
-             fixedCol(sd < 0 ? "#ec4899" : "#facc15"), 9);    // flower
-        // Crates of produce beside the pots.
-        oBox(sd*sx*0.30, floorY + 0.3, sz/2 - 0.5, 0.75, 0.6, 0.75,
-             fixedCol("#a16207"));
-        oSph(sd*sx*0.30, floorY + 0.72, sz/2 - 0.5, 0.3, 0.18, 0.3,
-             fixedCol(sd < 0 ? "#f59e0b" : "#84cc16"), 9);
-      });
-      // Hanging lanterns under the awning.
-      [-0.3, 0, 0.3].forEach(function(fx){
-        oSph(fx*sx, floorY + sy*0.70, sz/2 - sz*0.10, 0.14, 0.17, 0.14,
-             fixedCol("#fde68a"), 9);
-      });
       break; }
-    case "market": { // SELL STORE: market stall, counter, produce, sign
-      var post = fixedCol("#7c4a21");
-      oBox(0, -sy/2 + 0.06, 0, sx*1.04, 0.12, sz*1.04,
-           fixedCol("#d6a35c"));                              // stall floor
-      [-1,1].forEach(function(sdx){ [-1,1].forEach(function(sdz){
-        oCyl(sdx*sx*0.46, 0, sdz*sz*0.44, 0.1, 0.1, sy, post); }); });
-      // Back shelf wall with crates.
-      oBox(0, -sy/2 + sy*0.3, -sz*0.42, sx*0.94, sy*0.6, 0.18,
-           fixedCol("#92400e"));
-      for (var sh2 = 0; sh2 < 2; sh2++) {
-        oBox(0, -sy/2 + sy*(0.3 + sh2*0.24), -sz*0.3, sx*0.9, 0.08, 0.45,
-             fixedCol("#a16207"));
-        for (i = 0; i < 5; i++)
-          oSph(-sx*0.36 + i*sx*0.18, -sy/2 + sy*(0.3 + sh2*0.24) + 0.22,
-               -sz*0.3, 0.17, 0.17, 0.17,
-               fixedCol(["#ef4444","#f59e0b","#84cc16","#ec4899","#facc15"]
-                 [(i + sh2) % 5]), 9);
-      }
-      // Counter across the front (keeper behind it).
-      oBox(0, -sy/2 + sy*0.22, sz*0.34, sx*0.96, sy*0.36, 0.55,
-           fixedCol("#92400e"));
-      oBox(0, -sy/2 + sy*0.42, sz*0.34, sx*1.0, 0.09, 0.8,
-           fixedCol("#d6a35c"));
-      var fruit = ["#ef4444", "#f59e0b", "#84cc16", "#ec4899"];
-      for (i = 0; i < 4; i++) { // produce crates on the counter
-        var cx2 = -sx*0.36 + i*sx*0.24;
-        oBox(cx2, -sy/2 + sy*0.42 + 0.24, sz*0.34, sx*0.2, 0.4, 0.55,
-             fixedCol("#b45309"));
-        for (var fj = 0; fj < 3; fj++)
-          oSph(cx2 - sx*0.05 + fj*sx*0.05, -sy/2 + sy*0.42 + 0.52,
-               sz*0.34, 0.13, 0.13, 0.13, fixedCol(fruit[i]), 8);
-      }
-      // Striped canopy + big SELL STORE sign board.
-      for (i = 0; i < 8; i++)
-        oBox(-sx*0.47 + i*sx*0.135, sy/2 - sy*0.08, 0, sx*0.14, 0.08,
-             sz*0.98, fixedCol(i % 2 ? "#ffffff" : "#dc2626"), 0.14);
-      oBox(0, sy/2 - sy*0.26, sz*0.46, sx*0.72, sy*0.22, 0.1,
-           fixedCol("#fef9c3"));
-      oBox(0, sy/2 - sy*0.26, sz*0.46 + 0.07, sx*0.5, sy*0.08, 0.04,
-           fixedCol("#b45309"));
-      // Display plants at the sides.
+    case "market": { // SELL STORE: square shop room, open front
+      var wall2 = objCol(o, "#ffedd5"), trim2 = fixedCol("#b45309");
+      var floorY2 = -sy/2;
+      oBox(0, floorY2 + 0.06, 0, sx*1.04, 0.12, sz*1.04,
+           fixedCol("#d6a35c"));                              // shop floor
+      // Back + side walls only: front fully open like a real shop.
+      oBox(0, floorY2 + sy*0.36, -sz/2 + 0.15, sx, sy*0.72, 0.3, wall2);
       [-1,1].forEach(function(sd){
-        oCyl(sd*sx*0.44, -sy/2 + 0.3, sz*0.40, 0.4, 0.4, 0.6,
-             fixedCol("#b45309"));
-        oSph(sd*sx*0.44, -sy/2 + 1.0, sz*0.40, 0.5, 0.55, 0.5,
-             fixedCol("#22c55e"), 11);
+        oBox(sd*(sx/2 - 0.15), floorY2 + sy*0.36, 0, 0.3, sy*0.72, sz, wall2);
+        oBox(sd*(sx/2 - 0.15), floorY2 + sy*0.36, sz/2 - 0.15,
+             0.34, sy*0.72, 0.34, trim2);                     // front posts
       });
+      // Flat roof + parapet + sign.
+      oBox(0, floorY2 + sy*0.76, 0, sx*1.08, sy*0.09, sz*1.08, trim2);
+      oBox(0, floorY2 + sy*0.86, sz/2 - 0.1, sx*1.08, sy*0.14, 0.22, trim2);
+      oBox(0, floorY2 + sy*0.88, sz/2 - 0.08, sx*0.78, sy*0.24, 0.12,
+           fixedCol("#fef9c3"));
+      oBox(0, floorY2 + sy*0.88, sz/2 - 0.01, sx*0.52, sy*0.09, 0.04,
+           fixedCol("#b45309"));
+      oBox(0, floorY2 + sy*0.88, sz/2 - 0.01, sx*0.30, sy*0.045, 0.04,
+           fixedCol("#dc2626"));
+      // Small awning high above the open front.
+      for (i = 0; i < 8; i++)
+        oBox(-sx*0.40 + i*sx*0.115, floorY2 + sy*0.82, sz/2 - sz*0.05,
+             sx*0.118, 0.06, sz*0.10,
+             fixedCol(i % 2 ? "#ffffff" : "#dc2626"), 0.32);
+      // Solid counter across the front; keeper behind it, interior visible.
+      oBox(0, floorY2 + sy*0.20, sz/2 - sz*0.16, sx*0.88, sy*0.34, 0.55,
+           fixedCol("#92400e"));
+      oBox(0, floorY2 + sy*0.39, sz/2 - sz*0.16, sx*0.94, 0.09, 0.75,
+           fixedCol("#d6a35c"));
+      var fruit = ["#ef4444", "#f59e0b", "#84cc16", "#ec4899", "#facc15"];
+      for (i = 0; i < 5; i++) {
+        var cx2 = -sx*0.34 + i*sx*0.17;
+        oBox(cx2, floorY2 + sy*0.39 + 0.22, sz/2 - sz*0.16,
+             0.42, 0.44, 0.34, fixedCol("#a16207"));          // crate on counter
+        oSph(cx2, floorY2 + sy*0.39 + 0.5, sz/2 - sz*0.16,
+             0.15, 0.13, 0.15, fixedCol(fruit[i]), 9);        // produce
+      }
+      // Shelves on the back wall, visible through the open front.
+      for (var sh2 = 0; sh2 < 3; sh2++) {
+        var shelfY2 = floorY2 + sy*(0.28 + sh2*0.17);
+        oBox(0, shelfY2, -sz/2 + 0.55, sx*0.84, 0.08, 0.5,
+             fixedCol("#92400e"));
+        for (i = 0; i < 6; i++)
+          oBox(-sx*0.36 + i*sx*0.145, shelfY2 + 0.24, -sz/2 + 0.55,
+               0.36, 0.4, 0.36,
+               fixedCol(fruit[(i + sh2) % fruit.length]));
+      }
       break; }
     case "barn": { // big red barn: gambrel-ish roof, X door, silo
       var wallH3 = sy*0.58, wallY3 = -sy/2 + wallH3/2;
@@ -5693,8 +5742,10 @@ function drawObjects(){ // dynamic objects only; static ones are in chunk buffer
     var o = objs[i];
     if (o._collected || o._grouped || isStaticObj(o)) continue;
     var pos = o._pos || gvAnimPos(o, game.animClock);
-    var dist = Math.hypot(pos.x - game.x, pos.z - game.z);
-    if (dist > range) continue;
+    var _dx = pos.x - game.x, _dz = pos.z - game.z;
+    var _d2 = _dx * _dx + _dz * _dz;
+    if (_d2 > range * range) continue;
+    var dist = Math.sqrt(_d2);
     lodScale = lodFor(o, dist); // nearby = maximum detail
     drawObject(o);
   }
@@ -5710,18 +5761,18 @@ var staticCache = null, dynBuf = null, dynArr = null, dynCap = 0;
 var renderStats = { drawCalls:0, tris:0, staticTris:0, dynTris:0,
                     chunks:0, chunksDrawn:0, buildMs:0 };
 function sceneCacheKey(){
-  try {
-    var s = JSON.stringify([scene.platforms, scene.objects, scene.finish]);
-    var h = 5381;
-    for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
-    return (currentGame ? currentGame.id : "") + ":"
-      + (currentGame && currentGame.version || "") + ":" + s.length + ":" + h.toString(36);
-  } catch(e) { return "nocache" + Date.now(); }
+  /* Identity + version only: scene object is replaced on launch.
+     (Previously stringified the whole scene every frame = GC lag.) */
+  return (currentGame ? currentGame.id : "") + ":"
+    + (currentGame && currentGame.version || "") + ":"
+    + (scene.platforms ? scene.platforms.length : 0) + ":"
+    + (scene.objects ? scene.objects.length : 0);
 }
 function buildStaticCache(){
   if (!gl || !scene) return null;
   var key = sceneCacheKey();
-  if (staticCache && staticCache.key === key) return staticCache;
+  if (staticCache && staticCache.scene === scene
+      && staticCache.key === key) return staticCache;
   var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
   if (staticCache) { staticCache.chunks.forEach(function(c){
     if (c.buf) gl.deleteBuffer(c.buf); });
@@ -5829,7 +5880,7 @@ function buildStaticCache(){
   verts.length = 0;
   if (staticTruncated)
     setTimeout(function(){ toast("Very large scene — some objects were skipped so the game can run safely."); }, 600);
-  staticCache = { key:key, chunks:chunks, tris:totalTris, groups:groupList };
+  staticCache = { key:key, scene:scene, chunks:chunks, tris:totalTris, groups:groupList };
   renderStats.buildMs = Math.round(((window.performance && performance.now)
     ? performance.now() : Date.now()) - t0);
   renderStats.chunks = chunks.length; renderStats.staticTris = totalTris;
@@ -5875,7 +5926,7 @@ function drawFarm(){
           Math.hypot(objs[i].x - pt.x, objs[i].z - pt.z) < 3) return true;
     return false;
   }
-  [["shop", farmCfg.shop, 4.6, 3.4, 4], ["market", farmCfg.market, 3.8, 2.7, 2.8]]
+  [["shop", farmCfg.shop, 6.4, 5.2, 6.4], ["market", farmCfg.market, 6.4, 5.2, 6.4]]
   .forEach(function(spec){
     var pt = spec[1];
     if (!pt || Math.hypot(pt.x - game.x, pt.z - game.z) > range) return;
@@ -6295,9 +6346,14 @@ function farmSig(){
   });
   return parts.join("|");
 }
+var _farmSigAt = 0, _farmSigVal = "";
 function drawFarmCached(){
   if (!farmCfg || !farmState || !game || !gl) return 0;
-  var sig = farmSig();
+  var _nowMs = Date.now();
+  if (!farmCache || _nowMs - _farmSigAt >= 120) {
+    _farmSigVal = farmSig(); _farmSigAt = _nowMs;
+  }
+  var sig = _farmSigVal;
   if (!farmCache || farmCache.sig !== sig || farmCache.scene !== scene) {
     var saved = verts.slice();
     var wasDyn = dynMode; dynMode = false; // cache build uses array writer
@@ -6346,18 +6402,20 @@ function drawCharacter(remote){
       z = remote ? remote.rz : game.z, yaw = remote ? remote.ryaw : game.yaw;
   var sitT = remote ? (remote.sitT || 0) : (game.sitT || 0);
   var lieT = remote ? (remote.lieT || 0) : (game.lieT || 0);
-  var _speed = (sitT > 0.02 || lieT > 0.02) ? 0
-    : remote ? remote.speed : game.speed2d;
+  var _speed = remote ? (remote.speed || 0) : game.speed2d;
   var _grounded = remote ? true : game.grounded;
   var _animT = remote ? remote.animT : game.animT;
 
   // --- animation state ---
-  var moving = _speed > 0.4 && _grounded;
+  var moving = _speed > 0.18 && _grounded;
   var run = Math.min(1, _speed / 9);
   var phase = _animT * 2.6;
   var swing = moving ? Math.sin(phase) * (0.5 + 0.45*run) : 0;
   var bob = moving ? Math.abs(Math.sin(phase)) * 0.055
                    : Math.sin(_animT * 1.8) * 0.014; // idle breathing
+  var poseMove = moving ? Math.min(1, _speed / 1.2) : 0;
+  if (sitT > 0.02 && moving) bob = Math.abs(Math.sin(phase)) * 0.025;
+  if (lieT > 0.02 && moving) bob = Math.sin(phase * 2) * 0.018;
   var air = !_grounded, rising = air && !remote && game.vy > 1.2;
   // landing squash
   if (!remote) {
@@ -6366,10 +6424,10 @@ function drawCharacter(remote){
     game._squash = Math.max(0, (game._squash || 0) - frameDt * 5.5);
   }
   var sq = remote ? 0 : game._squash * game._squash;
-  CT = { x:x, y:y + bob - 0.58 * sitT, z:z, yaw:yaw, lieT:lieT,
+  CT = { x:x, y:y + bob - (0.58 - 0.24 * poseMove) * sitT, z:z, yaw:yaw, lieT:lieT,
          cos:Math.cos(yaw), sin:Math.sin(yaw),
          sy:1 - 0.16*sq + (rising ? 0.04 : 0), sx:1 + 0.11*sq };
-  var lean = moving ? 0.10 + 0.10*run : (air ? 0.07 : 0.015);
+  var lean = (moving ? 0.10 + 0.10*run : (air ? 0.07 : 0.015)) + 0.28 * sitT * poseMove;
   function L(lx, ly, lz){ return [lx, ly, lz + lean*Math.max(0, ly-0.9)]; }
 
   var legAngL, legAngR, armAngL, armAngR, kneeL, kneeR, elbL, elbR;
@@ -6389,18 +6447,30 @@ function drawCharacter(remote){
   /* Sit: thighs forward, shins down, hands resting toward knees.
      Lie: legs straight, arms relaxed by the sides. Blended. */
   if (sitT > 0.001) {
-    var _st = sitT;
-    legAngL += (1.42 - legAngL) * _st; legAngR += (1.42 - legAngR) * _st;
-    kneeL += (1.42 - kneeL) * _st; kneeR += (1.42 - kneeR) * _st;
-    armAngL += (0.62 - armAngL) * _st; armAngR += (0.62 - armAngR) * _st;
+    var _st = sitT, _cs = Math.sin(phase);
+    /* Idle sit vs crouch-walk: bent knees, short shuffle steps,
+       arms counter-swing low. */
+    var sLegL = 1.42 + (_cs * 0.42 - 0.55) * poseMove;
+    var sLegR = 1.42 + (-_cs * 0.42 - 0.55) * poseMove;
+    var sKneeL = 1.42 + (Math.max(0, -_cs) * 0.55 - 0.25) * poseMove;
+    var sKneeR = 1.42 + (Math.max(0, _cs) * 0.55 - 0.25) * poseMove;
+    legAngL += (sLegL - legAngL) * _st; legAngR += (sLegR - legAngR) * _st;
+    kneeL += (sKneeL - kneeL) * _st; kneeR += (sKneeR - kneeR) * _st;
+    armAngL += ((0.62 - _cs * 0.38 * poseMove) - armAngL) * _st;
+    armAngR += ((0.62 + _cs * 0.38 * poseMove) - armAngR) * _st;
     elbL += (0.35 - elbL) * _st; elbR += (0.35 - elbR) * _st;
   }
   if (lieT > 0.001) {
-    var _lt = lieT;
-    legAngL += (0.02 - legAngL) * _lt; legAngR += (-0.02 - legAngR) * _lt;
-    kneeL += (0.03 - kneeL) * _lt; kneeR += (0.03 - kneeR) * _lt;
-    armAngL += (0.05 - armAngL) * _lt; armAngR += (0.05 - armAngR) * _lt;
-    elbL += (0.12 - elbL) * _lt; elbR += (0.12 - elbR) * _lt;
+    var _lt = lieT, _cr = Math.sin(phase);
+    /* Idle lie vs crawl: opposite arm/leg reach, knees drive. */
+    legAngL += ((0.02 + _cr * 0.48 * poseMove) - legAngL) * _lt;
+    legAngR += ((-0.02 - _cr * 0.48 * poseMove) - legAngR) * _lt;
+    kneeL += ((0.03 + Math.max(0, _cr) * 0.85 * poseMove) - kneeL) * _lt;
+    kneeR += ((0.03 + Math.max(0, -_cr) * 0.85 * poseMove) - kneeR) * _lt;
+    armAngL += ((0.05 - _cr * 1.05 * poseMove) - armAngL) * _lt;
+    armAngR += ((0.05 + _cr * 1.05 * poseMove) - armAngR) * _lt;
+    elbL += ((0.12 + Math.max(0, -_cr) * 0.7 * poseMove) - elbL) * _lt;
+    elbR += ((0.12 + Math.max(0, _cr) * 0.7 * poseMove) - elbR) * _lt;
   }
 
   // --- legs: thigh + shin (two-segment) + shoes ---
@@ -6410,11 +6480,11 @@ function drawCharacter(remote){
     var knB = side < 0 ? kneeL : kneeR;
     var knee = joint(hip, 0.42, thA);
     var ankle = joint(knee, 0.40, thA - knB);
-    if (sitT > 0.001) { /* cross-legged on the ground */
+    if (sitT > 0.001 && poseMove < 0.98) { /* cross-legged idle sit */
       var kT = [side * 0.38, 0.70, 0.30], aT = [-side * 0.10, 0.66, 0.42];
       for (var _pi = 0; _pi < 3; _pi++) {
-        knee[_pi] += (kT[_pi] - knee[_pi]) * sitT;
-        ankle[_pi] += (aT[_pi] - ankle[_pi]) * sitT;
+        knee[_pi] += (kT[_pi] - knee[_pi]) * sitT * (1 - poseMove);
+        ankle[_pi] += (aT[_pi] - ankle[_pi]) * sitT * (1 - poseMove);
       }
     }
     cCapsule(hip, knee, 0.115, legCol);
@@ -6603,8 +6673,9 @@ function updateNameplates(mvp){
       }
       var label = String(r.username || "Player").slice(0, 24);
       if (el.textContent !== label) el.textContent = label;
-      el.style.left = ((cx * 0.5 + 0.5) * window.innerWidth) + "px";
-      el.style.top = ((0.5 - cy * 0.5) * window.innerHeight) + "px";
+      el.style.transform = "translate(-50%,-100%) translate3d("
+        + ((cx * 0.5 + 0.5) * window.innerWidth) + "px,"
+        + ((0.5 - cy * 0.5) * window.innerHeight) + "px,0)";
       el.style.fontSize = Math.max(10,
         Math.min(13, 150 / Math.max(dist, 6))) + "px";
       el.style.opacity = dist > 35 ? "0.55" : "1";
@@ -6622,7 +6693,31 @@ function clearNameplates(){
   Object.keys(nameplateEls).forEach(function(id){
     nameplateEls[id].remove(); delete nameplateEls[id]; });
 }
-function draw(dt){
+function draw(dt, alpha){
+  if (!game || !renderPrev || !renderCurr || alpha == null) {
+    drawInner(dt); return;
+  }
+  var keep = { x:game.x, y:game.y, z:game.z, yaw:game.yaw,
+    animT:game.animT, sitT:game.sitT, lieT:game.lieT };
+  var a = renderPrev, b = renderCurr;
+  var dyaw = b.yaw - a.yaw;
+  while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+  while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+  game.x = a.x + (b.x - a.x) * alpha;
+  game.y = a.y + (b.y - a.y) * alpha;
+  game.z = a.z + (b.z - a.z) * alpha;
+  game.yaw = a.yaw + dyaw * alpha;
+  game.animT = a.animT + (b.animT - a.animT) * alpha;
+  game.sitT = a.sitT + (b.sitT - a.sitT) * alpha;
+  game.lieT = a.lieT + (b.lieT - a.lieT) * alpha;
+  try { drawInner(dt); }
+  finally {
+    game.x = keep.x; game.y = keep.y; game.z = keep.z;
+    game.yaw = keep.yaw; game.animT = keep.animT;
+    game.sitT = keep.sitT; game.lieT = keep.lieT;
+  }
+}
+function drawInner(dt){
   if (ctxLost || !glProg) return;
   var skyInfo = scene._sky || gvParseSky(scene.sky);
   var sky = skyInfo.rgb, fogCol = skyInfo.fogRgb || sky;
@@ -6633,9 +6728,17 @@ function draw(dt){
   var tx = game.x - Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist;
   var ty = game.y + 2.2 + Math.sin(cam.pitch) * cam.dist;
   var tz = game.z - Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist;
-  if (!cam.init) { cam.x = tx; cam.y = ty; cam.z = tz; cam.init = true; }
-  var k = Math.min(1, dt * 7);
+  if (!cam.init) { cam.x = tx; cam.y = ty; cam.z = tz;
+    cam.lx = game.x; cam.ly = game.y + 1.7; cam.lz = game.z;
+    cam.init = true; }
+  /* Exponential damping (frame-rate independent): position follows
+     firmly but without jitter; look target is extra smooth. */
+  var k = 1 - Math.exp(-dt * 5.2);
   cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k; cam.z += (tz - cam.z) * k;
+  var lk = 1 - Math.exp(-dt * 7.5);
+  cam.lx += (game.x - cam.lx) * lk;
+  cam.ly += ((game.y + 1.7) - cam.ly) * lk;
+  cam.lz += (game.z - cam.lz) * lk;
   var fogNear = skyInfo.noFog ? 1e6 : (skyInfo.fogNear != null ? skyInfo.fogNear
     : qualityProfile(gameSettings.quality).fogNear);
   var fogFar = skyInfo.noFog ? 1e6 + 1 : (skyInfo.fogFar != null ? skyInfo.fogFar
@@ -6646,7 +6749,7 @@ function draw(dt){
     : Math.max(160, Math.min(420, fogFar + 50));
   var mvp = mat4Mul(
     perspective(1.15, cv.width / Math.max(1, cv.height), 0.2, farPlane),
-    lookAt([cam.x, cam.y, cam.z], [game.x, game.y + 1.7, game.z], [0, 1, 0]));
+    lookAt([cam.x, cam.y, cam.z], [cam.lx, cam.ly, cam.lz], [0, 1, 0]));
   updateNameplates(mvp);
   gl.useProgram(glProg);
   gl.uniformMatrix4fv(glLoc.mvp, false, mvp);
@@ -6668,7 +6771,8 @@ function draw(dt){
     gl.polygonOffset(1, 1); // static sits a hair behind dynamic decals
     for (var ci = 0; ci < cache.chunks.length; ci++) {
       var c = cache.chunks[ci];
-      if (Math.hypot(c.cx - game.x, c.cz - game.z) > range + c.radius) continue;
+      var _cdx = c.cx - game.x, _cdz = c.cz - game.z, _cr = range + c.radius;
+      if (_cdx * _cdx + _cdz * _cdz > _cr * _cr) continue;
       if (!sphereVisible(planes, c.cx, c.cy, c.cz, c.radius)) continue;
       gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
       bindAttribs();
@@ -6678,7 +6782,8 @@ function draw(dt){
     gl.disable(gl.POLYGON_OFFSET_FILL);
     renderStats.chunksDrawn = drawn;
     (cache.groups || []).forEach(function(g){
-      if (Math.hypot(g.cx - game.x, g.cz - game.z) > range + g.radius) return;
+      var _gdx = g.cx - game.x, _gdz = g.cz - game.z, _gr = range + g.radius;
+      if (_gdx * _gdx + _gdz * _gdz > _gr * _gr) return;
       if (!sphereVisible(planes, g.cx, g.cy, g.cz, g.radius)) return;
       var pos = gvAnimPos(g.sample, game.animClock || 0);
       gl.uniform3f(glLoc.offset, pos.x - g.sample.x,
@@ -6734,8 +6839,17 @@ function draw(dt){
   renderStats.tris = Math.round(tris) + (farmDrawn ? farmDrawn : 0);
   window.__gvDrawCalls = calls; window.__gvTris = renderStats.tris;
 }
-var fpsFrames = 0, fpsTime = 0, fpsLowSamples = 0, fpsGoodSamples = 0;
+var fpsFrames = 0, fpsTime = 0, fpsLowSamples = 0, fpsGoodSamples = 0, uiAcc = 1;
 var physAcc = 0;
+var renderPrev = null, renderCurr = null;
+function snapRenderState(){
+  if (!game) return null;
+  return { x:game.x, y:game.y, z:game.z, yaw:game.yaw,
+    animT:game.animT, sitT:game.sitT, lieT:game.lieT };
+}
+function resetRenderInterp(){
+  renderPrev = renderCurr = snapRenderState();
+}
 function applyAdapt(level){
   adapt.level = level;
   adapt.dpr = [1, 0.9, 0.82][level];
@@ -6773,22 +6887,10 @@ function frameInner(ts){
       window.__gvFps = fps; perfStats.fps = fps;
       fpsFrames = 0; fpsTime = 0;
       updateProfilerOverlay();
-      if (gameSettings.autoQuality !== false
-          && gameSettings.quality !== "low") { // High/Ultra profile never auto-changed
-        if (fps < 28) {
-          fpsGoodSamples = 0;
-          if (++fpsLowSamples >= 3 && adapt.level < 2) {
-            fpsLowSamples = 0; applyAdapt(adapt.level + 1);
-      toast("Adaptive performance: "+ qualityProfile(gameSettings.quality).name
-              + " kept, view trimmed for FPS (" + fps + ")");
-          }
-        } else if (fps > 50) {
-          fpsLowSamples = 0;
-          if (++fpsGoodSamples >= 6 && adapt.level > 0) {
-            fpsGoodSamples = 0; applyAdapt(adapt.level - 1);
-          }
-        } else { fpsLowSamples = 0; fpsGoodSamples = 0; }
-      }
+      /* Quality is NEVER auto-dropped (owner rule): chosen High/Ultra
+         resolution + draw distance stay. Smoothness comes from CPU
+         optimization + interpolation, not from lowering graphics. */
+      if (adapt.level !== 0) applyAdapt(0);
     }
   }
   // Fixed-timestep physics (60 Hz accumulator, max 4 steps): stable
@@ -6797,18 +6899,28 @@ function frameInner(ts){
   if (!popupOpen) {
     physAcc += Math.min(rawDt, 0.1);
     var steps = 0;
+    if (!renderCurr) resetRenderInterp();
     while (physAcc >= 1 / 60 && steps < 4) {
+      renderPrev = renderCurr;
       step(1 / 60); physAcc -= 1 / 60; steps++;
+      renderCurr = snapRenderState();
+      /* Teleport/respawn/lobby move: no interpolation streak. */
+      if (renderPrev && Math.hypot(renderCurr.x - renderPrev.x,
+          renderCurr.z - renderPrev.z) > 2.5) renderPrev = renderCurr;
     }
     if (steps === 4) physAcc = 0; // drop backlog, never spiral
-  } else physAcc = 0;
+  } else { physAcc = 0; resetRenderInterp(); }
   var physT1 = (window.performance && performance.now) ? performance.now() : Date.now();
   perfStats.physMs = perfStats.physMs * 0.85 + (physT1 - physT0) * 0.15;
   if (farmCfg && farmCfg.multiplayer) lobbyStepRemotes(Math.min(rawDt, 0.05));
-  if (farmCfg) farmUpdatePrompt(); // interact prompt + crop-ready toast
-  if (typeof updateNearActions === "function") updateNearActions();
-  if (typeof stepGiftCollect === "function") stepGiftCollect();
-  draw(dt);
+  uiAcc += rawDt;
+  if (uiAcc >= 0.08) { // 12.5 Hz UI scans: prompt/near/gift (not per frame)
+    uiAcc = 0;
+    if (farmCfg) farmUpdatePrompt();
+    if (typeof updateNearActions === "function") updateNearActions();
+    if (typeof stepGiftCollect === "function") stepGiftCollect();
+  }
+  draw(dt, Math.max(0, Math.min(1, physAcc * 60)));
   var frameT1 = (window.performance && performance.now) ? performance.now() : Date.now();
   perfStats.cpuMs = perfStats.cpuMs * 0.85 + (frameT1 - frameT0) * 0.15;
   perfStats.drawMs = perfStats.drawMs * 0.85 + Math.max(0, frameT1 - physT1) * 0.15;
