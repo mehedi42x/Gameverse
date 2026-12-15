@@ -13,8 +13,9 @@
     "dev:website": "npm --workspace @gameverse/website run dev"
   },
   "devDependencies": {
-    "typescript": "5.7.2",
-    "@types/node": "22.10.2"
+    "@cloudflare/workers-types": "^4.20241218.0",
+    "@types/node": "22.10.2",
+    "typescript": "5.7.2"
   },
   "engines": {
     "node": ">=22"
