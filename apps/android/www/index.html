@@ -1565,6 +1565,8 @@ $("resumeBtn").onclick = closePopups;
 function sendChat(){
   var v = $("chatInput").value.trim(); if (!v) return;
   addChatMsg("<b>" + esc(username()) + ":</b> " + esc(v));
+  if (typeof netConnected === "function" && netConnected())
+    net.ws.send(JSON.stringify({ type:"chat", text:v }));
   $("chatInput").value = "";
 }
 $("chatSend").onclick = sendChat;
@@ -2341,6 +2343,137 @@ function lobbyApplyState(d, first){
     voice.nearby = []; voicePresence();
   }
 }
+
+/* ---- Multiplayer Networking 2.0 client ----
+   Persistent WebSocket to the room Durable Object; binary movement
+   20 Hz (24 B), snapshot interpolation 80 ms, extrapolation capped
+   150 ms, stale snapshots rejected, reconnect exp backoff + jitter.
+   Falls back to HTTP heartbeat movement if WS unavailable.
+   Local movement is predicted (immediate); server corrections are
+   blended smoothly (reconciliation), never a hard snap unless far. */
+var net = { ws:null, state:"DISCONNECTED", seq:0, pingSeq:0,
+  ping:0, jitter:0, lastPingAt:0, retry:0, retryTimer:0,
+  sendTimer:0, pingTimer:0, wsUrl:null, corrections:0, ackSeq:0,
+  correctionTarget:null };
+function netEncodeMove(){
+  var buf = new ArrayBuffer(24), dv = new DataView(buf);
+  dv.setUint8(0, 1); dv.setUint8(1, 1);
+  dv.setUint8(2, game && game.grounded ? (Math.hypot(game.vx||0, game.vz||0) > 7 ? 2 : 1) : 3);
+  dv.setUint32(4, (++net.seq) >>> 0, true);
+  dv.setFloat32(8, game.x, true); dv.setFloat32(12, game.y, true);
+  dv.setFloat32(16, game.z, true); dv.setFloat32(20, game.yaw, true);
+  return buf;
+}
+function netSlotMember(slot){
+  var ids = Object.keys(lobby.members);
+  for (var i = 0; i < ids.length; i++)
+    if (lobby.members[ids[i]].slot === slot) return lobby.members[ids[i]];
+  return null;
+}
+function netOnSnapshot(buf){
+  var dv = new DataView(buf);
+  if (buf.byteLength < 8 || dv.getUint8(0) !== 2 || dv.getUint8(1) !== 1) return;
+  var count = dv.getUint8(2), tick = dv.getUint32(4, true);
+  if (buf.byteLength !== 8 + count * 32) return;
+  if (net.lastTick !== undefined && tick <= net.lastTick) return; // stale
+  net.lastTick = tick;
+  var now = performance.now();
+  for (var i = 0; i < count; i++) {
+    var o = 8 + i * 32, slot = dv.getUint8(o);
+    var ack = dv.getUint32(o + 4, true);
+    var x = dv.getFloat32(o + 8, true), y = dv.getFloat32(o + 12, true);
+    var z = dv.getFloat32(o + 16, true), rot = dv.getFloat32(o + 20, true);
+    var vx = dv.getFloat32(o + 24, true), vz = dv.getFloat32(o + 28, true);
+    if (slot === lobby.slot) { net.ackSeq = ack; continue; }
+    var r = netSlotMember(slot); if (!r) continue;
+    if (!r.snaps) r.snaps = [];
+    var last = r.snaps[r.snaps.length - 1];
+    if (last && ack <= last.ack) continue; // stale per-player
+    r.snaps.push({ t:now, ack:ack, x:x, y:y, z:z, rot:rot, vx:vx, vz:vz });
+    while (r.snaps.length > 20) r.snaps.shift();
+    r.tx = x; r.ty = y; r.tz = z; r.tyaw = rot;
+  }
+}
+function netConnect(wsUrl){
+  if (!wsUrl || !state.token) return;
+  net.wsUrl = wsUrl;
+  if (net.ws && (net.ws.readyState === 0 || net.ws.readyState === 1)) return;
+  net.state = net.retry ? "RECONNECTING" : "CONNECTING";
+  var url = API.replace(/^http/, "ws") + wsUrl
+    + (wsUrl.indexOf("?") >= 0 ? "&" : "?") + "token=" + encodeURIComponent(state.token);
+  var ws;
+  try { ws = new WebSocket(url); } catch (e) { netScheduleReconnect(); return; }
+  ws.binaryType = "arraybuffer";
+  net.ws = ws;
+  ws.onopen = function(){
+    net.state = "CONNECTED"; net.retry = 0; net.lastTick = undefined;
+    clearInterval(net.sendTimer); clearInterval(net.pingTimer);
+    net.sendTimer = setInterval(function(){
+      if (ws.readyState === 1 && game && lobby.joined) ws.send(netEncodeMove());
+    }, 50); // 20 Hz binary movement
+    net.pingTimer = setInterval(function(){
+      if (ws.readyState !== 1) return;
+      var buf = new ArrayBuffer(16), dv = new DataView(buf);
+      dv.setUint8(0, 3); dv.setUint8(1, 1);
+      dv.setUint32(4, (++net.pingSeq) >>> 0, true);
+      net.lastPingAt = performance.now();
+      dv.setFloat64(8, net.lastPingAt, true);
+      ws.send(buf);
+    }, 2000);
+  };
+  ws.onmessage = function(ev){
+    if (ev.data instanceof ArrayBuffer) {
+      var dv = new DataView(ev.data);
+      if (ev.data.byteLength >= 16 && dv.getUint8(0) === 4) {
+        var rtt = performance.now() - dv.getFloat64(8, true);
+        net.jitter = net.jitter * 0.8 + Math.abs(rtt - net.ping) * 0.2;
+        net.ping = net.ping ? net.ping * 0.7 + rtt * 0.3 : rtt;
+        return;
+      }
+      netOnSnapshot(ev.data); return;
+    }
+    var d; try { d = JSON.parse(ev.data); } catch (e) { return; }
+    if (d.type === "correction" && game) {
+      net.corrections++;
+      net.correctionTarget = { x:d.x, y:d.y, z:d.z };
+    } else if (d.type === "chat" && d.userId !== (state.user && state.user.id)) {
+      addChatMsg("<b>" + esc(d.username || "Player") + ":</b> " + esc(d.text || ""));
+    } else if (d.type === "join" && d.member) {
+      var m = d.member;
+      if (!lobby.members[m.userId]) lobby.members[m.userId] = {
+        rx:m.x, ry:m.y, rz:m.z, ryaw:m.rot || 0, animT:0, speed:0, snaps:[] };
+      var r = lobby.members[m.userId];
+      r.userId = m.userId; r.username = m.username; r.slot = m.slot;
+      r.character = m.character; r.tx = m.x; r.ty = m.y; r.tz = m.z;
+    } else if (d.type === "leave") {
+      delete lobby.members[d.userId];
+    }
+  };
+  ws.onclose = function(){
+    clearInterval(net.sendTimer); clearInterval(net.pingTimer);
+    if (net.ws === ws) net.ws = null;
+    if (lobby.joined && lobby.gameId) netScheduleReconnect();
+    else net.state = "DISCONNECTED";
+  };
+  ws.onerror = function(){ try { ws.close(); } catch (e) {} };
+}
+function netScheduleReconnect(){
+  net.state = "RECONNECTING";
+  var delay = Math.min(15000, 500 * Math.pow(2, net.retry++))
+    + Math.random() * 500; // exponential backoff + jitter
+  clearTimeout(net.retryTimer);
+  net.retryTimer = setTimeout(function(){
+    if (lobby.joined && net.wsUrl) netConnect(net.wsUrl);
+  }, delay);
+}
+function netDisconnect(){
+  clearTimeout(net.retryTimer);
+  clearInterval(net.sendTimer); clearInterval(net.pingTimer);
+  net.retry = 0; net.state = "DISCONNECTED"; net.wsUrl = null;
+  if (net.ws) { try { net.ws.close(1000, "leave"); } catch (e) {} net.ws = null; }
+}
+function netConnected(){ return !!(net.ws && net.ws.readyState === 1); }
+
 function lobbyPayload(){
   return { x:game ? game.x : 0, y:game ? game.y : 0, z:game ? game.z : 0,
     rot:game ? game.yaw : 0, character:state.character };
@@ -2364,10 +2497,15 @@ function lobbyJoin(){
     { method:"POST", body:lobbyPayload() })
   .then(function(d){
     lobbyApplyState(d, true);
+    if (d.wsUrl) netConnect(d.wsUrl);
     toast("Lobby joined — " + (d.members || []).length + "/6 players, your land is ready");
   }).catch(function(){ toast("Multiplayer lobby unavailable — playing on your land"); });
+  var hbTick = 0;
   lobby.timers.push(setInterval(function(){
     if (!lobby.joined || !currentGame || lobby.gameId !== currentGame.id) return;
+    /* WS carries movement; HTTP heartbeat only keeps lobby
+       membership/rebalance alive (10s). WS down => 2s fallback. */
+    if (netConnected() && (++hbTick % 5)) return;
     api("/api/games/" + encodeURIComponent(currentGame.id) + "/lobby/heartbeat",
       { method:"POST", body:lobbyPayload() })
     .then(function(d){ lobbyApplyState(d, false); })
@@ -2377,6 +2515,7 @@ function lobbyJoin(){
   }, 2000));
 }
 function lobbyLeave(){
+  netDisconnect();
   lobby.timers.forEach(clearInterval); lobby.timers = [];
   var gid = lobby.gameId;
   if (lobby.joined && gid && state.token)
@@ -2394,9 +2533,42 @@ function lobbyOwnerName(slot){
   return "Empty";
 }
 function lobbyStepRemotes(dt){
+  /* Reconciliation: blend toward server correction smoothly. */
+  if (net.correctionTarget && game) {
+    var ct = net.correctionTarget;
+    var cd = Math.hypot(ct.x - game.x, ct.z - game.z);
+    if (cd > 8) { game.x = ct.x; game.z = ct.z; net.correctionTarget = null; }
+    else if (cd < 0.05) net.correctionTarget = null;
+    else { var ck = Math.min(1, dt * 8);
+      game.x += (ct.x - game.x) * ck; game.z += (ct.z - game.z) * ck; }
+  }
+  var renderT = performance.now() - 80; // interpolation delay
   Object.keys(lobby.members).forEach(function(id){
     var r = lobby.members[id];
     if (state.user && id === state.user.id) return;
+    if (r.snaps && r.snaps.length) {
+      var snaps = r.snaps;
+      while (snaps.length > 2 && snaps[1].t <= renderT) snaps.shift();
+      var a = snaps[0], b = snaps[1];
+      var px, py, pz, prot;
+      if (b && renderT >= a.t) {
+        var f = Math.min(1, (renderT - a.t) / Math.max(1, b.t - a.t));
+        px = a.x + (b.x - a.x) * f; py = a.y + (b.y - a.y) * f;
+        pz = a.z + (b.z - a.z) * f;
+        var dy2 = b.rot - a.rot;
+        while (dy2 > Math.PI) dy2 -= Math.PI * 2;
+        while (dy2 < -Math.PI) dy2 += Math.PI * 2;
+        prot = a.rot + dy2 * f;
+      } else {
+        /* Extrapolation capped at 150 ms using last velocity. */
+        var ex = Math.min(0.15, Math.max(0, (renderT - a.t) / 1000));
+        px = a.x + a.vx * ex; py = a.y; pz = a.z + a.vz * ex; prot = a.rot;
+      }
+      r.speed = Math.hypot(px - r.rx, pz - r.rz) / Math.max(dt, 0.001);
+      r.rx = px; r.ry = py; r.rz = pz; r.ryaw = prot;
+      r.animT += dt * Math.max(0.25, Math.min(1.6, r.speed / 5));
+      return;
+    }
     var k = Math.min(1, dt * 6);
     var dx = r.tx - r.rx, dz = r.tz - r.rz;
     r.speed = Math.hypot(dx, dz) * 6;
@@ -3657,7 +3829,11 @@ function updateProfilerOverlay(){
     + "ms · phys " + perfStats.physMs.toFixed(2) + "ms · draw " + perfStats.drawMs.toFixed(1) + "ms\n"
     + "calls " + renderStats.drawCalls + " · tris " + Math.round(renderStats.tris / 100) / 10 + "k"
     + " · chunks " + drawn + "/" + chunks + " (culled " + (chunks - drawn) + ")\n"
-    + "gpu buf ~" + gpuMemEstimateMB() + "MB"
+    + "gpu buf ~" + gpuMemEstimateMB() + "MB\n"
+    + "net " + net.state + (netConnected()
+        ? " ping " + Math.round(net.ping) + "ms jitter " + Math.round(net.jitter)
+          + "ms ack " + net.ackSeq + " corr " + net.corrections
+        : " (HTTP heartbeat fallback)")
     + (window.performance && performance.memory
        ? " · heap " + Math.round(performance.memory.usedJSHeapSize / 1048576) + "MB" : "")
     + (warn.length ? "\nWarning: " + warn.join(" · ") : "");
