@@ -268,7 +268,17 @@ test("generated games/farmverse/scene.json is a valid farming scene", () => {
   assert.equal((byId.get("barn") as any).type, "barn");
   assert.equal(scene.finish, undefined);
   assert.equal(scene.rules.lives, 99);
-  assert.equal(scene.voidY, -10);
+  assert.equal(scene.voidY, -25);
+  assert.deepEqual(scene.bounds,
+    { minX: -45.6, maxX: 45.6, minZ: -33.6, maxZ: 33.6 });
+  assert.equal(scene.farming.ownerName, "Mehedi");
+  assert.equal((byId.get("shopkeeper") as any).type, "npc");
+  assert.equal((byId.get("marketkeeper") as any).type, "npc");
+  // Nothing floats or bobs: every object base sits on the ground.
+  for (const o of scene.objects) {
+    assert.ok(Math.abs(o.y - o.sy / 2) <= 0.31, `${o.id} floats`);
+    assert.equal(o.animation.kind, "none", `${o.id} animates in air`);
+  }
   // Ground top is y=0 and spawn stands on it.
   assert.equal(scene.platforms[0].y + scene.platforms[0].h, 0);
   assert.equal(scene.spawn.y, 0);
@@ -312,4 +322,25 @@ test("farming deploy + publish + scene fetch end to end", async () => {
   assert.deepEqual(scene.data.scene.objects.map((o: any) => o.type),
     ["plot", "plot", "shop", "market", "barn", "house"]);
   assert.equal(scene.data.manifest.characterSystem.protected, true);
+});
+
+test("scene.bounds invisible-wall validation", () => {
+  const base = JSON.parse(readFileSync(
+    new URL("../../../games/farmverse/scene.json", import.meta.url), "utf8"));
+  assert.equal(validateScene(base), null);
+  const noBounds = { ...base }; delete noBounds.bounds;
+  assert.equal(validateScene(noBounds), null); // optional, backward compatible
+  assert.match(validateScene({ ...base, bounds: "wall" })!, /bounds must be an object/);
+  assert.match(validateScene({ ...base,
+    bounds: { minX: 10, maxX: -10, minZ: -5, maxZ: 5 } })!, /maxX > minX/);
+  assert.match(validateScene({ ...base,
+    bounds: { minX: -5, maxX: 5, minZ: 5, maxZ: 5 } })!, /maxZ > minZ/);
+  assert.match(validateScene({ ...base,
+    bounds: { minX: -5, maxX: "x", minZ: -5, maxZ: 5 } })!, /bounds\.maxX/);
+  assert.match(validateScene({ ...base,
+    bounds: { minX: -200000, maxX: 200000, minZ: -5, maxZ: 5 } })!, /span/);
+  assert.match(validateScene({ ...base,
+    farming: { ...base.farming, ownerName: "" } })!, /ownerName/);
+  assert.match(validateScene({ ...base,
+    farming: { ...base.farming, ownerName: 42 } })!, /ownerName/);
 });
