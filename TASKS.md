@@ -97,9 +97,11 @@ https://github.com/mehedi42x/Gameverse after each verified phase.
 - [x] Website dashboard: package info per version (size KB, short hash, offline/online-only, engine version) + Rollback button with confirm for superseded versions (website build verified; live rollback against deployed backend not yet tested)
 - [x] Android runtime: manifest check, download, hash verify, versioned install (`games/<id>/versions/<v>/package.json` + `current` pointer, Capacitor Filesystem), local scene execution, localStorage fallback store
 - [x] Hybrid runtime docs (`docs/hybrid-runtime.md`): architecture, manifest schema, download/install/update/rollback flow, storage layout, API list, security, honest limitations
-- [ ] R2-backed package delivery (today: API Worker serves scene payload from D1; `downloadUrl` abstraction is R2-ready)
+- [x] R2-backed package delivery in code (binding `PACKAGES`, bucket `gameverse-packages`, key `games/<id>/<version>/package.json`; deploy/publish/rollback write, download R2 + lazy backfill + D1 fallback) — owner creates bucket + live verify pending
 - [ ] Binary assets in packages (models/textures/audio) — today scene JSON only, `assets: []`
 - [ ] Developer script execution in a real sandbox — today scripts are not executed (data-only)
 - [ ] Live server-authoritative multiplayer (50/room) + proximity voice in the app
-- [ ] Background/resumable package downloads (today foreground only; localStorage fallback has size limits)
+- [x] Pause/resume/retry package downloads (Range 206 backend D1+R2, partial bytes in memory; no background service / app-kill persistence yet)
+- [x] Cloud saves (migration 0007, GET/PUT save API 64KB + 409 optimistic version, app checkpoint save + offline queue + newer-wins restore)
+- [x] In-game FPS counter in settings popup + optional auto quality drop (High→Low under sustained 28 FPS)
 - [ ] Device testing: rebuilt APK, download/install/update/rollback + offline play verified on a real Android device
