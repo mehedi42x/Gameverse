@@ -495,6 +495,29 @@ function validateSceneFarming(farming: unknown): string | null {
         || raw.price < 0 || raw.price > 1000000000)) {
       return `${at}.price must be an integer between 0 and 1000000000`;
     }
+    if (raw.land !== undefined
+      && (typeof raw.land !== "number" || !Number.isInteger(raw.land)
+        || raw.land < 0 || raw.land > 5)) {
+      return `${at}.land must be an integer between 0 and 5`;
+    }
+    if (raw.localId !== undefined && !idOk(raw.localId)) {
+      return `${at}.localId must be a string of 1-64 characters`;
+    }
+  }
+  if (f.multiplayer !== undefined) {
+    if (!isRecord(f.multiplayer)) return "scene.farming.multiplayer must be an object";
+    const mp = f.multiplayer;
+    if (typeof mp.enabled !== "boolean") {
+      return "scene.farming.multiplayer.enabled must be a boolean";
+    }
+    for (const [key, max] of [["maxPlayers", 6], ["lands", 6],
+        ["plotsPerLand", 64]] as const) {
+      if (mp[key] !== undefined
+        && (typeof mp[key] !== "number" || !Number.isInteger(mp[key])
+          || (mp[key] as number) < 1 || (mp[key] as number) > max)) {
+        return `scene.farming.multiplayer.${key} must be an integer between 1 and ${max}`;
+      }
+    }
   }
   for (const place of ["shop", "market"] as const) {
     const at = `scene.farming.${place}`;
@@ -956,6 +979,91 @@ async function inVoiceLobby(env: Env, gameId: string, roomId: string,
   ).bind(gameId, roomId, userId).first();
   return !!row;
 }
+
+
+// ---------------------------------------------------------------------------
+// Multiplayer lobbies (migration 0011): max 6 players per lobby, each
+// member owns land slot 0-5. Join fills the fullest lobby with space
+// first (20 online => 6/6/6/2); a new player goes straight into a
+// lobby with space. Rebalance on join/leave/heartbeat: when a lobby
+// has space and a SMALLER lobby exists, players move from the smallest
+// lobby into the fuller one (with their land/save) — e.g. 4+2 -> 6.
+// The "smaller source" rule keeps it stable (4+6 never ping-pongs).
+// Presence expires after 15s without heartbeat, freeing the slot.
+// ---------------------------------------------------------------------------
+export const LOBBY_CAPACITY = 6;
+export const LOBBY_STALE_MS = 15_000;
+interface LobbyMemberRow {
+  game_id: string; lobby_id: string; user_id: string; slot: number;
+  username: string; character: string;
+  x: number; y: number; z: number; rot: number; last_seen: number;
+}
+async function lobbyAllMembers(env: Env, gameId: string): Promise<LobbyMemberRow[]> {
+  const { results } = await env.DB.prepare(
+    "SELECT * FROM lobby_members WHERE game_id = ? ORDER BY lobby_id, slot",
+  ).bind(gameId).all<LobbyMemberRow>();
+  return results ?? [];
+}
+async function lobbyExpire(env: Env, gameId: string, now: number): Promise<void> {
+  await env.DB.prepare(
+    "DELETE FROM lobby_members WHERE game_id = ? AND last_seen < ?",
+  ).bind(gameId, now - LOBBY_STALE_MS).run();
+}
+/** Deterministic merge; returns members with moves applied + persisted. */
+export async function lobbyRebalance(
+  env: Env, gameId: string, members: LobbyMemberRow[],
+): Promise<LobbyMemberRow[]> {
+  for (let guard = 0; guard < 64; guard++) {
+    const groups = new Map<string, LobbyMemberRow[]>();
+    for (const m of members) {
+      if (!groups.has(m.lobby_id)) groups.set(m.lobby_id, []);
+      groups.get(m.lobby_id)!.push(m);
+    }
+    if (groups.size < 2) break;
+    const sorted = [...groups.entries()]
+      .map(([id, ms]) => ({ id, ms: ms.slice().sort((a, b) => a.slot - b.slot) }))
+      .sort((a, b) => b.ms.length - a.ms.length || (a.id < b.id ? -1 : 1));
+    const target = sorted.find((g) => g.ms.length < LOBBY_CAPACITY);
+    if (!target) break;
+    const source = sorted[sorted.length - 1];
+    // Only pull from a strictly smaller lobby: fills the fuller lobby
+    // first and can never oscillate (4+2->6, 5+3->6+2, 4+6 stays).
+    if (source.id === target.id || source.ms.length >= target.ms.length) break;
+    const space = LOBBY_CAPACITY - target.ms.length;
+    const moving = source.ms.slice(0, Math.min(space, source.ms.length));
+    const used = new Set(target.ms.map((m) => m.slot));
+    for (const m of moving) {
+      let slot = 0;
+      while (used.has(slot)) slot++;
+      used.add(slot);
+      m.lobby_id = target.id;
+      m.slot = slot;
+      await env.DB.prepare(
+        "UPDATE lobby_members SET lobby_id = ?, slot = ? WHERE game_id = ? AND user_id = ?",
+      ).bind(target.id, slot, gameId, m.user_id).run();
+    }
+    if (!moving.length) break;
+  }
+  return members;
+}
+function lobbyState(members: LobbyMemberRow[], userId: string) {
+  const me = members.find((m) => m.user_id === userId);
+  if (!me) return null;
+  return {
+    lobbyId: me.lobby_id,
+    slot: me.slot,
+    capacity: LOBBY_CAPACITY,
+    members: members
+      .filter((m) => m.lobby_id === me.lobby_id)
+      .sort((a, b) => a.slot - b.slot)
+      .map((m) => ({
+        userId: m.user_id, username: m.username, slot: m.slot,
+        character: m.character, x: m.x, y: m.y, z: m.z, rot: m.rot,
+      })),
+  };
+}
+const lobbyCoord = (v: unknown): number =>
+  typeof v === "number" && Number.isFinite(v) ? Math.max(-1e6, Math.min(1e6, v)) : 0;
 
 async function voiceCleanup(env: Env): Promise<void> {
   await env.DB.batch([
@@ -1710,6 +1818,115 @@ export default {
         ).bind(gameDetailMatch[1]).first();
         if (!game) return reply(fail(404, "Game not found or not published"));
         return reply(json({ ok: true, game }));
+      }
+
+
+      // ---- Multiplayer lobbies: 6 players, land slot per member ------
+      const lobbyMatch = /^\/api\/games\/([^/]+)\/lobby\/(join|heartbeat|leave|members)$/.exec(path);
+      if (lobbyMatch) {
+        const gameId = lobbyMatch[1], action = lobbyMatch[2];
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        if (!(await publishedGame(env, gameId))) {
+          return reply(fail(404, "Game not found or not published"));
+        }
+        const now = Date.now();
+        await lobbyExpire(env, gameId, now);
+        if (action === "join" && req.method === "POST") {
+          const b = await body(req);
+          const character = b.character === "girl" || b.character === "boy"
+            ? b.character
+            : (user.character_type === "girl" ? "girl" : "boy");
+          let members = await lobbyAllMembers(env, gameId);
+          const existing = members.find((m) => m.user_id === user.id);
+          if (existing) {
+            existing.x = lobbyCoord(b.x); existing.y = lobbyCoord(b.y);
+            existing.z = lobbyCoord(b.z); existing.rot = lobbyCoord(b.rot);
+            existing.character = character; existing.username = user.username;
+            existing.last_seen = now;
+            await env.DB.prepare(
+              `UPDATE lobby_members SET x = ?, y = ?, z = ?, rot = ?,
+                 character = ?, username = ?, last_seen = ?
+               WHERE game_id = ? AND user_id = ?`,
+            ).bind(existing.x, existing.y, existing.z, existing.rot,
+              character, user.username, now, gameId, user.id).run();
+          } else {
+            // Fullest lobby with space first; else reuse an empty
+            // lobby row; else create a new lobby.
+            const counts = new Map<string, number>();
+            for (const m of members) counts.set(m.lobby_id, (counts.get(m.lobby_id) ?? 0) + 1);
+            const { results: lobbyRows } = await env.DB.prepare(
+              "SELECT id FROM game_lobbies WHERE game_id = ? ORDER BY created_at, id",
+            ).bind(gameId).all<{ id: string }>();
+            const known = (lobbyRows ?? []).map((r) => r.id);
+            let lobbyId = known
+              .filter((id) => (counts.get(id) ?? 0) > 0 && (counts.get(id) ?? 0) < LOBBY_CAPACITY)
+              .sort((a, b2) => (counts.get(b2) ?? 0) - (counts.get(a) ?? 0)
+                || (a < b2 ? -1 : 1))[0]
+              ?? known.find((id) => !(counts.get(id) ?? 0));
+            if (!lobbyId) {
+              lobbyId = newId();
+              await env.DB.prepare(
+                "INSERT INTO game_lobbies (id, game_id) VALUES (?, ?)",
+              ).bind(lobbyId, gameId).run();
+            }
+            const used = new Set(members.filter((m) => m.lobby_id === lobbyId)
+              .map((m) => m.slot));
+            let slot = 0;
+            while (used.has(slot)) slot++;
+            const row: LobbyMemberRow = {
+              game_id: gameId, lobby_id: lobbyId, user_id: user.id, slot,
+              username: user.username, character,
+              x: lobbyCoord(b.x), y: lobbyCoord(b.y), z: lobbyCoord(b.z),
+              rot: lobbyCoord(b.rot), last_seen: now,
+            };
+            await env.DB.prepare(
+              `INSERT INTO lobby_members
+                 (game_id, lobby_id, user_id, slot, username, character,
+                  x, y, z, rot, last_seen)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            ).bind(row.game_id, row.lobby_id, row.user_id, row.slot,
+              row.username, row.character, row.x, row.y, row.z, row.rot,
+              row.last_seen).run();
+            members.push(row);
+          }
+          members = await lobbyRebalance(env, gameId, members);
+          return reply(json({ ok: true, ...lobbyState(members, user.id) }));
+        }
+        if (action === "heartbeat" && req.method === "POST") {
+          const b = await body(req);
+          let members = await lobbyAllMembers(env, gameId);
+          const me = members.find((m) => m.user_id === user.id);
+          if (!me) return reply(fail(409, "Not in a lobby; join first"));
+          me.x = lobbyCoord(b.x); me.y = lobbyCoord(b.y);
+          me.z = lobbyCoord(b.z); me.rot = lobbyCoord(b.rot);
+          me.last_seen = now;
+          if (b.character === "girl" || b.character === "boy") me.character = b.character;
+          await env.DB.prepare(
+            `UPDATE lobby_members SET x = ?, y = ?, z = ?, rot = ?,
+               character = ?, last_seen = ?
+             WHERE game_id = ? AND user_id = ?`,
+          ).bind(me.x, me.y, me.z, me.rot, me.character, now,
+            gameId, user.id).run();
+          members = await lobbyRebalance(env, gameId, members);
+          return reply(json({ ok: true, ...lobbyState(members, user.id) }));
+        }
+        if (action === "members" && req.method === "GET") {
+          let members = await lobbyAllMembers(env, gameId);
+          members = await lobbyRebalance(env, gameId, members);
+          const st = lobbyState(members, user.id);
+          if (!st) return reply(fail(404, "Not in a lobby"));
+          return reply(json({ ok: true, ...st }));
+        }
+        if (action === "leave" && req.method === "POST") {
+          await env.DB.prepare(
+            "DELETE FROM lobby_members WHERE game_id = ? AND user_id = ?",
+          ).bind(gameId, user.id).run();
+          const members = await lobbyAllMembers(env, gameId);
+          await lobbyRebalance(env, gameId, members);
+          return reply(json({ ok: true, left: true }));
+        }
+        return reply(fail(405, "Method not allowed"));
       }
 
       // ---- Star ratings: one per user per game, upsert on re-rate ----
