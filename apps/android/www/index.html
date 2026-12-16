@@ -688,7 +688,7 @@ setTimeout(function(){
 
 /* Build stamp: shown in Settings so the owner can verify the phone
    really installed the new APK (versionCode also bumps per CI run). */
-var GV_BUILD = "2026-12-16 unlock-oneside";
+var GV_BUILD = "2026-12-16 boy-rigged";
 window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
@@ -3996,6 +3996,28 @@ function farmNormState(raw, cfg){
         && st.plots[pl.id].state === "planted");
     }).map(function(pl){ return pl.id; }) : [];
   }
+  /* Plot-id repair (v2.9.3): plants made while focus returned
+     world ids sit under land#-plot-N keys, invisible to render
+     (local plot-N). Merge them home, planted/newer wins; same
+     for unlockedPlots. No crop is dropped. */
+  Object.keys(st.plots).forEach(function(id){
+    var m = /^land\d+-(plot-\d+)$/.exec(id);
+    if (!m) return;
+    var cur = st.plots[m[1]], inc = st.plots[id];
+    if (!cur || cur.state === "empty"
+        || (inc.state === "planted" && (cur.state !== "planted"
+          || (inc.plantedAt || 0) > (cur.plantedAt || 0))))
+      st.plots[m[1]] = inc;
+    delete st.plots[id];
+  });
+  if (Array.isArray(st.unlockedPlots)) {
+    var seenU = {};
+    st.unlockedPlots = st.unlockedPlots.map(function(id){
+      var m = /^land\d+-(plot-\d+)$/.exec(String(id));
+      return m ? m[1] : String(id);
+    }).filter(function(id){
+      if (seenU[id]) return false; seenU[id] = true; return true; });
+  }
   /* One-side unlock migration (v2.9.2, evidence-based): the v2.8
      migration never fired on real saves - save ids are local
      ("plot-1") while cfg ids at this point are world ids
@@ -4013,6 +4035,25 @@ function farmNormState(raw, cfg){
     var northPaid = [11,12,13,14,15].every(function(n){
       return openSet["plot-" + n]; });
     if (!northPaid) {
+      /* Crops on the relocked north starter move to empty
+         one-side (group 0) plots with plantedAt/watered/readyAt
+         intact - plants must not sit on locked land, and no
+         crop is lost. Only if every group-0 plot is occupied
+         does a north crop stay (and stay unlocked) rather than
+         be deleted. */
+      var homes = cfg.plots.filter(function(pl){
+        return pl.land === (cfg.multiplayer ? 0 : pl.land)
+          && pl.group === 0
+          && (!st.plots[pl.localId]
+            || st.plots[pl.localId].state === "empty");
+      }).map(function(pl){ return pl.localId; });
+      [1,2,3,4,5].forEach(function(n){
+        var id = "plot-" + n, ps = st.plots[id];
+        if (ps && ps.state && ps.state !== "empty" && homes.length) {
+          st.plots[homes.shift()] = ps;
+          st.plots[id] = farmEmptyPlot();
+        }
+      });
       st.unlockedPlots = st.unlockedPlots.filter(function(id){
         var m = /^(?:land\d+-)?plot-([1-5])$/.exec(String(id));
         if (!m) return true;
@@ -5056,7 +5097,7 @@ function farmInit(saveFarm, fresh){
    harvest; ready time is server-set. */
 var farmServer = { mode:"save", gameId:null, busy:false,
   plotMap:{}, balance:null, inventory:{}, level:1, version:0,
-  unlockedGroups:[], plotGroups:[],
+  unlockedGroups:[], plotGroups:[], localOnly:{},
   lastError:"", daily:null, dailyChecked:false,
   decorUnsupported:false, plotBuyUnsupported:false, noteShown:false };
 function farmServerActive(){ return farmServer.mode === "server"; }
@@ -5090,6 +5131,8 @@ function farmOwnPlots(){
 }
 function farmServerIdFor(clientPlotId){
   if (!farmServerActive()) return null;
+  if (farmServer.localOnly && farmServer.localOnly[clientPlotId])
+    return null; // save-grown crop the server does not model yet
   return farmServer.plotMap[clientPlotId] || null;
 }
 function farmBuildPlotMap(serverPlotIds){
@@ -5202,9 +5245,20 @@ function farmServerApply(d){
     if (!sid || !serverPlots[sid]) return; // save-flow plot: untouched
     var sp = serverPlots[sid];
     if (sp.status === "empty" || !sp.cropId) {
+      /* A save-grown crop (e.g. planted under the world-id bug,
+         repaired into the local key) must not be wiped by the
+         server's empty template plot: keep it, harvest it via
+         the save flow, then the plot returns to the server. */
+      var localPs = farmState.plots[p.id];
+      if (localPs && localPs.state === "planted" && !localPs.readyAtMs) {
+        farmServer.localOnly[p.id] = true;
+        return;
+      }
+      delete farmServer.localOnly[p.id];
       farmState.plots[p.id] = farmEmptyPlot();
       return;
     }
+    delete farmServer.localOnly[p.id];
     var crop = farmCrop(farmCfg, sp.cropId);
     var growthMs = crop ? crop.growthSec * 1000 : 60000;
     var readyAt = Number(sp.readyAtMs) || 0;
@@ -6602,7 +6656,9 @@ function gvFocusTarget(sc, pos, slot){
       var pri = typeof d.priority === "number" ? d.priority : 0;
       if (!best || dist < best.dist
           || (dist === best.dist && pri > best.priority))
-        best = { decl:d, kind:d.kind, id:pt.id != null ? pt.id : null,
+        best = { decl:d, kind:d.kind,
+          id:(d.idField && pt[d.idField] != null) ? pt[d.idField]
+            : pt.id != null ? pt.id : null,
           point:pt, dist:dist, priority:pri };
     }
   }
@@ -6627,7 +6683,16 @@ function gvFillTemplate(s, ctx){
    declared by the game scene, never decided here. */
 function farmNearTarget(){
   if (!farmCfg || !game) return null;
-  return gvFocusTarget(scene, game, lobby.slot);
+  var near = gvFocusTarget(scene, game, lobby.slot);
+  /* Canonical plot id = localId (save/render/server-map key).
+     Packages before v2.9.3 declared no idField, so focus returned
+     the world id (land0-plot-6): new plants were saved under the
+     world key and never rendered (render reads plot-6), and old
+     plants looked empty to actions so they could not be watered
+     or harvested. Repair here so old packages work too. */
+  if (near && near.point && near.point.localId != null)
+    near.id = near.point.localId;
+  return near;
 }
 function farmTargetContext(near, now){
   var tags = {}, ctx = {};
@@ -10557,13 +10622,24 @@ var _boySpikes = [[-0.17,0.27,0.07,-0.23,0.40,0.12],[-0.06,0.30,0.10,-0.08,0.43,
 /* ---- Protected Girl: owner-supplied finger-rigged GLB, converted
    offline to assets/girl-rigged.gvchar (scripts/build-girl-rigged.py).
    GPU skinning via bone texture (71 joints incl. fingers); CPU only
-   samples/blends joint TRS. Boy stays procedural. If the asset or
+   samples/blends joint TRS. Boy uses the same generic rig path. If the asset or
    float vertex textures are unavailable, Girl falls back to the
    procedural model so gameplay never breaks. Source clips:
    idle/walk/run/sit/prone/crawl; jump pose-blends run+idle (no
    jump clip in the supplied zip). Developers cannot change this. */
-var girlRig = { state:"idle", data:null, img:null, prog:null, loc:{},
-                bufs:null, tex:null, boneTex:null, queue:[] };
+function makeRig(label, joints, bin, alt, webp, stateKey){
+  return { label:label, joints:joints, bin:bin, alt:alt, webp:webp,
+    stateKey:stateKey, state:"idle", data:null, img:null, prog:null,
+    loc:{}, bufs:null, tex:null, boneTex:null, queue:[],
+    queuePool:[], queueN:0 };
+}
+var girlRig = makeRig("girl", 71, "assets/girl-rigged.bin",
+  "assets/girl-rigged.gvchar", "assets/girl-rigged.webp", "__girlRigState");
+/* Protected Boy: owner-supplied static finger-rigged GLB (53 joints,
+   no clips in file); clips retargeted offline from Girl clips
+   (scripts/build-boy-rigged.py). Same fallback rule as Girl. */
+var boyRig = makeRig("boy", 53, "assets/boy-rigged.bin",
+  "assets/boy-rigged.gvchar", "assets/boy-rigged.webp", "__boyRigState");
 var _girlPoseT = new Float32Array(71 * 3), _girlPoseQ = new Float32Array(71 * 4);
 var _girlWorld = new Float32Array(71 * 16);
 /* Pooled Girl pose/queue objects: per-frame array/object allocation
@@ -10571,52 +10647,52 @@ var _girlWorld = new Float32Array(71 * 16);
 var _girlQa = new Float32Array(4), _girlQb = new Float32Array(4),
     _girlQ = new Float32Array(4);
 var _girlParts = [["idle",0,0],["walk",0,0],["run",0,0]];
-var _girlQueuePool = [], _girlQueueN = 0;
-function girlQueueItem(){
-  var it = _girlQueuePool[_girlQueueN];
-  if (!it) it = _girlQueuePool[_girlQueueN] = {
-    model:new Float32Array(16), bones:new Float32Array(71 * 16),
+function rigQueueItem(rig){
+  var it = rig.queuePool[rig.queueN];
+  if (!it) it = rig.queuePool[rig.queueN] = {
+    model:new Float32Array(16), bones:new Float32Array(rig.joints * 16),
     hand:[0,0,0] };
-  _girlQueueN++;
+  rig.queueN++;
   return it;
 }
-function loadGirlRig(){
-  if (girlRig.state !== "idle") return;
-  girlRig.state = "loading";
+function loadRig(rig){
+  if (rig.state !== "idle") return;
+  rig.state = "loading";
   function parse(buf){
     var dv = new DataView(buf);
-    if (dv.getUint8(0) !== 71 || dv.getUint8(1) !== 86) throw new Error("bad girl asset");
+    if (dv.getUint8(0) !== 71 || dv.getUint8(1) !== 86) throw new Error("bad rig asset");
     var hl = dv.getUint32(8, true);
     var head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 12, hl)));
     function sec(name, Type){ var x=head.sections[name]; return new Type(buf,x[0],x[1]/Type.BYTES_PER_ELEMENT); }
-    girlRig.data={head:head,pos:sec("pos",Float32Array),nrm:sec("nrm",Int8Array),uv:sec("uv",Uint16Array),joints:sec("joints",Uint8Array),weights:sec("weights",Uint8Array),idx:sec("idx",Uint16Array),ibm:sec("ibm",Float32Array),clips:{}};
-    Object.keys(head.clips).forEach(function(k){girlRig.data.clips[k]=sec("clip_"+k,Int16Array);});
+    rig.data={head:head,pos:sec("pos",Float32Array),nrm:sec("nrm",Int8Array),uv:sec("uv",Uint16Array),joints:sec("joints",Uint8Array),weights:sec("weights",Uint8Array),idx:sec("idx",Uint16Array),ibm:sec("ibm",Float32Array),clips:{}};
+    Object.keys(head.clips).forEach(function(k){rig.data.clips[k]=sec("clip_"+k,Int16Array);});
     var img=new Image();
-    img.onload=function(){girlRig.img=img;girlRig.state="ready";window.__girlRigState="ready";};
-    img.onerror=function(){girlRig.state="failed";girlRig.reason="texture";window.__girlRigState="failed:texture";};
-    img.src="assets/girl-rigged.webp";
+    img.onload=function(){rig.img=img;rig.state="ready";window[rig.stateKey]="ready";};
+    img.onerror=function(){rig.state="failed";rig.reason="texture";window[rig.stateKey]="failed:texture";};
+    img.src=rig.webp;
   }
   function attempt(urls){
-    if(!urls.length){girlRig.state="failed";girlRig.reason="asset-load";window.__girlRigState="failed:asset-load";return;}
+    if(!urls.length){rig.state="failed";rig.reason="asset-load";window[rig.stateKey]="failed:asset-load";return;}
     var xhr; try{ xhr=new window.XMLHttpRequest(); }catch(e){ attempt(urls.slice(1)); return; }
     xhr.open("GET",urls[0],true); xhr.responseType="arraybuffer";
     xhr.onload=function(){ if((xhr.status===200||xhr.status===0)&&xhr.response){try{parse(xhr.response);}catch(e){attempt(urls.slice(1));}} else attempt(urls.slice(1)); };
     xhr.onerror=function(){attempt(urls.slice(1));};
     try{xhr.send();}catch(e){attempt(urls.slice(1));}
   }
-  attempt(["assets/girl-rigged.bin","assets/girl-rigged.gvchar"]);
+  attempt([rig.bin, rig.alt]);
 }
-loadGirlRig();
-function girlRigReady(){
-  if (girlRig.state === "idle") loadGirlRig();
-  return girlRig.state === "ready" && !!girlRig.data && !!girlRig.img && !girlRig.glFailed;
+loadRig(girlRig); loadRig(boyRig);
+function rigReady(rig){
+  if (rig.state === "idle") loadRig(rig);
+  return rig.state === "ready" && !!rig.data && !!rig.img && !rig.glFailed;
 }
-function initGirlRigGL(shaderFn){
-  if (girlRig.prog || !gl || ctxLost) return !!girlRig.prog;
-  girlRig.cpuSkin = !gl.getExtension("OES_texture_float")
+function initRigGL(rig, shaderFn){
+  if (rig.prog || !gl || ctxLost) return !!rig.prog;
+  rig.cpuSkin = !gl.getExtension("OES_texture_float")
       || gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) < 1;
-  window.__girlRigState = girlRig.cpuSkin ? "cpu-skin" : "gpu-skin";
-  var vs = girlRig.cpuSkin
+  window[rig.stateKey] = rig.cpuSkin ? "cpu-skin" : "gpu-skin";
+  var bw = rig.joints * 4;
+  var vs = rig.cpuSkin
     ? "attribute vec3 aPos; attribute vec3 aNrm; attribute vec2 aUv;"
     + "uniform mat4 uMVP; uniform mat4 uModel;"
     + "varying vec2 vUv; varying vec3 vNrm; varying vec3 vWorld; varying float vDepth;"
@@ -10627,7 +10703,7 @@ function initGirlRigGL(shaderFn){
     + "attribute vec4 aJoint; attribute vec4 aWeight;"
     + "uniform mat4 uMVP; uniform mat4 uModel; uniform sampler2D uBones;"
     + "varying vec2 vUv; varying vec3 vNrm; varying vec3 vWorld; varying float vDepth;"
-    + "mat4 boneMat(float j){ float x=(j*4.0+0.5)/284.0; float d=1.0/284.0;"
+    + "mat4 boneMat(float j){ float x=(j*4.0+0.5)/" + bw + ".0; float d=1.0/" + bw + ".0;"
     + " return mat4(texture2D(uBones,vec2(x,0.5)),texture2D(uBones,vec2(x+d,0.5)),texture2D(uBones,vec2(x+d*2.0,0.5)),texture2D(uBones,vec2(x+d*3.0,0.5))); }"
     + "void main(){ mat4 skin=aWeight.x*boneMat(aJoint.x)+aWeight.y*boneMat(aJoint.y)+aWeight.z*boneMat(aJoint.z)+aWeight.w*boneMat(aJoint.w);"
     + " vec4 wp=uModel*skin*vec4(aPos,1.0); vWorld=wp.xyz;"
@@ -10643,23 +10719,23 @@ function initGirlRigGL(shaderFn){
     + " float f = clamp((vDepth - uFogRange.x) / uFogRange.y, 0.0, 1.0);"
     + " gl_FragColor = vec4(mix(col, uFog, f), 1.0); }";
   try {
-    girlRig.prog = gl.createProgram();
-    gl.attachShader(girlRig.prog, shaderFn(gl.VERTEX_SHADER, vs));
-    gl.attachShader(girlRig.prog, shaderFn(gl.FRAGMENT_SHADER, fs));
-    gl.linkProgram(girlRig.prog);
-    if (!gl.getProgramParameter(girlRig.prog, gl.LINK_STATUS))
-      throw new Error(gl.getProgramInfoLog(girlRig.prog));
-  } catch(e) { girlRig.prog=null; girlRig.glFailed=true; girlRig.reason="shader:"+e.message; window.__girlRigState="failed:shader"; return false; }
+    rig.prog = gl.createProgram();
+    gl.attachShader(rig.prog, shaderFn(gl.VERTEX_SHADER, vs));
+    gl.attachShader(rig.prog, shaderFn(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(rig.prog);
+    if (!gl.getProgramParameter(rig.prog, gl.LINK_STATUS))
+      throw new Error(gl.getProgramInfoLog(rig.prog));
+  } catch(e) { rig.prog=null; rig.glFailed=true; rig.reason="shader:"+e.message; window[rig.stateKey]="failed:shader"; return false; }
   ["aPos","aNrm","aUv","aJoint","aWeight"].forEach(function(n){
-    girlRig.loc[n] = gl.getAttribLocation(girlRig.prog, n); });
+    rig.loc[n] = gl.getAttribLocation(rig.prog, n); });
   ["uMVP","uModel","uBones","uTex","uFog","uFogRange"].forEach(function(n){
-    girlRig.loc[n] = gl.getUniformLocation(girlRig.prog, n); });
+    rig.loc[n] = gl.getUniformLocation(rig.prog, n); });
   return true;
 }
-function ensureGirlRigBuffers(){
-  if (!girlRigReady() || !gl || ctxLost) return false;
-  if (!girlRig.prog) {
-    var ok = initGirlRigGL(function(type, src){
+function ensureRigBuffers(rig){
+  if (!rigReady(rig) || !gl || ctxLost) return false;
+  if (!rig.prog) {
+    var ok = initRigGL(rig, function(type, src){
       var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
         throw new Error(gl.getShaderInfoLog(s));
@@ -10667,27 +10743,27 @@ function ensureGirlRigBuffers(){
     });
     if (!ok) return false;
   }
-  if (!girlRig.bufs) {
-    var d = girlRig.data;
+  if (!rig.bufs) {
+    var d = rig.data;
     function buf(target, arr){
       var b = gl.createBuffer(); gl.bindBuffer(target, b);
       gl.bufferData(target, arr, gl.STATIC_DRAW); return b;
     }
-    girlRig.bufs = { pos:buf(gl.ARRAY_BUFFER, d.pos), nrm:buf(gl.ARRAY_BUFFER, d.nrm), cpuPos:new Float32Array(d.pos.length), cpuNrm:new Float32Array(d.pos.length),
+    rig.bufs = { pos:buf(gl.ARRAY_BUFFER, d.pos), nrm:buf(gl.ARRAY_BUFFER, d.nrm), cpuPos:new Float32Array(d.pos.length), cpuNrm:new Float32Array(d.pos.length),
       cpuFlip:false, cpuBufs:null,
       uv:buf(gl.ARRAY_BUFFER, d.uv), joints:buf(gl.ARRAY_BUFFER, d.joints),
       weights:buf(gl.ARRAY_BUFFER, d.weights), idx:buf(gl.ELEMENT_ARRAY_BUFFER, d.idx) };
-    girlRig.tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, girlRig.tex);
+    rig.tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, rig.tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); // glTF UV origin is top-left
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, girlRig.img);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, rig.img);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.generateMipmap(gl.TEXTURE_2D);
-    girlRig.boneTex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, girlRig.boneTex);
+    rig.boneTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, rig.boneTex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -10695,13 +10771,13 @@ function ensureGirlRigBuffers(){
   }
   return true;
 }
-function girlClipPose(clip, time, weight, first){
-  var d = girlRig.data, meta = d.head.clips[clip], data = d.clips[clip];
+function rigClipPose(rig, clip, time, weight, first){
+  var d = rig.data, meta = d.head.clips[clip], data = d.clips[clip];
   var frames = meta.frames, dur = meta.duration;
   var ft = ((time % dur) + dur) % dur / dur * (frames - 1);
   var f0 = Math.floor(ft), f1 = Math.min(frames - 1, f0 + 1), fr = ft - f0;
-  for (var j = 0; j < 71; j++) {
-    var a = (f0 * 71 + j) * 7, b = (f1 * 71 + j) * 7;
+  for (var j = 0; j < rig.joints; j++) {
+    var a = (f0 * rig.joints + j) * 7, b = (f1 * rig.joints + j) * 7;
     for (var k = 0; k < 3; k++) {
       var tv = (data[a + k] + (data[b + k] - data[a + k]) * fr) / 1000;
       if (first) _girlPoseT[j * 3 + k] = tv * weight;
@@ -10745,7 +10821,7 @@ var _girlAxis = new Float32Array(16), _girlProne = new Float32Array(16),
 var _girlAxisBase = new Float32Array([0,0,1,0, 0,1,0,0, -1,0,0,0, 0,0,0,1]);
 var _girlProneBase = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
 var _girlYawBase = new Float32Array([0,0,0,0, 0,1,0,0, 0,0,0,0, 0,0,0,1]);
-function queueGirlRigged(x, y, z, yaw, speed, grounded, animT, sitT, lieT){
+function queueRigged(rig, x, y, z, yaw, speed, grounded, animT, sitT, lieT){
   if (!grounded) { sitT = 0; lieT = 0; } // jump stands: jump pose only
   var moving = speed > 0.18;
   var moveW = Math.min(1, Math.max(0, (speed - 0.18) / 1.0));
@@ -10772,19 +10848,19 @@ function queueGirlRigged(x, y, z, yaw, speed, grounded, animT, sitT, lieT){
   for (var pi = 0; pi < 3; pi++) {
     var p = parts[pi];
     if (p[2] * standW / total < 0.001) continue;
-    girlClipPose(p[0], p[1], p[2] * standW / total, first); first = false;
+    rigClipPose(rig, p[0], p[1], p[2] * standW / total, first); first = false;
   }
   if (sitW / total >= 0.001) {
-    girlClipPose("sit", animT * 0.83, sitW / total, first); first = false;
+    rigClipPose(rig, "sit", animT * 0.83, sitW / total, first); first = false;
   }
   if (lieW / total >= 0.001) {
-    girlClipPose(moving ? "crawl" : "prone", animT * 0.9, lieW / total, first);
+    rigClipPose(rig, moving ? "crawl" : "prone", animT * 0.9, lieW / total, first);
     first = false;
   }
-  if (first) girlClipPose("idle", animT * 1.67, 1, true);
-  var d = girlRig.data, parent = d.head.parent;
-  var item = girlQueueItem(), bones = item.bones;
-  for (var j = 0; j < 71; j++) {
+  if (first) rigClipPose(rig, "idle", animT * 1.67, 1, true);
+  var d = rig.data, parent = d.head.parent;
+  var item = rigQueueItem(rig), bones = item.bones;
+  for (var j = 0; j < rig.joints; j++) {
     var qx = _girlPoseQ[j*4], qy = _girlPoseQ[j*4+1],
         qz = _girlPoseQ[j*4+2], qw = _girlPoseQ[j*4+3];
     var ql = Math.hypot(qx, qy, qz, qw) || 1;
@@ -10817,46 +10893,46 @@ function queueGirlRigged(x, y, z, yaw, speed, grounded, animT, sitT, lieT){
   var model = item.model, tmp = _girlTmpM;
   girlMatMul(tmp, prone, axis);
   girlMatMul(model, yawM, tmp);
-  if (d._handJi == null) d._handJi = d.head.names.indexOf("R_Hand");
+  if (d._handJi == null) d._handJi = d.head.handJoint != null ? d.head.handJoint : d.head.names.indexOf("R_Hand");
   girlMatMul(_girlTmpM2, model,
     _girlWorld.subarray(d._handJi*16, d._handJi*16+16));
   item.hand[0]=_girlTmpM2[12]; item.hand[1]=_girlTmpM2[13];
   item.hand[2]=_girlTmpM2[14];
-  girlRig.queue.push(item);
+  rig.queue.push(item);
   return item;
 }
-function drawGirlRigged(mvp, fogCol, fogNear, fogFar){
-  if (!girlRig.queue.length) return 0;
-  var queue = girlRig.queue; girlRig.queue = [];
-  if (!ensureGirlRigBuffers()) return 0;
-  var d = girlRig.data, loc = girlRig.loc, calls = 0;
-  gl.useProgram(girlRig.prog);
+function drawRigged(rig, mvp, fogCol, fogNear, fogFar){
+  if (!rig.queue.length) return 0;
+  var queue = rig.queue; rig.queue = [];
+  if (!ensureRigBuffers(rig)) return 0;
+  var d = rig.data, loc = rig.loc, calls = 0;
+  gl.useProgram(rig.prog);
   gl.uniformMatrix4fv(loc.uMVP, false, mvp);
   gl.uniform3f(loc.uFog, fogCol[0], fogCol[1], fogCol[2]);
   gl.uniform2f(loc.uFogRange, fogNear, Math.max(1, fogFar - fogNear));
   gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, girlRig.tex);
+  gl.bindTexture(gl.TEXTURE_2D, rig.tex);
   gl.uniform1i(loc.uTex, 0);
-  if (!girlRig.cpuSkin) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, girlRig.boneTex); gl.uniform1i(loc.uBones, 1); }
+  if (!rig.cpuSkin) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, rig.boneTex); gl.uniform1i(loc.uBones, 1); }
   function attrib(name, buf, size, type, norm){
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.enableVertexAttribArray(loc[name]);
     gl.vertexAttribPointer(loc[name], size, type, norm, 0, 0);
   }
-  if (!girlRig.cpuSkin) {
-    attrib("aPos", girlRig.bufs.pos, 3, gl.FLOAT, false);
-    attrib("aNrm", girlRig.bufs.nrm, 3, gl.BYTE, true);
+  if (!rig.cpuSkin) {
+    attrib("aPos", rig.bufs.pos, 3, gl.FLOAT, false);
+    attrib("aNrm", rig.bufs.nrm, 3, gl.BYTE, true);
   }
-  attrib("aUv", girlRig.bufs.uv, 2, gl.UNSIGNED_SHORT, true);
-  if (!girlRig.cpuSkin) { attrib("aJoint", girlRig.bufs.joints, 4, gl.UNSIGNED_BYTE, false); attrib("aWeight", girlRig.bufs.weights, 4, gl.UNSIGNED_BYTE, true); }
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, girlRig.bufs.idx);
+  attrib("aUv", rig.bufs.uv, 2, gl.UNSIGNED_SHORT, true);
+  if (!rig.cpuSkin) { attrib("aJoint", rig.bufs.joints, 4, gl.UNSIGNED_BYTE, false); attrib("aWeight", rig.bufs.weights, 4, gl.UNSIGNED_BYTE, true); }
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, rig.bufs.idx);
   /* Source material is doubleSided:true -- never cull the rigged
      Girl, or body parts vanish while head/outfit remain. */
   gl.disable(gl.CULL_FACE);
   gl.frontFace(gl.CW); // game yaw basis is mirrored vs glTF CCW
   for (var i = 0; i < queue.length; i++) {
-    if (girlRig.cpuSkin) {
-      var cp=girlRig.bufs.cpuPos, cn=girlRig.bufs.cpuNrm, bn=queue[i].bones, nv=d.pos.length/3;
+    if (rig.cpuSkin) {
+      var cp=rig.bufs.cpuPos, cn=rig.bufs.cpuNrm, bn=queue[i].bones, nv=d.pos.length/3;
       for (var v=0; v<nv; v++) {
         var px=0,py=0,pz=0,nx=0,ny=0,nz=0, sx=d.pos[v*3],sy=d.pos[v*3+1],sz=d.pos[v*3+2];
         var ox=d.nrm[v*3]/127,oy=d.nrm[v*3+1]/127,oz=d.nrm[v*3+2]/127;
@@ -10867,8 +10943,8 @@ function drawGirlRigged(mvp, fogCol, fogNear, fogFar){
       }
       /* Ping-pong preallocated buffers + bufferSubData: bufferData
          realloc every frame stalls Mali + churns GPU memory. */
-      if (!girlRig.bufs.cpuBufs) {
-        girlRig.bufs.cpuBufs = [0,1].map(function(){
+      if (!rig.bufs.cpuBufs) {
+        rig.bufs.cpuBufs = [0,1].map(function(){
           var pb=gl.createBuffer(), nb=gl.createBuffer();
           gl.bindBuffer(gl.ARRAY_BUFFER,pb);
           gl.bufferData(gl.ARRAY_BUFFER,cp.byteLength,gl.DYNAMIC_DRAW);
@@ -10877,21 +10953,21 @@ function drawGirlRigged(mvp, fogCol, fogNear, fogFar){
           return { pos:pb, nrm:nb };
         });
       }
-      girlRig.bufs.cpuFlip = !girlRig.bufs.cpuFlip;
-      var cb = girlRig.bufs.cpuBufs[girlRig.bufs.cpuFlip ? 1 : 0];
+      rig.bufs.cpuFlip = !rig.bufs.cpuFlip;
+      var cb = rig.bufs.cpuBufs[rig.bufs.cpuFlip ? 1 : 0];
       gl.bindBuffer(gl.ARRAY_BUFFER,cb.pos);
       gl.bufferSubData(gl.ARRAY_BUFFER,0,cp);
       attrib("aPos", cb.pos, 3, gl.FLOAT, false);
       gl.bindBuffer(gl.ARRAY_BUFFER,cb.nrm);
       gl.bufferSubData(gl.ARRAY_BUFFER,0,cn);
       attrib("aNrm", cb.nrm, 3, gl.FLOAT, false);
-    } else if (girlRig.boneTexInit) {
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 284, 1,
+    } else if (rig.boneTexInit) {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, rig.joints * 4, 1,
         gl.RGBA, gl.FLOAT, queue[i].bones);
     } else {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 284, 1, 0,
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, rig.joints * 4, 1, 0,
         gl.RGBA, gl.FLOAT, queue[i].bones);
-      girlRig.boneTexInit = true;
+      rig.boneTexInit = true;
     }
     gl.uniformMatrix4fv(loc.uModel, false, queue[i].model);
     gl.drawElements(gl.TRIANGLES, d.idx.length, gl.UNSIGNED_SHORT, 0);
@@ -10908,10 +10984,11 @@ function drawGirlRigged(mvp, fogCol, fogNear, fogFar){
 function drawCharacter(remote){
   var girl = remote ? String(remote.character||"").toLowerCase() === "girl"
                     : state.character === "girl";
-  if (girl && girlRigReady() && ensureGirlRigBuffers()) {
+  var _rig = girl ? girlRig : boyRig;
+  if (rigReady(_rig) && ensureRigBuffers(_rig)) {
     var _gx = remote ? remote.rx : game.x, _gy = remote ? remote.ry : game.y,
         _gz = remote ? remote.rz : game.z, _gyaw = remote ? remote.ryaw : game.yaw;
-    var _gq = queueGirlRigged(_gx, _gy, _gz, _gyaw,
+    var _gq = queueRigged(_rig, _gx, _gy, _gz, _gyaw,
       remote ? (remote.speed || 0) : game.speed2d,
       remote ? !remote.airborne : game.grounded,
       remote ? remote.animT : game.animT,
@@ -11509,7 +11586,9 @@ function drawInner(dt){
     if (groups.length) gl.uniform3f(glLoc.offset, 0, 0, 0);
   }
   // 2) Dynamic geometry only: animated objects, checkpoints, hero.
-  dynMode = true; dynN = 0; _npcDraws.length = 0; girlRig.queue.length = 0; _girlQueueN = 0;
+  dynMode = true; dynN = 0; _npcDraws.length = 0;
+  girlRig.queue.length = 0; girlRig.queueN = 0;
+  boyRig.queue.length = 0; boyRig.queueN = 0;
   drawObjects();
   var farmDrawn = drawFarmCached(mvp); // chunked crops, frustum-culled
   var cps = checkpoints();
@@ -11574,8 +11653,12 @@ function drawInner(dt){
     gl.uniform3f(glLoc.offset, 0, 0, 0);
     if (glLoc.rot) gl.uniform2f(glLoc.rot, 1, 0);
   }
-  var _girlCalls = drawGirlRigged(mvp, fogCol, fogNear, fogFar);
-  calls += _girlCalls; tris += _girlCalls * 18541;
+  var _girlCalls = drawRigged(girlRig, mvp, fogCol, fogNear, fogFar);
+  calls += _girlCalls;
+  tris += _girlCalls * (girlRig.data ? girlRig.data.head.tris : 0);
+  var _boyCalls = drawRigged(boyRig, mvp, fogCol, fogNear, fogFar);
+  calls += _boyCalls;
+  tris += _boyCalls * (boyRig.data ? boyRig.data.head.tris : 0);
   calls += drawBoards(mvp);
   calls += drawAssetTextures(mvp);
   renderStats.drawCalls = calls + (farmDrawn ? 1 : 0);
@@ -11740,8 +11823,10 @@ cv.addEventListener("webglcontextrestored", function(){
   ctxLost = false;
   glProg = null; glBuf = null; glLoc = {};   // force shader rebuild
   boardProg = null; boardBuf = null; boardTexCache = {};
-  girlRig.prog = null; girlRig.bufs = null; girlRig.tex = null; girlRig.boneTex = null; girlRig.boneTexInit = false;
-  girlRig.glFailed = false; girlRig.loc = {};
+  [girlRig, boyRig].forEach(function(rig){
+    rig.prog = null; rig.bufs = null; rig.tex = null; rig.boneTex = null;
+    rig.boneTexInit = false; rig.glFailed = false; rig.loc = {};
+  });
   Object.keys(gvAssets.textures).forEach(function(k){
     gvAssets.textures[k].tex = null; });
   staticCache = null; farmCache = null; _farmBuildJob = null;
