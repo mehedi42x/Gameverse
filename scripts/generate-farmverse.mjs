@@ -317,7 +317,7 @@ const scene = {
     focus: { mode: "nearest", maxVertical: 4.5 },
     interactables: [
       { id: "farm-plot", kind: "plot", source: "farming.plots",
-        ownLandOnly: true, radius: 2.8, priority: 0,
+        ownLandOnly: true, idField: "localId", radius: 2.8, priority: 0,
         states: [
           { when: "locked", action: "farm.unlock", icon: "coin",
             label: "Unlock {count} plots for {price}", badge: "{price}" },
@@ -516,7 +516,7 @@ const out = join(dirname(fileURLToPath(import.meta.url)), "..",
   "games", "farmverse", "scene.json");
 writeFileSync(out, JSON.stringify(scene, null, 1) + "\n");
 console.log(JSON.stringify({
-  game: "FarmVerse", version: "2.9.2", multiplayer: true,
+  game: "FarmVerse", version: "2.9.3", multiplayer: true,
   lands: 6, plotsPerLand: 100, plots: plots.length, crops: CROPS.length,
   objects: objects.length, platforms: platforms.length, flowers,
   spawn: SPAWN, shop: SHOP_POINT, market: MARKET_POINT,

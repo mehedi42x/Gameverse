@@ -4,13 +4,14 @@ import fs from "node:fs";
 import assert from "node:assert";
 
 const html = fs.readFileSync(new URL("../apps/android/www/index.html", import.meta.url), "utf8");
-const start = html.indexOf("var girlRig =");
+const start = html.indexOf("function makeRig(");
 const end = html.indexOf("function drawCharacter(remote){");
 assert(start > 0 && end > start, "girl runtime block present");
 const block = html.slice(start, end);
 assert(block.includes("boneMat") && block.includes("cpuSkin") && block.includes("girl-rigged.bin"), "GPU+CPU skinning fallback");
-assert(html.includes("drawGirlRigged(mvp"), "rigged draw wired");
-assert(html.includes("queueGirlRigged("), "queue wired");
+assert(html.includes("drawRigged(girlRig, mvp") && html.includes("drawRigged(boyRig, mvp"), "rigged draw wired both");
+assert(html.includes("queueRigged(_rig,"), "queue wired");
+assert(html.includes("boy-rigged.bin"), "boy asset wired");
 
 const buf = fs.readFileSync(new URL("../apps/android/www/assets/girl-rigged.gvchar", import.meta.url));
 const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
@@ -26,8 +27,8 @@ assert(tex.size > 50000 && tex.size < 400000, "texture size sane: " + tex.size);
 
 // Eval pose code with stubs; loadGirlRig/fetch not exercised.
 const fn = new Function("gl", "ctxLost", "window", block + `
-  return { girlRig, queueGirlRigged, girlClipPose };`);
-const { girlRig, queueGirlRigged } = fn(null, false, {XMLHttpRequest:function(){this.open=function(){};this.send=function(){this.onerror&&this.onerror();};}});
+  return { girlRig, boyRig, queueRigged, rigClipPose };`);
+const { girlRig, boyRig, queueRigged } = fn(null, false, {XMLHttpRequest:function(){this.open=function(){};this.send=function(){this.onerror&&this.onerror();};}});
 function sec(name, Type) {
   const s = head.sections[name];
   return new Type(ab, s[0], s[1] / Type.BYTES_PER_ELEMENT);
@@ -47,7 +48,7 @@ const cases = [
 ];
 for (const [name, speed, grounded, sitT, lieT] of cases) {
   for (const t of [0, 0.37, 1.9, 7.3]) {
-    const q = queueGirlRigged(10, 2, -5, 1.1, speed, grounded, t, sitT, lieT);
+    const q = queueRigged(girlRig, 10, 2, -5, 1.1, speed, grounded, t, sitT, lieT);
     assert(q.bones.length === 71 * 16, name + " bones");
     assert([...q.bones].every(Number.isFinite), name + " bones finite t=" + t);
     assert([...q.model].every(Number.isFinite), name + " model finite");
@@ -61,3 +62,39 @@ for (const [name, speed, grounded, sitT, lieT] of cases) {
 }
 console.log("girl-rigged: all pose cases finite, tris", head.tris,
             "asset", buf.length, "texture", tex.size);
+
+// Boy: static source retargeted from Girl clips (53 Mixamo joints).
+const bbuf = fs.readFileSync(new URL("../apps/android/www/assets/boy-rigged.bin", import.meta.url));
+const bab = bbuf.buffer.slice(bbuf.byteOffset, bbuf.byteOffset + bbuf.byteLength);
+const bhl = new DataView(bab).getUint32(8, true);
+const bhead = JSON.parse(new TextDecoder().decode(new Uint8Array(bab, 12, bhl)));
+assert.equal(bhead.joints, 53);
+assert.equal(bhead.tris, 4944);
+assert.equal(bhead.names[bhead.handJoint], "mixamorig:RightHand");
+for (const clip of ["idle", "walk", "run", "sit", "prone", "crawl"])
+  assert(bhead.clips[clip]?.frames > 10, "boy " + clip + " clip");
+function bsec(name, Type) {
+  const s = bhead.sections[name];
+  return new Type(bab, s[0], s[1] / Type.BYTES_PER_ELEMENT);
+}
+boyRig.data = { head: bhead, pos: bsec("pos", Float32Array), nrm: bsec("nrm", Int8Array),
+  uv: bsec("uv", Uint16Array), joints: bsec("joints", Uint8Array),
+  weights: bsec("weights", Uint8Array), idx: bsec("idx", Uint16Array),
+  ibm: bsec("ibm", Float32Array), clips: {} };
+for (const k of Object.keys(bhead.clips)) boyRig.data.clips[k] = bsec("clip_" + k, Int16Array);
+boyRig.state = "ready"; boyRig.img = {};
+for (const [name, speed, grounded, sitT, lieT] of cases) {
+  for (const t of [0, 0.37, 1.9, 7.3]) {
+    const q = queueRigged(boyRig, 10, 2, -5, 1.1, speed, grounded, t, sitT, lieT);
+    assert(q.bones.length === 53 * 16, "boy " + name + " bones");
+    assert([...q.bones].every(Number.isFinite), "boy " + name + " bones finite");
+    assert(q.hand.every(Number.isFinite), "boy " + name + " hand finite");
+    const d = Math.hypot(q.hand[0] - 10, q.hand[1] - 2, q.hand[2] + 5);
+    assert(d < 3.2, "boy " + name + " hand near player d=" + d.toFixed(2));
+  }
+  boyRig.queue.length = 0; boyRig.queueN = 0;
+  console.log("boy", name, "OK");
+}
+const btex = fs.statSync(new URL("../apps/android/www/assets/boy-rigged.webp", import.meta.url));
+console.log("boy-rigged: all pose cases finite, tris", bhead.tris,
+            "asset", bbuf.length, "texture", btex.size);

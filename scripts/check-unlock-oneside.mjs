@@ -24,4 +24,4 @@ console.log("planted preserved:",farmNormState(raw2,cfg).unlockedPlots.join(",")
 let raw3={starterGranted:true,coins:0,unlockV28:true,unlockedPlots:[1,2,3,4,5,11,12,13,14,15].map(n=>"plot-"+n),plots:{}};
 console.log("paid north kept:",farmNormState(raw3,cfg).unlockedPlots.length);
 
-console.log("check-unlock-oneside OK");
+console.log("check-plant-id-fix OK");

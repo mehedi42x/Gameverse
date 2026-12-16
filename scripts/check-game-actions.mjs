@@ -7,7 +7,7 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
 for (const gone of ["d <= 2.8", "pd <= 3.2", '["shop", farmCfg.shop]',
   "near.kind === \"shop\"", "STORE - buy seeds", "Prepare soil\" };"])
   assert(!html.includes(gone), `app still hardcodes focus: ${gone}`);
-assert(html.includes("unlock-oneside"), "build stamp");
+assert(html.includes("boy-rigged"), "build stamp");
 // Scene declares everything.
 const ix = scene.interactions;
 assert(ix?.version === 1 && ix.focus.mode === "nearest", "interactions v1");
@@ -25,8 +25,8 @@ const code = html.split("/*interactions-start*/")[1].split("/*interactions-end*/
 const api = new Function(code + "; return {gvFocusTarget, gvResolveAction, gvFillTemplate};")();
 const plot = scene.farming.plots.find(p => p.land === 0 && !p.locked);
 let hit = api.gvFocusTarget(scene, {x:plot.x, y:0, z:plot.z+1}, 0);
-assert(hit?.id === plot.id && hit.kind === "plot", "nearest own plot");
-assert(api.gvFocusTarget(scene, {x:plot.x, y:0, z:plot.z+1}, 1)?.id !== plot.id,
+assert(hit?.id === plot.localId && hit.kind === "plot", "nearest own plot local id");
+assert(api.gvFocusTarget(scene, {x:plot.x, y:0, z:plot.z+1}, 1)?.point?.land !== 0,
   "other land plot not focused");
 hit = api.gvFocusTarget(scene, {x:-10, y:0, z:-47.5}, 0);
 assert(hit?.decl.action === "farm.openShop", "store focus from declaration");
@@ -42,6 +42,6 @@ const rule = api.gvResolveAction(byId["farm-plot"], {locked:true});
 assert(rule.action === "farm.unlock" && rule.icon === "coin", "state rule resolve");
 assert(api.gvFillTemplate(rule.label, {count:10, price:1500})
   === "Unlock 10 plots for 1500", "template fill");
-console.log("unlock-oneside: scene-declared focus/action, generic app engine OK");
+console.log("plant-id-fix: scene-declared focus/action, generic app engine OK");
 
 assert(scene.interactions.interactables[0].states.findIndex(x=>x.when==="ready")<scene.interactions.interactables[0].states.findIndex(x=>x.when==="planted.unwatered.server"),"ready before water");
