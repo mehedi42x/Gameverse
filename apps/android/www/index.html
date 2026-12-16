@@ -688,7 +688,7 @@ setTimeout(function(){
 
 /* Build stamp: shown in Settings so the owner can verify the phone
    really installed the new APK (versionCode also bumps per CI run). */
-var GV_BUILD = "2026-12-16 collect-glass";
+var GV_BUILD = "2026-12-16 unlock-oneside";
 window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
@@ -3792,6 +3792,23 @@ function farmNormConfig(raw, objects){
         ? null : Math.floor(Number(p.group)),
       groupPrice:farmCount(p.groupPrice) });
   });
+  /* Live-package proof 2026-12-16: Studio normalize stripped
+     group/groupPrice, so every plot arrived group:null and unlock
+     fell back to singles. When NO plot carries a group but localIds
+     are plot-1..N in lines of 10 (5 one side + 5 other), derive the
+     one-side groups: pair of adjacent lines, south side first
+     (local 6-10,16-20 = group 0 default; 1-5,11-15 = group 1...).
+     Scene-declared groups always win; this only repairs stripped
+     packages until republish. */
+  if (plots.length && plots.every(function(pl){ return pl.group == null; })
+      && plots.every(function(pl){ return /^plot-\d+$/.test(pl.localId); })) {
+    plots.forEach(function(pl){
+      var n = Number(pl.localId.slice(5)) - 1;
+      var line = Math.floor(n / 10), within = n % 10;
+      pl.group = Math.floor(line / 2) * 2 + (within < 5 ? 1 : 0);
+      if (!pl.groupPrice) pl.groupPrice = pl.price;
+    });
+  }
   if (!plots.length) objs.forEach(function(o){
     if (o.type !== "plot" || seen[o.id]) return; seen[o.id] = true;
     plots.push({ id:String(o.id), worldId:String(o.id),
@@ -3979,23 +3996,30 @@ function farmNormState(raw, cfg){
         && st.plots[pl.id].state === "planted");
     }).map(function(pl){ return pl.id; }) : [];
   }
-  /* v2.8 one-side migration: old saves persisted the both-sides
-     starter line in unlockedPlots, so unlocks still showed both
-     sides. Relock only the formerly-free north starter plots
-     (localId plot-1..5) when empty; crops/prepared soil and any
-     paid group plots stay unlocked. Default is now group 0 only:
-     first 10 on ONE side. */
-  if (cfg && !st.unlockV28 && Array.isArray(st.unlockedPlots)) {
-    var byId28 = {};
-    cfg.plots.forEach(function(pl){ byId28[pl.id] = pl; });
-    st.unlockedPlots = st.unlockedPlots.filter(function(id){
-      var pl = byId28[id];
-      if (!pl || !pl.locked) return true;
-      var m = /-plot-([1-5])$/.exec(id);
-      if (!m || pl.group !== 1) return true;
-      var ps = st.plots[id];
-      return !!(ps && ps.state && ps.state !== "empty");
-    });
+  /* One-side unlock migration (v2.9.2, evidence-based): the v2.8
+     migration never fired on real saves - save ids are local
+     ("plot-1") while cfg ids at this point are world ids
+     ("land0-plot-1"), its regex required "-plot-" and the live
+     package had group stripped, so unlockV28 was marked done with
+     the old both-sides starter (plot-1..5 north + plot-6..10
+     south) still open. Re-run unconditionally on local ids:
+     relock empty plot-1..5 unless the full north 10 (plot-11..15
+     too) is open, which means it was paid for; planted/prepared
+     plots keep their crop and stay open. Default = group 0 only:
+     plot-6..10 + plot-16..20, ONE side, two rows of 5. */
+  if (cfg && Array.isArray(st.unlockedPlots)) {
+    var openSet = {};
+    st.unlockedPlots.forEach(function(id){ openSet[String(id)] = true; });
+    var northPaid = [11,12,13,14,15].every(function(n){
+      return openSet["plot-" + n]; });
+    if (!northPaid) {
+      st.unlockedPlots = st.unlockedPlots.filter(function(id){
+        var m = /^(?:land\d+-)?plot-([1-5])$/.exec(String(id));
+        if (!m) return true;
+        var ps = st.plots[id] || st.plots["plot-" + m[1]];
+        return !!(ps && ps.state && ps.state !== "empty");
+      });
+    }
     st.unlockV28 = true;
   }
   farmSyncLevel(st); // never drop a saved level below xp, or vice versa
@@ -5140,8 +5164,15 @@ function farmServerApply(d){
   if (Array.isArray(st.unlockedPlots)) {
     if (!Array.isArray(farmState.unlockedPlots))
       farmState.unlockedPlots = [];
+    var srvNorthPaid = [11,12,13,14,15].every(function(n){
+      return st.unlockedPlots.map(String).indexOf("plot-" + n) >= 0; });
     st.unlockedPlots.forEach(function(id){
       id = String(id);
+      if (!srvNorthPaid && /^(?:land\d+-)?plot-[1-5]$/.test(id)) {
+        var psSrv = farmState.plots[id]
+          || farmState.plots[id.replace(/^land\d+-/, "")];
+        if (!(psSrv && psSrv.state && psSrv.state !== "empty")) return;
+      }
       farmOwnPlots().forEach(function(p){
         if ((p.localId === id || p.worldId === id || p.id === id)
             && farmState.unlockedPlots.indexOf(p.id) < 0)
@@ -5156,11 +5187,10 @@ function farmServerApply(d){
       if (p.group != null
           && farmServer.unlockedGroups.indexOf(p.group) >= 0
           && farmState.unlockedPlots.indexOf(p.id) < 0) {
-        /* v2.8: server group-1 ownership from v2.7 must not re-add
-           the formerly-free north starter plots when empty. */
-        var ps28 = farmState.plots[p.id];
-        if (p.group === 1 && /-plot-[1-5]$/.test(p.id)
-            && !(ps28 && ps28.state && ps28.state !== "empty")) return;
+        /* Server group ownership means PAID (starter group 0 is
+           never bought), so a server-owned group 1 keeps its full
+           north 10. The old guard regex /-plot-[1-5]$/ never
+           matched local ids ("plot-1") anyway. */
         farmState.unlockedPlots.push(p.id);
       }
     });
