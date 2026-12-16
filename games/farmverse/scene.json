@@ -196,7 +196,7 @@
    "sx": 6.4,
    "sy": 5.2,
    "sz": 6.4,
-   "color": "#fde68a"
+   "color": "#dc2626"
   },
   {
    "rotY": 0,
@@ -222,7 +222,7 @@
    "sx": 0.9,
    "sy": 1.8,
    "sz": 0.9,
-   "color": "#0284c7"
+   "color": "#dc2626"
   },
   {
    "rotY": 0,
@@ -248,7 +248,7 @@
    "sx": 6.4,
    "sy": 5.2,
    "sz": 6.4,
-   "color": "#f59e0b"
+   "color": "#16a34a"
   },
   {
    "rotY": 0,
@@ -274,7 +274,7 @@
    "sx": 0.9,
    "sy": 1.8,
    "sz": 0.9,
-   "color": "#d97706"
+   "color": "#16a34a"
   },
   {
    "rotY": 0,
@@ -300,7 +300,7 @@
    "sx": 6.4,
    "sy": 5.2,
    "sz": 6.4,
-   "color": "#fbcfe8"
+   "color": "#db2777"
   },
   {
    "rotY": 0,
@@ -23688,6 +23688,117 @@
   }
  ],
  "rules": {},
+ "interactions": {
+  "version": 1,
+  "focus": {
+   "mode": "nearest",
+   "maxVertical": 4.5
+  },
+  "interactables": [
+   {
+    "id": "farm-plot",
+    "kind": "plot",
+    "source": "farming.plots",
+    "ownLandOnly": true,
+    "radius": 2.8,
+    "priority": 0,
+    "states": [
+     {
+      "when": "locked",
+      "action": "farm.unlock",
+      "icon": "coin",
+      "label": "Unlock {count} plots for {price}",
+      "badge": "{price}"
+     },
+     {
+      "when": "empty.server",
+      "action": "farm.plant",
+      "icon": "sprout",
+      "label": "Plant seed"
+     },
+     {
+      "when": "empty",
+      "action": "farm.prepare",
+      "icon": "hoe",
+      "label": "Prepare soil"
+     },
+     {
+      "when": "prepared",
+      "action": "farm.plant",
+      "icon": "sprout",
+      "label": "Plant seed"
+     },
+     {
+      "when": "planted.unwatered.server",
+      "action": "farm.water",
+      "icon": "watering",
+      "label": "Water crop"
+     },
+     {
+      "when": "ready",
+      "action": "farm.harvest",
+      "icon": "basket",
+      "label": "Harvest"
+     },
+     {
+      "when": "planted.unwatered",
+      "action": "farm.water",
+      "icon": "watering",
+      "label": "Water crop"
+     },
+     {
+      "when": "growing",
+      "action": "farm.growing",
+      "icon": "sprout",
+      "label": "Growing {pct}%",
+      "badge": "{pct}%"
+     }
+    ]
+   },
+   {
+    "id": "seed-store",
+    "kind": "shop",
+    "point": {
+     "x": -10,
+     "y": 0,
+     "z": -49.7
+    },
+    "radius": 3.2,
+    "priority": 0,
+    "action": "farm.openShop",
+    "icon": "store",
+    "label": "STORE - buy seeds"
+   },
+   {
+    "id": "sell-store",
+    "kind": "market",
+    "point": {
+     "x": 10,
+     "y": 0,
+     "z": -49.7
+    },
+    "radius": 3.2,
+    "priority": 0,
+    "action": "farm.openMarket",
+    "icon": "basket",
+    "label": "SELL STORE - sell crops"
+   },
+   {
+    "id": "decor-store",
+    "kind": "decor",
+    "point": {
+     "x": 0,
+     "y": 0,
+     "z": -49.7
+    },
+    "radius": 3.2,
+    "priority": 0,
+    "action": "farm.openDecor",
+    "glyph": "✿",
+    "label": "DECOR STORE - buy decorations"
+   }
+  ]
+ },
  "farming": {
   "enabled": true,
   "ownerName": "Mehedi",
