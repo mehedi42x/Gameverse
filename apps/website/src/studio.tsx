@@ -75,7 +75,7 @@ interface InteractionRule { when?: string; action: string; icon?: string;
   glyph?: string; label: string; badge?: string }
 interface Interactable extends Partial<InteractionRule> {
   id: string; kind: string; point?: Point; source?: string;
-  ownLandOnly?: boolean; radius: number; priority?: number;
+  ownLandOnly?: boolean; idField?: string; radius: number; priority?: number;
   states?: InteractionRule[];
 }
 interface Interactions { version: 1;
@@ -195,14 +195,14 @@ function farmScene(): Scene {
     interactions: { version: 1, focus: { mode: "nearest", maxVertical: 4.5 },
       interactables: [
         { id: "farm-plot", kind: "plot", source: "farming.plots",
-          ownLandOnly: true, radius: 2.8, priority: 0, states: [
+          ownLandOnly: true, idField: "localId", radius: 2.8, priority: 0, states: [
             { when: "locked", action: "farm.unlock", icon: "coin",
               label: "Unlock {count} plots for {price}", badge: "{price}" },
             { when: "empty.server", action: "farm.plant", icon: "sprout", label: "Plant seed" },
             { when: "empty", action: "farm.prepare", icon: "hoe", label: "Prepare soil" },
             { when: "prepared", action: "farm.plant", icon: "sprout", label: "Plant seed" },
-            { when: "planted.unwatered.server", action: "farm.water", icon: "watering", label: "Water crop" },
             { when: "ready", action: "farm.harvest", icon: "basket", label: "Harvest" },
+            { when: "planted.unwatered.server", action: "farm.water", icon: "watering", label: "Water crop" },
             { when: "planted.unwatered", action: "farm.water", icon: "watering", label: "Water crop" },
             { when: "growing", action: "farm.growing", icon: "sprout",
               label: "Growing {pct}%", badge: "{pct}%" } ] },
@@ -414,6 +414,7 @@ function normalizeInteractions(raw: unknown): Interactions | undefined {
         ...(pt ? { point: { x: num(pt.x), y: num(pt.y), z: num(pt.z) } } : {}),
         ...(typeof q.source === "string" ? { source: q.source.slice(0, 96) } : {}),
         ...(q.ownLandOnly === true ? { ownLandOnly: true } : {}),
+        ...(typeof q.idField === "string" ? { idField: q.idField.slice(0, 32) } : {}),
         ...(states && states.length ? { states } : base ?? {}) }];
     });
   if (!list.length) return undefined;
