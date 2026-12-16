@@ -162,6 +162,22 @@ patterns, you cannot upload your own):
 | `bob` | Floats up/down gently | Usually `y` | Amplitude in units (e.g. `0.3`) | Units per second |
 | `move` | Slides back and forth (moving platform, patrolling enemy) | Travel axis | Travel distance in units | Units per second |
 | `bounce` | Hops repeatedly | Usually `y` | Hop height in units | Units per second |
+| `swing` | Pendulum (hammer head below pivot at object centre) | — | Arm length in units | Peak tip speed; `amplitude` = swing radians (≤3.2) |
+
+`animation.phase` (seconds) offsets any animation so copies do not move
+in sync. Moving solid objects carry a standing player.
+
+**Parkour objects & fields** (generic, game-declared): types `island`
+(floating island, `color` top / `color2` underside), `spike`, `hammer`
+(pair with `swing` + `kill`), `crystal`, `cloud`, `ladder` (climbable),
+`spring` (pair with `logic.onTouch: "spring"`), `gate`, `balloon`.
+Object fields: `color2` (accent colour), `cycle: {period, on, phase?}`
+(timed/disappearing platform or gate — solid+visible for `on` seconds
+of every `period`, blinking warning before it vanishes), `crumble: true`
+(platform drops ~0.85s after being stood on, reforms after 2.6s),
+`climb: true` (hold forward/jump to climb). Scene field
+`stages: [{name, fromCheckpoint}]` drives the stage HUD + progress bar;
+checkpoint activation shows a toast and never resets.
 
 Bounds: `axis` ∈ `x, y, z`; `distance` within ±100,000; `speed` within
 ±10,000. Negative distance/speed reverses direction. An object's own
@@ -180,6 +196,8 @@ speed.
 | `lose` | Player loses (trap, void portal) | optional `message` |
 | `teleport` | Player is moved to another object | `target` = destination object's `id` |
 | `message` | Shows a message (signs, NPC dialogue) | `message` = text shown |
+| `kill` | Hazard death: respawn at last checkpoint, death counted, brief invulnerability | optional `message` |
+| `spring` | Launch pad: player is thrown upward | `amount` = launch velocity (e.g. `11.5`) |
 
 Bounds: `amount` within ±1,000,000; `message` ≤ 500 characters;
 `target` ≤ 128 characters. For `teleport`, place the destination object
