@@ -156,11 +156,11 @@ const SPAWN = { x: 0, y: 0, z: 50 };
 // (4,5),(6,7),(8,9); south side of a pair unlocks before its north
 // side, gate pair first: group = pair*2 + (south ? 0 : 1), prices
 // 0 / 1500 / 5000 / 12000 / 25000 / 40000 / 65000 / 100000 / 150000 /
-// 220000. Migration: line 0 (both sides, the old free line) stays
-// unlocked in the scene so no existing crop/unlock is lost and the
-// server starter plotIds are unchanged; group 0 (south lines 0-1)
-// therefore has 5 open + 5 locked at price 0, group 1 (north lines
-// 0-1) 5 open + 5 locked at 1500, groups 2-9 fully locked.
+// 220000. Owner exact rule (2026-12-16): by default ONLY the first
+// 10 (group 0, south lines 0-1, one side) are unlocked; every other
+// group is fully locked and unlocks 10 on one side only. Existing
+// crops on formerly-open north plots are preserved client-side by
+// save migration (plot with crop stays unlocked for that player).
 // Plot localId (plot-1..100, numbered line by line, north 5 then
 // south 5 within a line) is the save key and is UNCHANGED, so crops
 // saved on a plot carry over at the same position.
@@ -177,14 +177,14 @@ for (const land of lands) {
         const id = `land${land.slot}-plot-${n}`;
         const group = Math.floor(line / 2) * 2 + (sideZ > 0 ? 0 : 1);
         plots.push({ id, localId: `plot-${n}`, land: land.slot,
-          x: r2(x), y: 0, z: r2(z), locked: line > 0,
+          x: r2(x), y: 0, z: r2(z), locked: group !== 0,
           price: GROUP_PRICES[group],
           group, groupPrice: GROUP_PRICES[group] });
         // Locked plots are grass-green in the static mesh too, so
         // locked vs unlocked soil reads even before the farm overlay.
         add({ id, type: "plot", x: r2(x), y: 0.15, z: r2(z), sx: 1.6, sy: 0.3, sz: 1.6,
-          color: line ? "#57b34c" : "#7a4a21",
-          texture: line ? "grass" : "none", solid: false });
+          color: group ? "#57b34c" : "#7a4a21",
+          texture: group ? "grass" : "none", solid: false });
       }
     }
   }
@@ -338,7 +338,7 @@ for (const [label, p] of [["spawn", SPAWN], ["shop", SHOP_POINT],
 }
 if (plots.length !== 600) throw new Error(`expected 600 plots, got ${plots.length}`);
 if (plots.filter((p) => !p.locked).length !== 60)
-  throw new Error("starter line 0 (10 plots) per land open (60), rest group-locked");
+  throw new Error("default group 0 one-side 10 per land open (60), rest locked");
 for (let slot = 0; slot < 6; slot++) {
   const lp = plots.filter((p) => p.land === slot);
   if (lp.length !== 100) throw new Error(`land ${slot} must have 100 plots`);
@@ -381,7 +381,7 @@ for (let slot = 0; slot < 6; slot++) {
       gp.filter((p) => Math.abs(p.x) === lx).length !== 5))
       throw new Error(`land ${slot} group ${g} must be 5+5 on two lines`);
     const open = gp.filter((p) => !p.locked).length;
-    if (open !== (g < 2 ? 5 : 0))
+    if (open !== (g === 0 ? 10 : 0))
       throw new Error(`land ${slot} group ${g} starter-open count ${open}`);
   }
 }
@@ -481,7 +481,7 @@ const out = join(dirname(fileURLToPath(import.meta.url)), "..",
   "games", "farmverse", "scene.json");
 writeFileSync(out, JSON.stringify(scene, null, 1) + "\n");
 console.log(JSON.stringify({
-  game: "FarmVerse", version: "2.7.0", multiplayer: true,
+  game: "FarmVerse", version: "2.8.0", multiplayer: true,
   lands: 6, plotsPerLand: 100, plots: plots.length, crops: CROPS.length,
   objects: objects.length, platforms: platforms.length, flowers,
   spawn: SPAWN, shop: SHOP_POINT, market: MARKET_POINT,

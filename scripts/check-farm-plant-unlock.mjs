@@ -40,7 +40,7 @@ assert(html.includes("var moving = _speed > 0.18 && _grounded;"),
   "boy gait only when grounded");
 
 // Scene groups: 10 per group, one side only, two adjacent lines 5+5,
-// south pair before north pair, starter line 0 open on both sides.
+// south pair before north pair, default group 0 only (first 10 one side).
 const plots = scene.farming.plots;
 const czByLand = [-32, -32, 0, 0, 32, 32];
 for (let land = 0; land < 6; land++) {
@@ -59,12 +59,13 @@ for (let land = 0; land < 6; land++) {
       gp.filter((p) => Math.abs(p.x) === x).length === 5),
       `land ${land} group ${g} 5+5`);
   }
-  // localId save keys unchanged: plot-1..100, line0 = plot-1..10 open.
+  // Default first 10 ONE side: group 0 south lines 0-1 only.
   const openIds = lp.filter((p) => !p.locked)
     .map((p) => p.localId).sort((a, b) =>
       Number(a.slice(5)) - Number(b.slice(5)));
   assert.deepEqual(openIds,
-    Array.from({ length: 10 }, (_, i) => `plot-${i + 1}`));
+    [6,7,8,9,10,16,17,18,19,20].map((n) => `plot-${n}`));
+  assert(lp.filter((p) => !p.locked).every((p) => p.group === 0 && p.z > czByLand[land]));
 }
 // Locked static plot objects are grass-green too.
 const plotObjs = scene.objects.filter((o) => o.type === "plot");
@@ -86,4 +87,12 @@ assert(!html.includes("sprintDownAt") && !html.includes("it was a hold"),
 assert(html.includes("var sprint = keys.sprint || keys.sprintBtn || mag > 0.92;"),
   "joystick full-hold sprint unchanged");
 
-console.log("farm plant/unlock/jump: all regression checks pass");
+// v2.8 blueprint: camera moves ghost, seed+decor, move/destroy 50%.
+for (const needle of ["farmBlueprintPoint", "Math.sin(cam.yaw",
+  "farmSeedGhost", "farmSeedStartPlace", "farmDecorStartMove",
+  "farmDecorDestroy", "Math.floor(def.price / 2)", "unlockV28",
+  "blueprint-camera"])
+  assert(html.includes(needle), `blueprint needle ${needle}`);
+assert(html.includes("Run button click = auto-run lock"), "run auto-forward");
+assert(html.includes('if (keys.sprintBtn && mag <= 0.05'), "joystick overrides auto-run");
+console.log("farm plant/unlock/jump/blueprint/run: all regression checks pass");
