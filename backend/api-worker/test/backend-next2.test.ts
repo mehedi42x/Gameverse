@@ -105,6 +105,46 @@ test("plot groups: extraction keeps starter plots, groups/prices from scene", ()
     { group: 1, price: 2_000_000_000, plotIds: ["a"] }] }).length > 0);
 });
 
+test("plot groups: one-side paired lines, starter line stays server plots", () => {
+  // FarmVerse v2.7.0 shape: starter line open both sides, group 0 =
+  // south lines 0-1 (5 open + 5 locked @0), group 1 = north lines
+  // 0-1 (5 open + 5 locked @1500). Server starter plotIds must stay
+  // the 10 open plots so existing server crops are never overwritten.
+  const plots: Record<string, unknown>[] = [];
+  for (let line = 0; line < 2; line++) {
+    for (const side of ["north", "south"]) {
+      for (let row = 0; row < 5; row++) {
+        const n = line * 10 + (side === "north" ? row + 1 : row + 6);
+        const group = side === "south" ? 0 : 1;
+        plots.push({ id: `land0-plot-${n}`, localId: `plot-${n}`,
+          land: 0, x: line, y: 0, z: side === "south" ? row + 1 : -row - 1,
+          locked: line > 0, group,
+          groupPrice: group === 0 ? 0 : 1500,
+          price: group === 0 ? 0 : 1500 });
+      }
+    }
+  }
+  const r = extractFarmConfig({ format: "3d", version: 4, farming: {
+    enabled: true, currencyName: "Farm Coins", startingCoins: 500,
+    plots, crops: farmScene.farming.crops } });
+  assert.equal(r.ok, true);
+  if (!r.ok) return;
+  const config = r.extracted.config;
+  assert.equal(config.plotIds.length, 10);
+  assert.deepEqual(config.plotGroups?.map((g) =>
+    [g.group, g.price, g.plotIds.length]), [[0, 0, 5], [1, 1500, 5]]);
+  const state = initialFarmState(config);
+  const bought = buyPlotGroup(state, config,
+    { type: "buy_plot_group", group: 0, idempotencyKey: "buy-south0" },
+    1000);
+  assert.equal(bought.ok, true);
+  if (bought.ok) {
+    assert.equal(bought.state.balance, 500); // free group, no charge
+    assert.deepEqual(bought.state.unlockedGroups, [0]);
+    assert.equal(ownedPlotIds(bought.state, config).length, 15);
+  }
+});
+
 test("buy_plot_group: scene price, any order, idempotent, never negative", () => {
   const config = extractedConfig();
   let state = initialFarmState(config); // 500 coins

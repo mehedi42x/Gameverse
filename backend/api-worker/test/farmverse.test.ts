@@ -283,8 +283,10 @@ test("generated games/farmverse/scene.json is a valid farming scene", () => {
   assert.deepEqual(scene.bounds,
     { minX: -40.6, maxX: 40.6, minZ: -60.6, maxZ: 60.6 });
   assert.equal(scene.farming.ownerName, "Mehedi");
-  // v2.6 multiplayer: 6 lands x 100 plots, 10 lines of 5+5 across the small road,
-  // first line (10) open, then one line of 10 unlocks at a time from the gate side.
+  // v2.7 multiplayer: 6 lands x 100 plots, 10 lines of 5+5 across the small
+  // road; unlock groups are one side only (two adjacent lines, 5+5 same
+  // side). Starter line 0 stays open on both sides (save/server compat),
+  // so groups 0/1 start half open and groups 2-9 fully locked.
   assert.equal(scene.farming.multiplayer.enabled, true);
   assert.equal(scene.farming.multiplayer.maxPlayers, 6);
   assert.equal(scene.farming.multiplayer.plotsPerLand, 100);
@@ -295,7 +297,14 @@ test("generated games/farmverse/scene.json is a valid farming scene", () => {
       const gp = scene.farming.plots.filter(
         (p: any) => p.land === slot && p.group === g);
       assert.equal(gp.length, 10);
-      assert.ok(gp.every((p: any) => p.locked === (g > 0)));
+      // One side of the small road only: all z on one side of land centre.
+      const landZ = scene.farming.plots.filter((q: any) => q.land === slot)
+        .map((q: any) => q.z);
+      const centreZ = (Math.min(...landZ) + Math.max(...landZ)) / 2;
+      assert.equal(new Set(gp.map((p: any) =>
+        Math.sign(p.z - centreZ))).size, 1);
+      const lockedCount = gp.filter((p: any) => p.locked).length;
+      assert.equal(lockedCount, g < 2 ? 5 : 10);
     }
     assert.equal((byId.get(`board-land-${slot}`) as any).type, "sign");
   }
