@@ -93,11 +93,11 @@ for (const gone of ["blueprintDot","centerDot","Center dot","farmBlueprint",
   assert(!html.toLowerCase().includes(gone.toLowerCase()), `removed ${gone}`);
 for (const needle of ["farmDecorFrontPoint","farmDecorPlacement",
   "Math.sin(yaw) * 2.4","farmDecorDestroy","Math.floor(def.price / 2)",
-  "unlockV28","collect-glass"])
+  "unlockV28","unlock-oneside"])
   assert(html.includes(needle), `placement needle ${needle}`);
 assert(html.includes("Run button click = auto-run lock"), "run auto-forward");
 assert(html.includes('if (keys.sprintBtn && mag <= 0.05'), "auto-run forward");
-// Focus is game-declared (scene.interactions); see check-collect-glass.
+// Focus is game-declared (scene.interactions); see check-unlock-oneside.
 assert(html.includes("gvFocusTarget(scene, game, lobby.slot)"), "generic focus");
 assert(!html.includes("d <= 2.8"), "no hardcoded plot radius in app");
 // Auto-run stops ONLY joystick pull / sit / lie / run click.
@@ -152,7 +152,7 @@ for (const needle of ['id="sensRange" min="20" max="300" step="5"',
   "not gated on game.grounded",
   "var _airSteer = !game.grounded && cam.dragging && mag <= 0.05",
   "gvAirSteerVelocity(game.vx, game.vz, cam.yaw, dt)",
-  'GV_BUILD = "2026-12-16 collect-glass"'])
+  'GV_BUILD = "2026-12-16 unlock-oneside"'])
   assert(html.includes(needle), `cam-sens needle ${needle}`);
 {
   const code = html.split("/*cam-sens-start*/")[1].split("/*cam-sens-end*/")[0];
