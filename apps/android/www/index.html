@@ -679,7 +679,7 @@ setTimeout(function(){
 
 /* Build stamp: shown in Settings so the owner can verify the phone
    really installed the new APK (versionCode also bumps per CI run). */
-var GV_BUILD = "2026-12-16 decor-blueprint";
+var GV_BUILD = "2026-12-16 blueprint-camera";
 window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
@@ -3781,7 +3781,7 @@ function farmRollMutation(rng){
 function farmNormState(raw, cfg){
   var st = { coins:0, seeds:{}, cropsInv:{}, plots:{}, xp:0, level:1,
              starterGranted:false, tutorialStep:0,
-             equip:[null, null], held:null, unlockedPlots:null,
+             equip:[null, null], held:null, unlockedPlots:null, unlockV28:false,
              mutInv:{ golden:{}, diamond:{} },
              decorations:[], decorInv:{}, daily:null,
              saveDebt:0, saveInvDelta:{} };
@@ -3829,6 +3829,7 @@ function farmNormState(raw, cfg){
     });
     st.held = (raw.held === 0 || raw.held === 1) && st.equip[raw.held]
       ? raw.held : null;
+    st.unlockV28 = raw.unlockV28 === true;
     if (Array.isArray(raw.unlockedPlots)) {
       var seenUp = {};
       st.unlockedPlots = raw.unlockedPlots.map(String)
@@ -3889,6 +3890,25 @@ function farmNormState(raw, cfg){
       return !pl.locked || (st.plots[pl.id]
         && st.plots[pl.id].state === "planted");
     }).map(function(pl){ return pl.id; }) : [];
+  }
+  /* v2.8 one-side migration: old saves persisted the both-sides
+     starter line in unlockedPlots, so unlocks still showed both
+     sides. Relock only the formerly-free north starter plots
+     (localId plot-1..5) when empty; crops/prepared soil and any
+     paid group plots stay unlocked. Default is now group 0 only:
+     first 10 on ONE side. */
+  if (cfg && !st.unlockV28 && Array.isArray(st.unlockedPlots)) {
+    var byId28 = {};
+    cfg.plots.forEach(function(pl){ byId28[pl.id] = pl; });
+    st.unlockedPlots = st.unlockedPlots.filter(function(id){
+      var pl = byId28[id];
+      if (!pl || !pl.locked) return true;
+      var m = /-plot-([1-5])$/.exec(id);
+      if (!m || pl.group !== 1) return true;
+      var ps = st.plots[id];
+      return !!(ps && ps.state && ps.state !== "empty");
+    });
+    st.unlockV28 = true;
   }
   farmSyncLevel(st); // never drop a saved level below xp, or vice versa
   return st;
@@ -5013,8 +5033,14 @@ function farmServerApply(d){
     farmOwnPlots().forEach(function(p){
       if (p.group != null
           && farmServer.unlockedGroups.indexOf(p.group) >= 0
-          && farmState.unlockedPlots.indexOf(p.id) < 0)
+          && farmState.unlockedPlots.indexOf(p.id) < 0) {
+        /* v2.8: server group-1 ownership from v2.7 must not re-add
+           the formerly-free north starter plots when empty. */
+        var ps28 = farmState.plots[p.id];
+        if (p.group === 1 && /-plot-[1-5]$/.test(p.id)
+            && !(ps28 && ps28.state && ps28.state !== "empty")) return;
         farmState.unlockedPlots.push(p.id);
+      }
     });
     gvDisposeFarmCache();
   }
@@ -5782,7 +5808,12 @@ var FARM_DECOR = [
   { id:"pond", name:"Pond", icon:"⛲", price:800, color:"#38bdf8" },
   { id:"windmill", name:"Windmill", icon:"🌬️", price:2500, color:"#e7e5e4" }
 ];
-var farmDecorPlaceKind = null;
+var farmDecorPlaceKind = null, farmDecorMoveId = null, farmSeedPlaceCrop = null;
+function farmBlueprintPoint(){
+  var dist = Math.max(2.5, Math.min(9, 4.5 + ((cam.pitch || 0.32) - 0.32) * 6));
+  return { x:game.x + Math.sin(cam.yaw || 0) * dist,
+    z:game.z + Math.cos(cam.yaw || 0) * dist, dist:dist };
+}
 function farmDecorDef(id){
   for (var i = 0; i < FARM_DECOR.length; i++)
     if (FARM_DECOR[i].id === id) return FARM_DECOR[i];
@@ -5829,9 +5860,9 @@ function farmDecorBuy(kind){
 var farmDecorRotOff = 0;
 function farmDecorGhost(){
   if (!farmDecorPlaceKind || !game || !farmCfg) return null;
-  var fx = Math.sin(game.yaw || 0), fz = Math.cos(game.yaw || 0);
-  var x = Math.round((game.x + fx * 2.4) * 2) / 2;
-  var z = Math.round((game.z + fz * 2.4) * 2) / 2;
+  var bp = farmBlueprintPoint(); // camera movement moves blueprint
+  var x = Math.round(bp.x * 4) / 4;
+  var z = Math.round(bp.z * 4) / 4;
   var valid = true, reason = "";
   var own = farmOwnPlots();
   var nearOwn = own.some(function(pl){
@@ -5844,10 +5875,11 @@ function farmDecorGhost(){
   for (var j = 0; j < placed.length && valid; j++) {
     var d = placed[j];
     if (farmCfg.multiplayer && d.land !== lobby.slot) continue;
+    if (d.id === farmDecorMoveId) continue;
     if (Math.hypot(d.x - x, d.z - z) < 1.4) {
       valid = false; reason = "occupied"; }
   }
-  return { x:x, z:z, y:game.y, rot:(game.yaw || 0) + farmDecorRotOff,
+  return { x:x, z:z, y:game.y, rot:(cam.yaw || 0) + farmDecorRotOff,
            valid:valid, reason:reason };
 }
 function drawFarmDecorGhost(){
@@ -5879,20 +5911,98 @@ function farmDecorStartPlace(kind){
   if (!(farmState.decorInv[kind] > 0)) {
     toast("Buy it first"); return;
   }
-  farmDecorPlaceKind = kind; farmDecorRotOff = 0;
+  farmDecorPlaceKind = kind; farmDecorMoveId = null; farmSeedPlaceCrop = null; farmDecorRotOff = 0;
   closePopups(); closeBagGrid();
   farmUpdatePrompt();
-  toast("Blueprint samne — jayga thik kore ✓ Place, ✕ = bag-e ferot");
+  toast("Camera ghurao — blueprint move hobe, ✓ Place, ✕ cancel");
 }
 function farmDecorCancelPlace(){
-  farmDecorPlaceKind = null; // never deducted until placed: stays in bag
+  farmDecorPlaceKind = null; farmDecorMoveId = null; farmSeedPlaceCrop = null;
   farmUpdatePrompt();
-  toast("Bag-e ferot gelo");
+  toast("Cancel — bag-e ferot gelo");
+}
+function farmDecorStartMove(id){
+  var d = (farmState.decorations || []).filter(function(x){ return x.id === id; })[0];
+  if (!d) return;
+  farmDecorPlaceKind = d.kind; farmDecorMoveId = id; farmSeedPlaceCrop = null;
+  farmDecorRotOff = (d.rot || 0) - (cam.yaw || 0);
+  closePopups(); closeBagGrid(); farmUpdatePrompt();
+  toast("Camera ghurao — notun jaygay ✓ Place, ✕ cancel");
+}
+function farmDecorDestroy(id){
+  var idx = -1;
+  farmState.decorations.forEach(function(d, i){ if (d.id === id) idx = i; });
+  if (idx < 0) return;
+  var d = farmState.decorations[idx], def = farmDecorDef(d.kind);
+  var refund = def ? Math.floor(def.price / 2) : 0;
+  farmState.decorations.splice(idx, 1);
+  var before = farmState.coins;
+  farmState.coins += refund; farmSaveCoinDelta(before);
+  gvDisposeFarmCache(); gvSfx("coin", {});
+  toast((def ? def.name : d.kind) + " destroyed — 50% refund +" + refund + " " + farmCfg.currencyName);
+  farmSave(); farmUpdateHud(); renderFarmPanel(); farmUpdatePrompt();
+}
+function farmSeedGhost(){
+  if (!farmSeedPlaceCrop || !game || !farmCfg) return null;
+  var bp = farmBlueprintPoint(), best = null;
+  farmOwnPlots().forEach(function(pl){
+    if (!farmPlotUnlocked(farmState, farmCfg, pl.id)) return;
+    var ps = farmPlotState(farmState, pl.id);
+    if (ps.state !== "empty" && ps.state !== "prepared") return;
+    var d = Math.hypot(pl.x - bp.x, pl.z - bp.z);
+    if (d < 3.6 && (!best || d < best.dist)) best = { plot:pl, dist:d };
+  });
+  if (!best) return { x:bp.x, z:bp.z, y:game.y, valid:false, plot:null };
+  return { x:best.plot.x, z:best.plot.z, y:best.plot.y || 0,
+    valid:true, plot:best.plot };
+}
+function drawFarmSeedGhost(){
+  var g = farmSeedGhost(); if (!g) return;
+  var pulse = 0.75 + 0.25 * Math.sin((game.animClock || 0) * 5);
+  var col = hexCol(g.valid ? "#22d3ee" : "#ef4444", pulse, 0.9);
+  var edge = hexCol(g.valid ? "#a5f3fc" : "#fecaca", 1, 1);
+  pushBox(g.x, g.y + 0.42, g.z, 1.7, 0.1, 1.7, col, 0, 0);
+  pushBox(g.x, g.y + 0.75, g.z, 0.18, 0.7, 0.18, edge, 0, 0);
+  pushBox(g.x, g.y + 1.2, g.z, 0.65, 0.28, 0.65, col, 0.6, 0);
+}
+function farmSeedStartPlace(cropId){
+  if (!farmCrop(farmCfg, cropId)) return;
+  farmSeedPlaceCrop = cropId; farmDecorPlaceKind = null; farmDecorMoveId = null;
+  closePopups(); closeBagGrid(); farmUpdatePrompt();
+  toast("Camera ghurao — blueprint plot-e bosbe, ✓ Plant, ✕ cancel");
+}
+function farmSeedPlaceHere(){
+  var cropId = farmSeedPlaceCrop, g = farmSeedGhost();
+  if (!cropId || !g || !g.valid) {
+    toast("Blueprint faka unlocked plot-e nao"); gvSfx("error", {}); return;
+  }
+  var plotId = g.plot.id, cropDef = farmCrop(farmCfg, cropId);
+  function done(mut, leveled){
+    farmDailyEvent("plant", 1); gvSfx("plant", { x:g.x, z:g.z });
+    toast("Planted " + (cropDef ? cropDef.name : cropId) + "!"
+      + (mut ? " " + mut + "!" : "") + farmLevelSuffix(leveled));
+    if (!(farmState.seeds[cropId] > 0) && !farmServerIdFor(plotId))
+      farmSeedPlaceCrop = null;
+    farmAfterAction();
+  }
+  if (farmServerIdFor(plotId)) {
+    farmServerPlotAction("plant", plotId, cropId, function(ok){
+      if (ok) done(null, farmGainXp(farmState, 2)); });
+    return;
+  }
+  var ps = farmPlotState(farmState, plotId);
+  if (ps.state === "empty") {
+    var pr = farmPrepare(farmState, plotId, farmCfg);
+    if (!pr.ok) { toast("Plot ready na"); return; }
+  }
+  var r = farmPlant(farmState, farmCfg, plotId, cropId, Date.now());
+  if (!r.ok) { toast(r.code === "no_seed" ? "No seeds left" : "Plant holo na"); gvSfx("error", {}); return; }
+  done(r.mutation, r.leveled);
 }
 function farmDecorPlaceHere(){
   var kind = farmDecorPlaceKind, def = farmDecorDef(kind);
   if (!def || !game) return;
-  if (!(farmState.decorInv[kind] > 0)) {
+  if (!farmDecorMoveId && !(farmState.decorInv[kind] > 0)) {
     farmDecorPlaceKind = null; farmUpdatePrompt(); return;
   }
   var ghost = farmDecorGhost();
@@ -5909,11 +6019,19 @@ function farmDecorPlaceHere(){
     toast("Decoration limit reached (120)");
     gvSfx("error", {}); return;
   }
-  farmState.decorInv[kind]--;
-  if (!farmState.decorInv[kind]) delete farmState.decorInv[kind];
-  farmState.decorations.push({ id:farmIdemKey("decor"), kind:kind,
-    x:x, z:z, y:game.y, land:farmCfg.multiplayer ? lobby.slot : null,
-    rot:Math.round(ghost.rot * 100) / 100 });
+  if (farmDecorMoveId) {
+    var mv = farmState.decorations.filter(function(d){
+      return d.id === farmDecorMoveId; })[0];
+    if (mv) { mv.x = x; mv.z = z; mv.y = game.y;
+      mv.rot = Math.round(ghost.rot * 100) / 100; }
+    farmDecorMoveId = null; farmDecorPlaceKind = null;
+  } else {
+    farmState.decorInv[kind]--;
+    if (!farmState.decorInv[kind]) delete farmState.decorInv[kind];
+    farmState.decorations.push({ id:farmIdemKey("decor"), kind:kind,
+      x:x, z:z, y:game.y, land:farmCfg.multiplayer ? lobby.slot : null,
+      rot:Math.round(ghost.rot * 100) / 100 });
+  }
   gvDisposeFarmCache();
   gvSfx("plant", { x:x, z:z });
   toast(def.icon + " " + def.name + " placed");
@@ -6242,6 +6360,7 @@ function bagAction(){
   var it = bagSel;
   if (bagGiftTarget) { sendGift(it, bagGiftTarget); return; }
   if (it.kind === "decor") { farmDecorStartPlace(it.decorId); return; }
+  if (it.kind === "seed") { farmSeedStartPlace(it.cropId); return; }
   var slot = it.kind === "seed" ? 0 : 1;
   farmSetEquip(farmState, slot, it.kind === "tool"
     ? { kind:"tool", tool:it.tool }
@@ -6477,14 +6596,17 @@ function farmUpdatePrompt(){
   }
   var btn = _farmPromptEls.btn, placeBar = _farmPromptEls.placeBar;
   if (placeBar) {
-    var placeOpen = !!farmDecorPlaceKind && !!farmCfg && !popupOpen;
+    var placeOpen = (!!farmDecorPlaceKind || !!farmSeedPlaceCrop) && !!farmCfg && !popupOpen;
     if (placeBar.classList.contains("open") !== placeOpen)
       placeBar.classList.toggle("open", placeOpen);
     var pb = _farmPromptEls.placeBtn, pdef = farmDecorDef(farmDecorPlaceKind);
-    if (pb && pdef) {
-      var ghost = farmDecorGhost();
-      var placeText = (ghost && ghost.valid ? "✓ Place " : "✕ ")
-        + pdef.icon + " ×" + (farmState.decorInv[farmDecorPlaceKind] || 0);
+    if (pb && (pdef || farmSeedPlaceCrop)) {
+      var ghost = farmSeedPlaceCrop ? farmSeedGhost() : farmDecorGhost();
+      var placeText = farmSeedPlaceCrop
+        ? (ghost && ghost.valid ? "✓ Plant 🌱" : "✕ Plant")
+        : (ghost && ghost.valid ? "✓ Place " : "✕ ")
+        + pdef.icon + (farmDecorMoveId ? " move"
+          : " ×" + (farmState.decorInv[farmDecorPlaceKind] || 0));
       if (placeText !== _farmPlaceText) {
         pb.textContent = placeText; _farmPlaceText = placeText;
       }
@@ -6858,8 +6980,9 @@ function renderFarmPanel(){
           return '<div class="farmRow"><span style="font-size:22px">'
             + def.icon + '</span><span class="grow"><b>'
             + esc(def.name) + '</b></span>'
-            + '<button class="farmBtn ghost" data-farm-decor-remove="'
-            + esc(d.id) + '">Remove</button></div>';
+            + '<button class="farmBtn" data-farm-decor-move="' + esc(d.id) + '">Move</button>'
+            + '<button class="farmBtn ghost" data-farm-decor-remove="' + esc(d.id) + '">Remove</button>'
+            + '<button class="farmBtn ghost" data-farm-decor-destroy="' + esc(d.id) + '">Destroy 50%</button></div>';
         }).join("");
     }
   } else if (farmPanelMode === "shop") {
@@ -7066,6 +7189,7 @@ function renderFarmPanel(){
     el.onclick = function(){
       if (farmServer.busy) { toast("Syncing…"); return; }
       var cropId = el.getAttribute("data-farm-plant");
+      farmSeedStartPlace(cropId); return;
       var plotId = farmSeedPlotId;
       if (farmServerIdFor(plotId)) {
         var cropDef = farmCrop(farmCfg, cropId);
@@ -7108,6 +7232,12 @@ function renderFarmPanel(){
     el.onclick = function(){
       farmDecorStartPlace(el.getAttribute("data-farm-decor-place")); };
   });
+  Array.prototype.forEach.call(body.querySelectorAll("[data-farm-decor-move]"), function(el){
+    el.onclick = function(){ farmDecorStartMove(el.getAttribute("data-farm-decor-move")); };
+  });
+  Array.prototype.forEach.call(body.querySelectorAll("[data-farm-decor-destroy]"), function(el){
+    el.onclick = function(){ farmDecorDestroy(el.getAttribute("data-farm-decor-destroy")); };
+  });
   Array.prototype.forEach.call(body.querySelectorAll("[data-farm-decor-remove]"), function(el){
     el.onclick = function(){
       farmDecorRemove(el.getAttribute("data-farm-decor-remove")); };
@@ -7127,7 +7257,7 @@ function openFarmPanel(mode, plotId){
 }
 $("farmClose").onclick = function(){ closePopups(); farmUpdatePrompt(); };
 $("farmDailyBtn").onclick = function(){ openFarmPanel("daily"); };
-$("farmPlaceBtn").onclick = function(){ farmDecorPlaceHere(); };
+$("farmPlaceBtn").onclick = function(){ if (farmSeedPlaceCrop) farmSeedPlaceHere(); else farmDecorPlaceHere(); };
 $("farmPlaceCancel").onclick = function(){ farmDecorCancelPlace(); };
 $("farmPlaceRotate").onclick = function(){
   farmDecorRotOff += Math.PI / 4; farmUpdatePrompt(); };
@@ -7822,7 +7952,7 @@ function stopGame(){
   keys.sprintBtn = false;
   var sb = $("btnSprint");
   if (sb) { sb.classList.remove("on"); sb.setAttribute("aria-pressed", "false"); }
-  farmServer.busy = false; farmDecorPlaceKind = null;
+  farmServer.busy = false; farmDecorPlaceKind = null; farmDecorMoveId = null; farmSeedPlaceCrop = null;
   if (typeof farmRemoteStop === "function") farmRemoteStop();
   var pb = $("farmPlaceBar"); if (pb) pb.classList.remove("open");
   if (game && game.cp >= 0 && !game.won && !game.lost) recordProgress();
@@ -7896,6 +8026,12 @@ function step(dt){
   var ix = joy.x + (keys.r ? 1 : 0) - (keys.l ? 1 : 0);
   var iy = joy.y + (keys.f ? 1 : 0) - (keys.b ? 1 : 0);
   var mag = Math.min(1, Math.hypot(ix, iy));
+  /* Run button click = auto-run lock: character keeps running
+     forward in camera direction with no joystick. Any joystick /
+     key input overrides direction; click Run again to stop. */
+  if (keys.sprintBtn && mag <= 0.05 && game.pose === "stand") {
+    iy = 1; mag = 1;
+  }
   if (game.pose !== "stand" && keys.jump) {
     game.pose = "stand"; syncPoseButtons(); // jump stands up; move = crouch/crawl
   }
@@ -11315,6 +11451,7 @@ function drawInner(dt){
   lodScale = 1;
   if (typeof drawGiftDrops === "function") drawGiftDrops();
   if (typeof drawFarmDecorGhost === "function") drawFarmDecorGhost();
+  if (typeof drawFarmSeedGhost === "function") drawFarmSeedGhost();
   dynMode = false;
   if (dynN) {
     /* Ping-pong two dynamic buffers: writing the buffer the GPU may
