@@ -193,6 +193,19 @@ input:focus{border-color:var(--vio)}
 #btnSprint.on{border-color:#fde047;background:radial-gradient(circle at 32% 22%,rgba(254,240,138,.42),rgba(255,255,255,.10) 48%,rgba(66,32,6,.36) 100%);box-shadow:0 10px 24px rgba(2,6,23,.40),0 0 0 3px rgba(253,224,71,.80),0 0 24px rgba(253,224,71,.50),inset 0 0 0 4px rgba(255,255,255,.12),inset 0 2px 3px rgba(255,255,255,.55),inset 0 -9px 15px rgba(15,23,42,.38)}
 .touch button.poseBtn.on{border-color:#fde047;background:radial-gradient(circle at 32% 22%,rgba(254,240,138,.42),rgba(255,255,255,.10) 48%,rgba(66,32,6,.36) 100%);box-shadow:0 10px 24px rgba(2,6,23,.40),0 0 0 3px rgba(253,224,71,.80),0 0 24px rgba(253,224,71,.50),inset 0 0 0 4px rgba(255,255,255,.12),inset 0 2px 3px rgba(255,255,255,.55),inset 0 -9px 15px rgba(15,23,42,.38)}
 
+/* Owner reference control icons: exact cropped glass/blue-rim artwork.
+   Button positions/sizes unchanged; artwork fills each 64px button. */
+.ctrlIcon{position:absolute;inset:0;width:100%;height:100%;display:block;border-radius:50%;pointer-events:none;user-select:none;-webkit-user-drag:none}
+.touch button,#btnSprint,#farmInteractBtn{background:transparent;border:0;box-shadow:0 8px 20px rgba(2,6,23,.35)}
+.touch button:active,#btnSprint:active,#farmInteractBtn:active{background:transparent;box-shadow:0 3px 10px rgba(2,6,23,.4),0 0 18px rgba(125,211,252,.75)}
+#btnSprint.on,.touch button.poseBtn.on{background:transparent;box-shadow:0 0 0 3px rgba(253,224,71,.9),0 0 24px rgba(253,224,71,.55)}
+#joyBase{background:transparent;border:0;box-shadow:0 10px 26px rgba(2,6,23,.35)}
+#joyBase .ctrlIcon{position:absolute}
+#joyKnob{width:34px;height:34px;margin:-17px 0 0 -17px;background:radial-gradient(circle at 34% 28%,rgba(255,255,255,.72),rgba(226,242,255,.38) 58%,rgba(125,211,252,.28));border:2px solid rgba(186,230,253,.85)}
+#farmInteractBtn{overflow:visible}
+#farmInteractBtn>img:not(.ctrlIcon){position:relative;z-index:1;width:30px;height:30px;margin:auto;filter:drop-shadow(0 1px 3px rgba(2,6,23,.8))}
+#farmInteractBtn .actGlyph{position:relative;z-index:1;font-size:26px;color:#0369a1;text-shadow:0 1px 3px rgba(255,255,255,.9)}
+#farmInteractBtn .actBadge{z-index:2}
 /* Button customization (Settings > Controls edit mode) */
 #btnEditOverlay{position:fixed;inset:0;z-index:28;display:none;background:rgba(5,2,20,.45);touch-action:none}
 #btnEditOverlay.open{display:block}
@@ -622,11 +635,11 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
   <div class="pHead"><h3 id="farmPanelTitle"><img class="gvIcon " src="assets/icons/sprout.png" alt="" /> Farm</h3><button class="popClose" id="farmClose" aria-label="Close farm panel">✕</button></div>
   <div id="farmPanelBody"></div>
  </div></div>
- <div id="joyBase"><span class="joyArrow up"></span><span class="joyArrow down"></span><span class="joyArrow left"></span><span class="joyArrow right"></span><div id="joyKnob"></div></div>
- <button id="farmInteractBtn" aria-label="Interact"></button>
+ <div id="joyBase"><img class="ctrlIcon" src="assets/controls/joystick.webp" alt="" /><div id="joyKnob"></div></div>
+ <button id="farmInteractBtn" aria-label="Interact"><img class="ctrlIcon" src="assets/controls/action-fist.webp" alt="" /></button>
  <div id="btnEditOverlay"><div id="btnEditHint">Drag buttons · tap to select</div><div id="btnEditBar"><span id="btnEditName">Jump</span><input type="range" id="btnSizeRange" min="70" max="140" step="5" value="100" aria-label="Button size" /><b id="btnSizeVal">100%</b><label><input type="checkbox" id="btnSizeAll" /> All</label><button class="ghost" id="btnResetBtn">Reset</button><button id="btnDoneBtn">Done</button></div></div>
- <button id="btnSprint" aria-label="Run" aria-pressed="false"><svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="42" cy="10" r="6.5" fill="#fff" stroke="none"/><path d="M40 18 L31 31"/><path d="M37 23 L25 28 L19 22"/><path d="M37 23 L46 29 L52 25"/><path d="M31 31 L20 38 L13 50"/><path d="M31 31 L42 38 L40 51"/><path d="M4 24 L14 24" stroke-width="4.5"/><path d="M2 34 L12 34" stroke-width="4.5"/></svg></button>
- <div class="touch"><button class="poseBtn" id="btnLie" aria-label="Lie down"><svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="50" cy="30" r="6.5" fill="#fff" stroke="none"/><path d="M44 38 L24 40"/><path d="M42 39 L46 48 L54 48"/><path d="M24 40 L14 34 L10 44"/><path d="M8 54 L56 54" stroke-width="4.5"/></svg></button><button id="btnJump" aria-label="Jump"><svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="36" cy="11" r="6.5" fill="#fff" stroke="none"/><path d="M34 20 L30 33"/><path d="M33 23 L20 13"/><path d="M33 23 L46 12"/><path d="M30 33 L19 39 L23 50"/><path d="M30 33 L41 38 L38 50"/><path d="M18 58 Q32 52 46 58" stroke-width="4"/></svg></button><button class="poseBtn" id="btnSit" aria-label="Sit"><svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="36" cy="12" r="6.5" fill="#fff" stroke="none"/><path d="M34 21 Q28 30 29 41"/><path d="M32 27 L42 36 L40 46"/><path d="M29 41 L45 41 L47 52"/><path d="M14 56 L54 56" stroke-width="4.5"/></svg></button></div>
+ <button id="btnSprint" aria-label="Run" aria-pressed="false"><img class="ctrlIcon" src="assets/controls/run.webp" alt="" /></button>
+ <div class="touch"><button class="poseBtn" id="btnLie" aria-label="Lie down"><img class="ctrlIcon" src="assets/controls/lie.webp" alt="" /></button><button id="btnJump" aria-label="Jump"><img class="ctrlIcon" src="assets/controls/jump.webp" alt="" /></button><button class="poseBtn" id="btnSit" aria-label="Sit"><img class="ctrlIcon" src="assets/controls/sit.webp" alt="" /></button></div>
  <div id="winOverlay"><div class="box">
   <div class="big" id="winTitle"><img class="gvIcon " src="assets/icons/trophy.png" alt="" /> Finished!</div><p class="muted" id="winText"></p>
   <button id="againBtn" class="btn">Play again</button>
@@ -675,7 +688,7 @@ setTimeout(function(){
 
 /* Build stamp: shown in Settings so the owner can verify the phone
    really installed the new APK (versionCode also bumps per CI run). */
-var GV_BUILD = "2026-12-16 no-dot-store-fix";
+var GV_BUILD = "2026-12-16 control-icons";
 window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
@@ -6621,7 +6634,7 @@ function farmUpdatePrompt(){
   var act = farmPromptAction(farmNear, Date.now());
   var key = (act.icon || act.glyph) + "|" + act.badge + "|" + act.label;
   if (key !== _farmPromptLabel) {
-    btn.innerHTML = (act.icon
+    btn.innerHTML = '<img class="ctrlIcon" src="assets/controls/action-fist.webp" alt="" />' + (act.icon
       ? '<img src="assets/icons/' + act.icon + '.png" alt="" />'
       : '<span class="actGlyph">' + act.glyph + "</span>")
       + (act.badge ? '<span class="actBadge">' + act.badge + "</span>" : "");
