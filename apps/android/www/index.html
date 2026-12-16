@@ -291,6 +291,7 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 #blueprintDot{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:9px;height:9px;border-radius:50%;background:#fff;border:2px solid #22d3ee;box-shadow:0 0 0 2px rgba(8,47,73,.55),0 2px 8px rgba(0,0,0,.5);z-index:8;pointer-events:none;display:none}
 #blueprintDot.open{display:block}
 #blueprintDot.invalid{border-color:#ef4444}
+#blueprintDot.target{border-color:#22d3ee;box-shadow:0 0 0 3px rgba(34,211,238,.45),0 2px 8px rgba(0,0,0,.5)}
 #farmInteractBtn:disabled{opacity:.55}
 .farmProg{height:8px;border-radius:99px;background:#2a1a5e;overflow:hidden;margin-top:6px}
 .farmProg i{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#facc15);border-radius:99px}
@@ -618,7 +619,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
  <div class="gamePopup" id="settingsPopup"><div class="panel">
   <div class="pHead"><h3><img class="gvIcon " src="assets/icons/settings.png" alt="" /> Settings</h3><span class="setHeadBtns"><button class="leaveBtn" id="leaveBtn" aria-label="Leave game" title="Leave game"><img src="assets/icons/leave.webp" alt="" /></button><button class="popClose" id="settingsClose" aria-label="Close settings">✕</button></span></div>
   <div class="setRow"><span>Graphics</span><select id="qualitySel"><option value="low">Low</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
-  <div class="setRow"><span>Camera zoom</span><span style="display:flex;align-items:center;gap:8px"><input type="range" id="zoomRange" min="50" max="200" step="5" /><b id="zoomVal" style="min-width:44px;text-align:right">100%</b></span></div>
+  <div class="setRow"><span>Camera zoom</span><span style="display:flex;align-items:center;gap:8px"><input type="range" id="zoomRange" min="33" max="133" step="1" /><b id="zoomVal" style="min-width:44px;text-align:right">100%</b></span></div>
   <div class="setRow"><span>Camera follow</span><button class="setSwitch" id="autoCamToggle" aria-label="Toggle camera follow"></button></div>
   <div class="setRow"><span>Sound</span><button class="setSwitch" id="soundToggle" aria-label="Toggle sound"></button></div>
   <div class="setRow"><span>Volume</span><span style="display:flex;align-items:center;gap:8px"><input type="range" id="volumeRange" min="0" max="100" step="5" /><b id="volumeVal" style="min-width:44px;text-align:right">80%</b></span></div>
@@ -685,7 +686,7 @@ setTimeout(function(){
 
 /* Build stamp: shown in Settings so the owner can verify the phone
    really installed the new APK (versionCode also bumps per CI run). */
-var GV_BUILD = "2026-12-16 center-dot-all";
+var GV_BUILD = "2026-12-16 zoom-default";
 window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
@@ -2063,6 +2064,11 @@ function gvSyncCenterDot(){
   }
   if (dot.classList.contains("invalid") !== invalid)
     dot.classList.toggle("invalid", invalid);
+  /* Farm: ring glows when an action target is under the dot. */
+  var targeted = open && !popupOpen && !bp
+    && typeof farmDotTarget === "function" && !!farmDotTarget();
+  if (dot.classList.contains("target") !== targeted)
+    dot.classList.toggle("target", targeted);
 }
 function centerDotToggleRow(){
   return '<div class="row"><span class="tt"><b>Center dot</b>'
@@ -2771,6 +2777,23 @@ var gl = cv.getContext("webgl", GV_GL_ATTRS)
       || cv.getContext("experimental-webgl", GV_GL_ATTRS);
 var game = null, raf = 0, lastTs = 0;
 var keys = { f:false, b:false, l:false, r:false, jump:false, sprint:false, sprintBtn:false };
+/* Auto-run rules (owner): Run click = keep running, click again =
+   stop. Camera slide (right side) and Jump NEVER stop it; joystick
+   only steers. ANY other action (sit/lie, farm action, bag, chat,
+   settings, mic, speaker, daily, place bar, popups...) cancels
+   auto-run at once and the character stands; Run click resumes. */
+function gvCancelAutoRun(){
+  if (!keys.sprintBtn) return;
+  keys.sprintBtn = false;
+  var b = document.getElementById("btnSprint");
+  if (b) { b.classList.remove("on"); b.setAttribute("aria-pressed", "false"); }
+}
+document.addEventListener("pointerdown", function(e){
+  if (!keys.sprintBtn || !e.target || !e.target.closest) return;
+  if (e.target.closest("#btnSprint,#btnJump")) return; /* run/jump keep */
+  if (e.target.closest("button,input,select,textarea,a,#farmHotbar,#bagGrid,.gamePopup"))
+    gvCancelAutoRun();
+}, true); /* capture: stop before the action itself runs */
 var joy = { x:0, y:0, active:false };
 var resetJoystick = null; /* installed by the controls block below */
 var cam = { yaw:0, pitch:0.32, dist:9.5, x:0, y:0, z:0, init:false };
@@ -2790,10 +2813,16 @@ function gvAnimRate(speed, pose){
   return Math.min(3.9, 0.6 + Math.max(0, speed) * 0.66);
 }
 var frameDt = 0.016, popupOpen = false;
-var gameSettings = { sens:1, music:true, sound:true, volume:0.8, quality:"high", invert:false, autoQuality:true, zoomPct:100, profiler:false, autoCam:false, autoCamV:2, showFps:false, centerDot:true };
+var gameSettings = { sens:1, music:true, sound:true, volume:0.8, quality:"high", invert:false, autoQuality:true, zoomPct:100, zoomV:2, profiler:false, autoCam:false, autoCamV:2, showFps:false, centerDot:true };
 try { var _gs = JSON.parse(localStorage.getItem("gv_game_settings") || "{}");
   for (var _k in gameSettings) if (_gs[_k] !== undefined) gameSettings[_k] = _gs[_k];
   if (_gs.autoCamV !== 2) { gameSettings.autoCam = false; gameSettings.autoCamV = 2; }
+  /* Zoom remap v2: old 150% position is the new 100% default, so a
+     saved old-scale value divides by 1.5 once (same camera distance:
+     old 150 -> 100, old 100 -> 67). Fresh installs keep default 100. */
+  if (_gs.zoomPct !== undefined && _gs.zoomV !== 2)
+    gameSettings.zoomPct = Number(_gs.zoomPct) / 1.5;
+  gameSettings.zoomV = 2;
 } catch(e) {}
 function saveGameSettings(){ try { localStorage.setItem("gv_game_settings", JSON.stringify(gameSettings)); } catch(e) {} }
 if (["low","high","ultra"].indexOf(gameSettings.quality) < 0) gameSettings.quality = "high";
@@ -3503,12 +3532,14 @@ function checkpoints(){ return scene._cps || []; }
    Protected Boy/Girl movement/animation/model are untouched. */
 /* GV4-PURE-START */
 function gvNum(v, d){ v = Number(v); return isFinite(v) ? v : d; }
-/* Camera zoom is a player setting in percent: 100% = the default
-   5 m distance, 200% = twice as close (2.5 m), 50% = twice as far
-   (10 m). Settings slider only - no pinch/wheel zoom on screen. */
+/* Camera zoom is a player setting in percent. Owner remap
+   2026-12-16: the OLD 150% position (3.33 m) is now the default,
+   labelled 100%. The whole slider scale divides by 1.5, preserving
+   the old relative range: old 50-200% -> new 33-133% (about
+   10.1 m far to 2.5 m close). Settings slider only - no pinch. */
 function gvZoomPct(v){ v = Number(v); if (!isFinite(v) || v <= 0) v = 100;
-  return Math.max(50, Math.min(200, Math.round(v / 5) * 5)); }
-function gvCamDist(pct){ return 5 * 100 / gvZoomPct(pct); }
+  return Math.max(33, Math.min(133, Math.round(v))); }
+function gvCamDist(pct){ return (5 / 1.5) * 100 / gvZoomPct(pct); }
 function gvZoom(v){ return gvCamDist(v); } // legacy alias: percent in, metres out
 var GV_TEX = { none:0, grass:1, brick:2, wood:3, stone:4, metal:5, water:6, lava:7, checker:8 };
 function gvTexId(t){ return GV_TEX[String(t || "none").toLowerCase()] || 0; }
@@ -6600,34 +6631,59 @@ function drawGiftDrops(){
       _giftCols[2], spin, 0); // ribbon
   }
 }
-function farmNearTarget(){
+/* ALL farm actions target the centre dot (owner rule): harvest,
+   prepare (hoe), plant, water, unlock, store/sell/decor — the
+   contextual action button acts on whatever is under the dot,
+   never on the nearest thing to the player. Priority: 1) own plot
+   containing the dot point, 2) store point near the dot. Range is
+   capped so the dot cannot act across the map: plot centre within
+   7.5m of the player (dot ground reach is ~6.5m), store within 9m
+   with the dot within 2.8m of the store front point. */
+/*dot-target-start*/
+function farmDotTarget(){
   if (!farmCfg || !game) return null;
-  /* Plain loop + axis pre-reject (hypot only for plots already within
-     radius on both axes): same winner/tie-break as the closure scan. */
-  var best = null, gx = game.x, gy = game.y, gz = game.z;
+  var bp = farmBlueprintPoint(); // centre-dot ray ground point
   var plots = farmOwnPlotsCached(); // own land only, cached list
   for (var i = 0; i < plots.length; i++) {
     var p = plots[i];
-    var dx = gx - p.x; if (dx > 2.1 || dx < -2.1) continue;
-    var dz = gz - p.z; if (dz > 2.1 || dz < -2.1) continue;
-    if (Math.abs(gy - p.y) > 4.5) continue;
-    var d = Math.hypot(dx, dz);
-    if (d <= 2.1 && (!best || d < best.dist - 0.001))
-      best = { kind:"plot", id:p.id, point:p, dist:d };
+    if (Math.abs(p.x - bp.x) > 0.85 || Math.abs(p.z - bp.z) > 0.85)
+      continue; // dot must be on the plot itself, no nearest snap
+    if (Math.abs(game.y - p.y) > 4.5) continue;
+    var d = Math.hypot(game.x - p.x, game.z - p.z);
+    if (d > 7.5) continue;
+    return { kind:"plot", id:p.id, point:p, dist:d, dot:bp };
   }
-  for (var s = 0; s < 3; s++) {
-    var pt = s === 2 ? farmCfg.decorStore
-      : s ? farmCfg.market : farmCfg.shop;
+  var best = null;
+  for (var s2 = 0; s2 < 3; s2++) {
+    var pt = s2 === 2 ? farmCfg.decorStore
+      : s2 ? farmCfg.market : farmCfg.shop;
     if (!pt) continue;
-    var sx = gx - pt.x; if (sx > 3.5 || sx < -3.5) continue;
-    var sz = gz - pt.z; if (sz > 3.5 || sz < -3.5) continue;
-    if (Math.abs(gy - pt.y) > 4.5) continue;
-    var sd = Math.hypot(sx, sz);
-    if (sd <= 3.5 && (!best || sd < best.dist - 0.001))
-      best = { kind:s === 2 ? "decor" : s ? "market" : "shop",
-        id:null, point:pt, dist:sd };
+    if (Math.abs(game.y - pt.y) > 4.5) continue;
+    var dd = Math.hypot(pt.x - bp.x, pt.z - bp.z);
+    if (dd > 2.8) continue; // dot on/near the store front
+    var pd = Math.hypot(game.x - pt.x, game.z - pt.z);
+    if (pd > 9) continue;
+    if (!best || dd < best.dotDist)
+      best = { kind:s2 === 2 ? "decor" : s2 ? "market" : "shop",
+        id:null, point:pt, dist:pd, dotDist:dd, dot:bp };
   }
   return best;
+}
+/*dot-target-end*/
+function farmNearTarget(){ return farmDotTarget(); }
+/* Cyan frame on the plot/store currently under the dot, so the
+   player sees exactly what the action button will act on. */
+function drawFarmDotHighlight(){
+  if (!farmCfg || !game || farmBlueprintActive()) return;
+  var t = farmDotTarget(); if (!t) return;
+  var pulse = 0.75 + 0.25 * Math.sin((game.animClock || 0) * 5);
+  var edge = hexCol("#22d3ee", pulse, 1);
+  var x = t.point.x, z = t.point.z, y = (t.point.y || 0) + 0.16;
+  var half = t.kind === "plot" ? 0.9 : 1.6, w = half * 2;
+  pushBox(x, y, z + half, w, 0.07, 0.14, edge, 0, 0);
+  pushBox(x, y, z - half, w, 0.07, 0.14, edge, 0, 0);
+  pushBox(x + half, y, z, 0.14, 0.07, w, edge, 0, 0);
+  pushBox(x - half, y, z, 0.14, 0.07, w, edge, 0, 0);
 }
 /* Context action descriptor: ICON ONLY on the button (owner rule),
    the words live in aria-label/title. Icon changes with the job:
@@ -11430,12 +11486,13 @@ function drawInner(dt){
      firmly but without jitter; look target is extra smooth. */
   var k = 1 - Math.exp(-dt * 5.2);
   cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k; cam.z += (tz - cam.z) * k;
-  /* Blueprint framing only: look at the centre-dot ground target
+  /* Farm dot-aim framing (blueprint + ALL farm actions): look at
+     the centre-dot ground target
      (offset right of the character), so the character sits slightly
      left and the middle dot + ghost are visible right of it. Normal
      play look target is unchanged; damping makes enter/exit smooth. */
   var bpLook = (typeof farmBlueprintActive === "function"
-    && farmBlueprintActive()) ? farmBlueprintTarget() : null;
+    && (farmBlueprintActive() || farmCfg)) ? farmBlueprintTarget() : null;
   var lookX = bpLook ? bpLook.x : game.x;
   var lookY = bpLook ? game.y : game.y + 1.7; // ray hits ground exactly at target
   var lookZ = bpLook ? bpLook.z : game.z;
@@ -11552,6 +11609,7 @@ function drawInner(dt){
   if (typeof drawGiftDrops === "function") drawGiftDrops();
   if (typeof drawFarmDecorGhost === "function") drawFarmDecorGhost();
   if (typeof drawFarmSeedGhost === "function") drawFarmSeedGhost();
+  if (typeof drawFarmDotHighlight === "function") drawFarmDotHighlight();
   dynMode = false;
   if (dynN) {
     /* Ping-pong two dynamic buffers: writing the buffer the GPU may
@@ -11904,7 +11962,7 @@ document.addEventListener("keydown", function(e){
   if (k === "arrowright" || k === "d") keys.r = true;
   if (k === "shift") keys.sprint = true;
   if (k === " ") { keys.jump = true; e.preventDefault(); }
-  if (k === "e" && !e.repeat && farmCfg) farmInteract();
+  if (k === "e" && !e.repeat && farmCfg) { gvCancelAutoRun(); farmInteract(); }
 });
 document.addEventListener("keyup", function(e){
   var k = e.key.toLowerCase();
