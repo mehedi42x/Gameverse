@@ -7,6 +7,7 @@ for(const id of ['shop','market','decorstore']){
  assert.deepEqual([o.sx,o.sy,o.sz,o.y,o.z,o.rotY],[6.4,5.2,6.4,2.6,-54.2,0],id+' dims');
  const k=by(id==='shop'?'shopkeeper':id==='market'?'marketkeeper':'decorstorekeeper');
  assert.deepEqual([k.sx,k.sy,k.sz,k.y,k.z-o.z],[0.9,1.8,0.9,0.9,1],id+' keeper');
+ assert.equal(o.solid,true,id+' solid collision AABB');
 }
 assert.equal(by('shop').logic.message,'STORE');
 assert.equal(by('market').logic.message,'SELL STORE');
@@ -18,10 +19,29 @@ for(const needle of [
  'o.sx = 6.4; o.sy = 5.2; o.sz = 6.4; o.rotY = 0;',
  'o.color = so._storeColor;',
  'case "shop":\n    case "market": {',
- '["#ec4899","#a855f7","#f59e0b","#22c55e","#38bdf8"]',
  'storeSignTexture(so._storeLabel, so._storeColor)',
- '2026-12-16 store-copy']) assert(html.includes(needle),needle);
-// old per-store goods palettes must be gone
-for(const old of ['"#f97316","#dc2626","#eab308"','"#ef4444","#f59e0b","#84cc16"'])
- assert(!html.includes(old),'old palette '+old);
-console.log('store-copy OK: STORE/SELL exact DECOR copy, paint+sign only');
+ '2026-12-16 no-dot-store-fix']) assert(html.includes(needle),needle);
+// Two-room root cause evidence: farming shop/market points are FRONT
+// interact points z=-49.7, building centres z=-54.2 (4.5m apart).
+// Old fallback hasObjNear required centre distance <3m, missed the
+// real solid building, and drawFarm drew a second non-solid room at
+// the front point -- the wall the player walked through. Decor had
+// no fallback spec, so it stayed single-room.
+assert.equal(Math.abs(scene.farming.shop.z-by('shop').z),4.5);
+assert.equal(Math.abs(scene.farming.market.z-by('market').z),4.5);
+assert(html.includes('if (objs[i].type === type && !objs[i]._collected) return true;'),
+ 'any scene store object suppresses fallback duplicate');
+assert(!html.includes('Math.hypot(objs[i].x - pt.x, objs[i].z - pt.z) < 3'),
+ 'old duplicate-room fallback check gone');
+// Exactly one building per store (shop type = STORE + DECOR STORE).
+assert.equal(scene.objects.filter(o=>o.type==='shop').length,2);
+assert.equal(scene.objects.filter(o=>o.type==='market').length,1);
+assert.equal(scene.objects.filter(o=>o.id==='decorstore').length,1);
+// Single-room geometry: one back wall, two side walls, open front.
+const room=html.slice(html.indexOf('function drawStoreRoom'),html.indexOf('function drawObject'));
+assert.equal((room.match(/3\.25, 0\.3, warm/g)||[]).length,1,'one back wall');
+assert(room.includes('oBox(sd*(sx/2 - 0.15), floorY + 1.625, 0, 0.3, 3.25, sz, cream)'),'side walls');
+// Slight design difference only: goods palette per kind, same room.
+for(const pal of ['"#22c55e","#84cc16"','"#f97316","#f59e0b"','"#ec4899","#a855f7"'])
+ assert(html.includes(pal),'goods palette '+pal);
+console.log('store single-room OK: duplicate fallback root cause fixed, paint+goods differ');
