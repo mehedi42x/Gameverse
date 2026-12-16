@@ -119,6 +119,29 @@ test("scene validation rejects bad shapes, accepts deployable scene", () => {
   assert.match(validateScene({ ...goodScene, finish: { x: 1, y: 2 } })!, /finish/);
   assert.match(validateScene({ ...goodScene,
     checkpoints: Array(201).fill({ x: 0, y: 0 }) })!, /checkpoints/);
+  const ix = { version: 1, focus: { mode: "nearest", maxVertical: 4.5 },
+    interactables: [{ id: "plot", kind: "plot", source: "farming.plots",
+      ownLandOnly: true, radius: 2.8, priority: 0, states: [
+        { when: "locked", action: "farm.unlock", icon: "coin",
+          label: "Unlock {count} plots for {price}", badge: "{price}" }] },
+      { id: "store", kind: "shop", point: { x: 0, y: 0, z: 0 },
+        radius: 3.2, action: "farm.openShop", icon: "store",
+        label: "STORE - buy seeds" }] };
+  assert.equal(validateScene({ ...goodScene, interactions: ix }), null);
+  assert.match(validateScene({ ...goodScene, interactions:
+    { ...ix, version: 2 } })!, /interactions\.version/);
+  assert.match(validateScene({ ...goodScene, interactions:
+    { version: 1, interactables: [{ id: "x", kind: "k", radius: 99,
+      point: { x: 0, y: 0, z: 0 }, action: "a.b", label: "L" }] } })!,
+    /radius/);
+  assert.match(validateScene({ ...goodScene, interactions:
+    { version: 1, interactables: [{ id: "x", kind: "k", radius: 3,
+      point: { x: 0, y: 0, z: 0 }, source: "farming.plots",
+      action: "a.b", label: "L" }] } })!, /exactly one/);
+  assert.match(validateScene({ ...goodScene, interactions:
+    { version: 1, interactables: [{ id: "x", kind: "k", radius: 3,
+      point: { x: 0, y: 0, z: 0 }, action: "evil();x", label: "L" }] } })!,
+    /action/);
 });
 
 test("manifest validation protects Boy/Girl system", () => {
