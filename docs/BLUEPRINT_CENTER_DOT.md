@@ -81,3 +81,36 @@ Implemented (`gvSyncCenterDot`, build `2026-12-16 center-dot-all`):
 - Sync points: screen change, both settings toggles, 12.5 Hz UI
   scan in frame loop (covers non-farm games), farm prompt scan,
   leave game clears dot + invalid state.
+
+
+## All farm actions on the dot (build `2026-12-16 dot-actions`)
+
+Owner rule: not only blueprint seed/decor — every farm action
+targets the centre dot. Harvest, prepare (hoe), plant, water,
+unlock and STORE/SELL/DECOR all act on whatever is under the dot,
+never the nearest plot to the player.
+
+- `farmDotTarget()` replaces proximity `farmNearTarget()` (kept as
+  a wrapper so prompt/interact callers are unchanged). Priority:
+  1) own plot containing the dot point (|dx|,|dz| <= 0.85, no
+  nearest snap), plot centre within 7.5 m of the player;
+  2) store front point within 2.8 m of the dot and 9 m of player,
+  closest to the dot wins. Dot on empty ground = no action button.
+- Farm gameplay always uses dot-aim camera framing (look target =
+  dot ground point, character slightly left ~3%), not only during
+  blueprint, so the dot can be aimed by camera drag; pitch sets
+  dot distance 1.7-6.5 m. Other games keep normal framing; the
+  app centre-dot setting still controls dot visibility everywhere.
+- Targeted plot/store gets a pulsing cyan frame; dot ring glows
+  (`#blueprintDot.target`) when an action target is under it.
+- Verified: `scripts/check-farm-plant-unlock.mjs` extracts the
+  shipped `farmDotTarget` and runs it (dot beats nearest, empty
+  ground = null, range cap, shop/market/decor, plot priority).
+  Device test pending.
+
+## Auto-run cancel (build run-cancel)
+Run click auto-runs, click again stops. Camera slide and Jump never
+stop it; joystick only steers. Any other action (sit/lie, farm
+action, bag/hotbar, chat, settings, mic, speaker, daily, place bar,
+popup) cancels auto-run immediately via capture-phase
+`gvCancelAutoRun()`; character stands, Run click resumes.
