@@ -23729,16 +23729,16 @@
       "label": "Plant seed"
      },
      {
-      "when": "planted.unwatered.server",
-      "action": "farm.water",
-      "icon": "watering",
-      "label": "Water crop"
-     },
-     {
       "when": "ready",
       "action": "farm.harvest",
       "icon": "basket",
       "label": "Harvest"
+     },
+     {
+      "when": "planted.unwatered.server",
+      "action": "farm.water",
+      "icon": "watering",
+      "label": "Water crop"
      },
      {
       "when": "planted.unwatered",
