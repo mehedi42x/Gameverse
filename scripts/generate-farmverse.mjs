@@ -123,21 +123,21 @@ const msg = (message) => ({ onTouch: "message", amount: 0, message, target: "" }
 
 // Mini-store design (owner reference): single room, open front,
 // striped scalloped awning, big sign, counter/keeper/shelves, Open sign.
-// Same design for every store, only paint colour differs (runtime).
+// Exact DECOR STORE copy for every store; only paint + sign text differ.
 // Solid AABB: character CANNOT enter; buy at the doorway counter.
 add({ id: "shop", type: "shop", x: -10, y: 2.6, z: -54.2, sx: 6.4, sy: 5.2, sz: 6.4,
-  color: "#fde68a", texture: "wood", solid: true, logic: msg("STORE") });
+  color: "#dc2626", texture: "wood", solid: true, logic: msg("STORE") });
 add({ id: "shopkeeper", type: "npc", x: -10, y: 0.9, z: -53.2, sx: 0.9, sy: 1.8, sz: 0.9,
-  color: "#0284c7", texture: "none", solid: true, logic: msg("STORE") });
+  color: "#dc2626", texture: "none", solid: true, logic: msg("STORE") });
 add({ id: "market", type: "market", x: 10, y: 2.6, z: -54.2, sx: 6.4, sy: 5.2, sz: 6.4,
-  color: "#f59e0b", texture: "wood", solid: true, logic: msg("SELL STORE") });
+  color: "#16a34a", texture: "wood", solid: true, logic: msg("SELL STORE") });
 add({ id: "marketkeeper", type: "npc", x: 10, y: 0.9, z: -53.2, sx: 0.9, sy: 1.8, sz: 0.9,
-  color: "#d97706", texture: "none", solid: true, logic: msg("SELL STORE") });
+  color: "#16a34a", texture: "none", solid: true, logic: msg("SELL STORE") });
 // DECOR STORE: same mini-store design, pink/purple paint, between STORE and SELL STORE
 // (edges -3.2..3.2, 3.6m clear of each neighbour). Decorations are
 // bought here by walking to it -- there is no HUD decor button.
 add({ id: "decorstore", type: "shop", x: 0, y: 2.6, z: -54.2, sx: 6.4, sy: 5.2, sz: 6.4,
-  color: "#fbcfe8", texture: "wood", solid: true, logic: msg("DECOR STORE") });
+  color: "#db2777", texture: "wood", solid: true, logic: msg("DECOR STORE") });
 add({ id: "decorstorekeeper", type: "npc", x: 0, y: 0.9, z: -53.2, sx: 0.9, sy: 1.8, sz: 0.9,
   color: "#db2777", texture: "none", solid: true, logic: msg("DECOR STORE") });
 const SHOP_POINT = { x: -10, y: 0, z: -49.7 };

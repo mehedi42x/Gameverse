@@ -91,7 +91,7 @@ assert(html.includes("var sprint = keys.sprint || keys.sprintBtn || mag > 0.92;"
 for (const needle of ["farmBlueprintPoint", "Math.sin(cam.yaw",
   "farmSeedGhost", "farmSeedStartPlace", "farmDecorStartMove",
   "farmDecorDestroy", "Math.floor(def.price / 2)", "unlockV28",
-  "zoom-default"])
+  "store-copy"])
   assert(html.includes(needle), `blueprint needle ${needle}`);
 assert(html.includes("Run button click = auto-run lock"), "run auto-forward");
 assert(html.includes('if (keys.sprintBtn && mag <= 0.05'), "joystick overrides auto-run");
@@ -229,3 +229,46 @@ for (const needle of ['id="zoomRange" min="33" max="133" step="1"',
   console.log(`zoom remap: 100%=${gvCamDist(100).toFixed(2)}m (old 150%), range 33-133%`);
 }
 console.log("farm plant/unlock/jump/blueprint/run/zoom: all regression checks pass");
+
+// Camera sensitivity slider + airborne camera steering.
+for (const needle of ['id="sensRange" min="20" max="300" step="5"',
+  "Camera sensitivity", "function cameraSensRow()", "data-sens-range",
+  "gameSettings.sens = gvCamSens(el.value)",
+  "gameSettings.sens = gvCamSens(this.value)",
+  "var _sens = gvCamSens()",
+  "cam.yaw -= (e.clientX - lastX) * 0.0055 * _sens * inv",
+  "not gated on game.grounded",
+  "var _airSteer = !game.grounded && cam.dragging && mag <= 0.05",
+  "gvAirSteerVelocity(game.vx, game.vz, cam.yaw, dt)",
+  'GV_BUILD = "2026-12-16 store-copy"'])
+  assert(html.includes(needle), `cam-sens needle ${needle}`);
+{
+  const code = html.split("/*cam-sens-start*/")[1].split("/*cam-sens-end*/")[0];
+  const { gvSensPct, gvCamSens, gvAirSteerVelocity } =
+    new Function(code + "; return { gvSensPct, gvCamSens, gvAirSteerVelocity };")();
+  assert.equal(gvSensPct(100), 100, "default sensitivity 100%");
+  assert.equal(gvSensPct(1), 20, "sensitivity min 20%");
+  assert.equal(gvSensPct(999), 300, "sensitivity max 300%");
+  assert.equal(gvSensPct("x"), 100, "bad sensitivity -> default");
+  assert.equal(gvCamSens(100), 1, "100% = old drag speed");
+  assert.equal(gvCamSens(200), 2, "200% = double drag speed");
+  assert.equal(gvCamSens(50), 0.5, "50% = half drag speed");
+  // Drag math: same finger travel, sensitivity scales yaw linearly.
+  const yawDelta = (px, pct) => px * 0.0055 * gvCamSens(pct);
+  assert(Math.abs(yawDelta(100, 200) - 2 * yawDelta(100, 100)) < 1e-12,
+    "sensitivity scales camera yaw");
+  // Air steer: momentum turns toward camera forward, speed preserved.
+  let vx = 0, vz = 6; // running +z, camera turned to +x (yaw PI/2)
+  for (let i = 0; i < 60; i++) [vx, vz] = gvAirSteerVelocity(vx, vz, Math.PI / 2, 1 / 60);
+  assert(Math.abs(Math.hypot(vx, vz) - 6) < 1e-9, "air steer preserves speed");
+  assert(vx > 5.9 && Math.abs(vz) < 0.5, `jump steered to other side vx=${vx.toFixed(2)} vz=${vz.toFixed(2)}`);
+  // Opposite direction reachable too (turn the long way is wrapped).
+  let ax = 0, az = 6;
+  for (let i = 0; i < 120; i++) [ax, az] = gvAirSteerVelocity(ax, az, Math.PI, 1 / 60);
+  assert(az < -5.9, "jump can steer fully opposite");
+  // No momentum = no propulsion from camera drag alone.
+  assert.deepEqual(gvAirSteerVelocity(0, 0, 1, 1 / 60), [0, 0],
+    "standing jump: camera orbits, no fake propulsion");
+  console.log("camera sensitivity 20-300% + air steer OK");
+}
+console.log("store-copy: all regression checks pass");
