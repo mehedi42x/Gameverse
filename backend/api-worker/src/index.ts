@@ -960,6 +960,76 @@ function validateSceneFarming(farming: unknown): string | null {
   return null;
 }
 
+
+/** scene.interactions: GAME-declared focus/action definitions. The app
+ *  is a generic engine: it reads interactables (point or source array),
+ *  radius/priority and state->action/icon/label rules from the game
+ *  package. No selection concept lives in the app. */
+export function validateSceneInteractions(v: unknown): string | null {
+  if (v === undefined) return null;
+  if (!isRecord(v)) return "scene.interactions must be an object";
+  if (v.version !== 1) return "scene.interactions.version must be 1";
+  const focus = isRecord(v.focus) ? v.focus : {};
+  if (focus.mode !== undefined && focus.mode !== "nearest")
+    return "scene.interactions.focus.mode must be nearest";
+  if (focus.maxVertical !== undefined
+    && (!isNum(focus.maxVertical) || focus.maxVertical < 0 || focus.maxVertical > 100))
+    return "scene.interactions.focus.maxVertical must be 0-100";
+  if (!Array.isArray(v.interactables) || v.interactables.length < 1
+    || v.interactables.length > 64)
+    return "scene.interactions.interactables must be an array of 1-64";
+  const ids = new Set<string>();
+  const str = (x: unknown, max: number) =>
+    typeof x === "string" && x.length >= 1 && x.length <= max
+    && !/[<>\u0000-\u001f]/.test(x);
+  const act = (o: Record<string, unknown>, at: string): string | null => {
+    if (!str(o.action, 64) || !/^[a-z][a-zA-Z0-9._-]*$/.test(o.action as string))
+      return `${at}.action must be a dotted action id`;
+    if (o.icon !== undefined && (!str(o.icon, 32)
+      || !/^[a-z0-9-]+$/.test(o.icon as string)))
+      return `${at}.icon must be a simple icon name`;
+    if (o.glyph !== undefined && !str(o.glyph, 4))
+      return `${at}.glyph must be 1-4 characters`;
+    if (!str(o.label, 96)) return `${at}.label must be 1-96 characters`;
+    if (o.badge !== undefined && !str(o.badge, 24))
+      return `${at}.badge must be 1-24 characters`;
+    return null;
+  };
+  for (const [i, raw] of v.interactables.entries()) {
+    const at = `scene.interactions.interactables[${i}]`;
+    if (!isRecord(raw)) return `${at} must be an object`;
+    if (!str(raw.id, 64) || ids.has(raw.id as string))
+      return `${at}.id must be unique 1-64 characters`;
+    ids.add(raw.id as string);
+    if (!str(raw.kind, 32)) return `${at}.kind must be 1-32 characters`;
+    if (!isNum(raw.radius) || raw.radius <= 0 || raw.radius > 50)
+      return `${at}.radius must be >0 and <=50`;
+    if (raw.priority !== undefined
+      && (!isNum(raw.priority) || Math.abs(raw.priority) > 1000))
+      return `${at}.priority must be within ±1000`;
+    const hasPoint = isRecord(raw.point), hasSource = typeof raw.source === "string";
+    if (hasPoint === hasSource)
+      return `${at} needs exactly one of point/source`;
+    if (hasPoint) for (const ax of ["x", "y", "z"] as const)
+      if (!isNum((raw.point as Record<string, unknown>)[ax]))
+        return `${at}.point.${ax} must be finite`;
+    if (hasSource && !/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$/.test(raw.source as string))
+      return `${at}.source must be a dotted scene path`;
+    if (raw.ownLandOnly !== undefined && typeof raw.ownLandOnly !== "boolean")
+      return `${at}.ownLandOnly must be boolean`;
+    if (raw.states !== undefined) {
+      if (!Array.isArray(raw.states) || raw.states.length < 1 || raw.states.length > 32)
+        return `${at}.states must be an array of 1-32`;
+      for (const [j, s] of raw.states.entries()) {
+        if (!isRecord(s) || !str(s.when, 64))
+          return `${at}.states[${j}].when required`;
+        const e = act(s, `${at}.states[${j}]`); if (e) return e;
+      }
+    } else { const e = act(raw, at); if (e) return e; }
+  }
+  return null;
+}
+
 /**
  * scene.bounds {minX, maxX, minZ, maxZ}: invisible walls clamping the
  * player inside the map (3D scenes). Optional; when present all four
@@ -1059,7 +1129,8 @@ export function validateScene(scene: unknown): string | null {
     return "scene.voidY must be a finite number";
   }
   // v4 additions (validated whenever present — see note above).
-  return validateSceneBounds(o.bounds)
+  return validateSceneInteractions(o.interactions)
+    ?? validateSceneBounds(o.bounds)
     ?? validateSceneSky(o.sky)
     ?? validateSceneObjects(o.objects)
     ?? validateSceneTriggers(o.triggers)
