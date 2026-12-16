@@ -369,9 +369,11 @@ int mutation_from_roll(int roll_permille) {
   return MUTATION_NONE;
 }
 
-// Plot groups per land: 10 lines, group 0 is the first line of
-// 10 plots (5+5 across the small road), already open; groups
-// 1..9 unlock one line of 10 each, from the gate side outward.
+// Plot groups per land: unlock 10 plots on ONE side of the small
+// road at a time (two adjacent lines, 5+5 same side, never across
+// the road). Line pairs (0,1)..(8,9), south side before north:
+// group = pair*2 + (south ? 0 : 1). Starter line 0 both sides is
+// open, so groups 0/1 each start half open (migration-safe).
 // Returns -1 for a group outside 0..9.
 int plot_group_price(int group) {
   if (group == 0) return 0;
@@ -389,7 +391,11 @@ int plot_group_price(int group) {
 int plot_group_of(int plot_index) {
   if (plot_index < 0) return -1;
   if (plot_index >= PLOTS_PER_LAND) return -1;
-  return (plot_index - plot_index % PLOT_GROUP_SIZE) / PLOT_GROUP_SIZE;
+  // localId order: line by line, north 5 then south 5 per line.
+  int line = plot_index / 10;
+  int within = plot_index % 10;
+  int side = within < 5 ? 1 : 0; // north=1, south=0 (south first)
+  return (line / 2) * 2 + side;
 }
 int plot_open_by_default(int plot_index) {
   if (plot_index < 0) return 0;
