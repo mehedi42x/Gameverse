@@ -9,9 +9,10 @@
  *   - One long central road; 6 lands, 3 on each side of the road.
  *     Lobby max 6 players, one land (slot 0-5) per player, 100 small
  *     plots per land in 10 lines: a small road (path) runs down the
- *     middle of the land, each line has 5 plots on each side of it
- *     (10 per line). Unlock is one full line (10 plots) at a time,
- *     line by line from the gate/road end outward: first line free,
+ *     middle of the land, each line has 5 plots on each side of it.
+ *     Unlock is 10 plots on ONE side at a time (two adjacent lines,
+ *     5+5 on the same side, never 5+5 across the road), pair by pair
+ *     from the gate end: south pair first (free), then north pair,
  *     then escalating group prices. Each land: vine-covered wooden
  *     fence with a gate to the road + a small solid house turned
  *     sideways at the far end of the small road, door facing it.
@@ -149,14 +150,20 @@ const SPAWN = { x: 0, y: 0, z: 50 };
 // each line is one column at a fixed x with 5 plots north of the
 // road + 5 south (z offsets 2.2/4.4/6.6/8.8/11.0, outer edge 11.8,
 // clear of the fence at 12.4). Lines run |x| 6.9 (gate end) to 26.7
-// (house end) in 2.2 steps. Unlock: one full line of 10 at a time,
-// line by line from the gate/road end outward (group = line index);
-// first line free, then 1500 / 5000 / 12000 / 25000 / 40000 / 65000 /
-// 100000 / 150000 / 220000. Plot localId (plot-1..100, numbered line
-// by line, north 5 then south 5 within a line) is the save key:
-// plot-1..60 keep their ids from the previous 60-plot layout (crops
-// saved on them carry over, at their new line positions) and
-// plot-61..100 are new.
+// (house end) in 2.2 steps. Unlock (owner 2026-12-16): 10 plots on
+// ONE side at a time -- two adjacent lines, 5+5 on the same side of
+// the road, never 5 north + 5 south. Groups pair lines (0,1),(2,3),
+// (4,5),(6,7),(8,9); south side of a pair unlocks before its north
+// side, gate pair first: group = pair*2 + (south ? 0 : 1), prices
+// 0 / 1500 / 5000 / 12000 / 25000 / 40000 / 65000 / 100000 / 150000 /
+// 220000. Migration: line 0 (both sides, the old free line) stays
+// unlocked in the scene so no existing crop/unlock is lost and the
+// server starter plotIds are unchanged; group 0 (south lines 0-1)
+// therefore has 5 open + 5 locked at price 0, group 1 (north lines
+// 0-1) 5 open + 5 locked at 1500, groups 2-9 fully locked.
+// Plot localId (plot-1..100, numbered line by line, north 5 then
+// south 5 within a line) is the save key and is UNCHANGED, so crops
+// saved on a plot carry over at the same position.
 const GROUP_PRICES = [0, 1500, 5000, 12000, 25000, 40000, 65000, 100000, 150000, 220000];
 const plots = [];
 for (const land of lands) {
@@ -168,11 +175,16 @@ for (const land of lands) {
         const x = land.side * (6.9 + line * 2.2);
         const z = land.cz + sideZ * (2.2 + row * 2.2);
         const id = `land${land.slot}-plot-${n}`;
+        const group = Math.floor(line / 2) * 2 + (sideZ > 0 ? 0 : 1);
         plots.push({ id, localId: `plot-${n}`, land: land.slot,
-          x: r2(x), y: 0, z: r2(z), locked: line > 0, price: GROUP_PRICES[line],
-          group: line, groupPrice: GROUP_PRICES[line] });
+          x: r2(x), y: 0, z: r2(z), locked: line > 0,
+          price: GROUP_PRICES[group],
+          group, groupPrice: GROUP_PRICES[group] });
+        // Locked plots are grass-green in the static mesh too, so
+        // locked vs unlocked soil reads even before the farm overlay.
         add({ id, type: "plot", x: r2(x), y: 0.15, z: r2(z), sx: 1.6, sy: 0.3, sz: 1.6,
-          color: line ? "#8a6a42" : "#7a4a21", texture: "none", solid: false });
+          color: line ? "#57b34c" : "#7a4a21",
+          texture: line ? "grass" : "none", solid: false });
       }
     }
   }
@@ -326,7 +338,7 @@ for (const [label, p] of [["spawn", SPAWN], ["shop", SHOP_POINT],
 }
 if (plots.length !== 600) throw new Error(`expected 600 plots, got ${plots.length}`);
 if (plots.filter((p) => !p.locked).length !== 60)
-  throw new Error("first line (10 plots) per land open (60), rest group-locked");
+  throw new Error("starter line 0 (10 plots) per land open (60), rest group-locked");
 for (let slot = 0; slot < 6; slot++) {
   const lp = plots.filter((p) => p.land === slot);
   if (lp.length !== 100) throw new Error(`land ${slot} must have 100 plots`);
@@ -355,9 +367,22 @@ for (let slot = 0; slot < 6; slot++) {
     throw new Error(`land ${slot} fence needs vines`);
   for (let g = 0; g < 10; g++) {
     const gp = plots.filter((p) => p.land === slot && p.group === g);
-    if (gp.length !== 10) throw new Error(`land ${slot} group ${g} must be 10 (one line)`);
-    if (gp.some((p) => p.locked !== (g > 0) || p.groupPrice !== GROUP_PRICES[g]))
-      throw new Error(`land ${slot} group ${g} lock/price wrong`);
+    if (gp.length !== 10) throw new Error(`land ${slot} group ${g} must be 10 (one side)`);
+    if (gp.some((p) => p.groupPrice !== GROUP_PRICES[g] || p.price !== GROUP_PRICES[g]))
+      throw new Error(`land ${slot} group ${g} price wrong`);
+    // One side only: every plot in a group is on the same side of
+    // the small road (south for even groups, north for odd).
+    const cz = lands[slot].cz;
+    if (gp.some((p) => (g % 2 === 0) !== (p.z > cz)))
+      throw new Error(`land ${slot} group ${g} must be one side of the road`);
+    // Two adjacent lines, 5 plots each.
+    const lineXs = [...new Set(gp.map((p) => Math.abs(p.x)))];
+    if (lineXs.length !== 2 || lineXs.some((lx) =>
+      gp.filter((p) => Math.abs(p.x) === lx).length !== 5))
+      throw new Error(`land ${slot} group ${g} must be 5+5 on two lines`);
+    const open = gp.filter((p) => !p.locked).length;
+    if (open !== (g < 2 ? 5 : 0))
+      throw new Error(`land ${slot} group ${g} starter-open count ${open}`);
   }
 }
 for (const land of lands) {
@@ -365,16 +390,18 @@ for (const land of lands) {
   if (lp.filter((p) => p.z < land.cz).length !== 50
       || lp.filter((p) => p.z > land.cz).length !== 50)
     throw new Error(`land ${land.slot} plots must split 50/50 both sides of path`);
-  // 10 lines, each one x column with 5 plots each side of the road,
-  // ordered gate end -> house end as groups 0..9.
+  // 10 lines, each one x column with 5 plots each side of the road;
+  // unlock groups pair adjacent lines on one side (see above).
   const lineXs = [...new Set(lp.map((p) => Math.abs(p.x)))].sort((a, b) => a - b);
   if (lineXs.length !== 10) throw new Error(`land ${land.slot} must have 10 lines`);
   lineXs.forEach((lx, line) => {
     const col = lp.filter((p) => Math.abs(p.x) === lx);
-    if (col.length !== 10 || col.some((p) => p.group !== line)
+    const pair = Math.floor(line / 2) * 2;
+    if (col.length !== 10
+        || col.some((p) => p.group !== pair + (p.z > land.cz ? 0 : 1))
         || col.filter((p) => p.z < land.cz).length !== 5
         || col.filter((p) => p.z > land.cz).length !== 5)
-      throw new Error(`land ${land.slot} line ${line} must be group ${line}, 5+5 around road`);
+      throw new Error(`land ${land.slot} line ${line} group must be one-side pair ${pair}/${pair + 1}`);
     if (Math.abs(lx - (6.9 + line * 2.2)) > 0.01)
       throw new Error(`land ${land.slot} line ${line} x=${lx} out of order/spacing`);
   });
@@ -410,7 +437,8 @@ const foot = (o) => {
   const r = Math.abs(((o.rotY || 0) % 180 + 180) % 180);
   return r === 90 ? [o.sz, o.sx] : [o.sx, o.sz];
 };
-const ALLOWED_OVERLAP = new Set(["shop|shopkeeper", "market|marketkeeper"]);
+const ALLOWED_OVERLAP = new Set(["shop|shopkeeper", "market|marketkeeper",
+  "decorstore|decorstorekeeper"]);
 const allowedPair = (a, b) => ALLOWED_OVERLAP.has([a, b].sort().join("|"))
   || (a.includes("-fence") && b.includes("-fence"))
   || (a.includes("-fence") && b.includes("-gatepost"))
@@ -453,7 +481,7 @@ const out = join(dirname(fileURLToPath(import.meta.url)), "..",
   "games", "farmverse", "scene.json");
 writeFileSync(out, JSON.stringify(scene, null, 1) + "\n");
 console.log(JSON.stringify({
-  game: "FarmVerse", version: "2.4.0", multiplayer: true,
+  game: "FarmVerse", version: "2.7.0", multiplayer: true,
   lands: 6, plotsPerLand: 100, plots: plots.length, crops: CROPS.length,
   objects: objects.length, platforms: platforms.length, flowers,
   spawn: SPAWN, shop: SHOP_POINT, market: MARKET_POINT,

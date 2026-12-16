@@ -3,7 +3,7 @@
  * FarmVerse compatibility check (Phase 14-16 QA increment).
  *
  * Verifies that the shipped FarmVerse package (games/farmverse/, game
- * version 2.6.0 C++20, scene format v4) still agrees with:
+ * version 2.7.0 C++20, scene format v4) still agrees with:
  *   - its own manifest (plots/lands/crops/economy numbers),
  *   - the backend scene validator limits (backend/api-worker/src/index.ts),
  *   - the Android runtime save keys/shape (apps/android/www/index.html),
@@ -47,7 +47,7 @@ const constNum = (src, name) => {
 };
 
 // ---- Package identity: game v2.6.0 on scene format v4 -------------------
-check("manifest version is 2.6.0", manifest.version === "2.6.0", `version=${manifest.version}`);
+check("manifest version is 2.7.0", manifest.version === "2.7.0", `version=${manifest.version}`);
 check("manifest sceneVersion is 4", manifest.sceneVersion === 4, `sceneVersion=${manifest.sceneVersion}`);
 check("scene format/version/name", scene.format === "3d" && scene.version === 4 && scene.name === "FarmVerse",
   `${scene.format}/v${scene.version}/${scene.name}`);
@@ -86,16 +86,20 @@ for (let land = 0; land < 6; land++) {
     lp.length === 100 &&
     new Set(lp.map((p) => p.localId)).size === 100 &&
     lp.every((p) => p.id === `land${land}-${p.localId}`));
-  check(`land ${land}: 10 unlock lines of 10, first 10 open`,
+  const cz = [-32, -32, 0, 0, 32, 32][land];
+  check(`land ${land}: 10 one-side unlock groups of 10, starter line open`,
     groups.every((g) => g.length === 10) &&
-    groups[0].every((p) => !p.locked && p.groupPrice === 0) &&
-    groups.slice(1).every((g) => g.every((p) => p.locked)));
+    groups.every((g, gi) => g.every((p) => (gi % 2 === 0) === (p.z > cz))) &&
+    groups.every((g) => new Set(g.map((p) => Math.abs(p.x))).size === 2) &&
+    groups[0].filter((p) => !p.locked).length === 5 &&
+    groups[1].filter((p) => !p.locked).length === 5 &&
+    groups.slice(2).every((g) => g.every((p) => p.locked)));
   check(`land ${land}: group prices single-valued and rising`,
     prices.every((p) => p.length === 1) &&
     prices.every((p, i) => i === 0 || p[0] > prices[i - 1][0]),
     `groupPrices=${prices.map((p) => p[0]).join("/")}`);
 }
-check("manifest unlockedPlots=10 matches scene group 0",
+check("manifest unlockedPlots=10 matches scene starter line",
   mf.unlockedPlots === 10 &&
   plots.filter((p) => p.land === 0 && !p.locked).length === 10);
 

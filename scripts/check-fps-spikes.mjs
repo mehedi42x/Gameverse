@@ -2,7 +2,7 @@
 // that caused 40-50 -> 12-13 FPS drops on Samsung M12 must stay fixed.
 import fs from "node:fs"; import assert from "node:assert";
 const html = fs.readFileSync(new URL("../apps/android/www/index.html", import.meta.url), "utf8");
-assert(html.includes("fps-spike"), "build stamp");
+assert(html.includes("farm-plant-fix"), "build stamp");
 assert(!html.includes("new Float32Array(1 << 19), n:0"), "farm chunk 2MB alloc pooled");
 assert(html.includes("_farmJobData"), "farm job buffer pooled");
 assert(html.includes("job.idx + 4") && html.includes(">= 4) break"), "chunk slice 4 plots/4ms");
