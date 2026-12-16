@@ -91,7 +91,7 @@ assert(html.includes("var sprint = keys.sprint || keys.sprintBtn || mag > 0.92;"
 for (const needle of ["farmBlueprintPoint", "Math.sin(cam.yaw",
   "farmSeedGhost", "farmSeedStartPlace", "farmDecorStartMove",
   "farmDecorDestroy", "Math.floor(def.price / 2)", "unlockV28",
-  "center-dot-all"])
+  "zoom-default"])
   assert(html.includes(needle), `blueprint needle ${needle}`);
 assert(html.includes("Run button click = auto-run lock"), "run auto-forward");
 assert(html.includes('if (keys.sprintBtn && mag <= 0.05'), "joystick overrides auto-run");
@@ -157,4 +157,75 @@ assert(!html.includes("d < 3.6"), "seed ghost no nearest-plot snap");
     `character slightly left, subtle (ndcX=${ndcX.toFixed(3)})`);
   console.log(`centre-dot math: ghost dist ${dist.toFixed(2)}m, character ndcX ${ndcX.toFixed(3)} (slight left)`);
 }
-console.log("farm plant/unlock/jump/blueprint/run: all regression checks pass");
+
+// ALL farm actions target the centre dot (harvest/prepare/plant/
+// water/unlock/store), not proximity-nearest. Extract the shipped
+// farmDotTarget and run it against fake scenes.
+for (const needle of ["function farmDotTarget()", "farmNearTarget(){ return farmDotTarget(); }",
+  "drawFarmDotHighlight", "#blueprintDot.target",
+  "(farmBlueprintActive() || farmCfg)) ? farmBlueprintTarget()"])
+  assert(html.includes(needle), `dot-action needle ${needle}`);
+{
+  const code = html.split("/*dot-target-start*/")[1].split("/*dot-target-end*/")[0];
+  const mk = (cfg, game, bp, plots) => new Function(
+    "farmCfg", "game", "farmBlueprintPoint", "farmOwnPlotsCached",
+    code + "; return farmDotTarget();")(
+    cfg, game, () => bp, () => plots);
+  const cfg = { shop:{x:-10,y:0,z:-20}, market:{x:10,y:0,z:-20},
+    decorStore:{x:0,y:0,z:-20} };
+  const plots = [{id:"near",x:0,y:0,z:1},{id:"aimed",x:0,y:0,z:4},
+    {id:"far",x:0,y:0,z:12}];
+  const g = {x:0,y:0,z:0};
+  // Dot on aimed plot wins over nearer plot beside player.
+  assert(mk(cfg,g,{x:0.2,z:4.1},plots).id === "aimed", "dot plot beats nearest");
+  // Dot on empty ground: no action, even with plot beside player.
+  assert(mk(cfg,g,{x:3,z:3},plots) === null, "dot off plot = no action");
+  // Dot on far plot beyond 7.5m range: no remote harvest.
+  assert(mk(cfg,g,{x:0,z:12},plots) === null, "dot range cap");
+  // Dot on store front -> shop; dot between stores -> decor priority by closeness.
+  assert(mk(cfg,{x:-10,y:0,z:-14},{x:-10,z:-18.5},[]).kind === "shop", "dot store");
+  assert(mk(cfg,{x:0,y:0,z:-14},{x:0.5,z:-18},[]).kind === "decor", "dot decor store");
+  assert(mk(cfg,{x:10,y:0,z:-14},{x:9,z:-18.2},[]).kind === "market", "dot sell store");
+  // Plot under dot beats store also in range.
+  assert(mk(cfg,{x:-10,y:0,z:-16},{x:-10,z:-19},
+    [{id:"p",x:-10,y:0,z:-19}]).kind === "plot", "plot priority over store");
+  console.log("dot-target actions: plot/store/priority/range OK");
+}
+// Auto-run cancel rules: camera/jump keep, any other action stops.
+for (const needle of ["function gvCancelAutoRun()",
+  'e.target.closest("#btnSprint,#btnJump")',
+  '"button,input,select,textarea,a,#farmHotbar,#bagGrid,.gamePopup"',
+  "gvCancelAutoRun(); farmInteract()"])
+  assert(html.includes(needle), `run-cancel needle ${needle}`);
+console.log("auto-run cancel: jump/camera keep, other actions stop OK");
+
+// Camera zoom remap: old 150% position = new default 100% (3.33m),
+// slider scale /1.5 preserving relative range, saved values migrate.
+for (const needle of ['id="zoomRange" min="33" max="133" step="1"',
+  "zoomPct:100, zoomV:2", "_gs.zoomV !== 2",
+  "gameSettings.zoomPct = Number(_gs.zoomPct) / 1.5",
+  "return (5 / 1.5) * 100 / gvZoomPct(pct)"])
+  assert(html.includes(needle), `zoom remap needle ${needle}`);
+{
+  const fn = html.match(/function gvZoomPct[\s\S]*?function gvZoom\(v\)[^\n]*/)[0];
+  const { gvZoomPct, gvCamDist } = new Function(fn +
+    "\n; return { gvZoomPct, gvCamDist };")();
+  const oldDist = (pct) => 5 * 100 / pct;
+  assert.equal(gvZoomPct(100), 100, "new default label 100");
+  assert(Math.abs(gvCamDist(100) - oldDist(150)) < 1e-9,
+    "new 100% distance = old 150% distance");
+  assert(Math.abs(gvCamDist(100) - 10 / 3) < 1e-9, "default 3.33m");
+  // Migrated saved values keep (nearly) the same distance.
+  for (const old of [50, 75, 100, 125, 150, 175, 200]) {
+    const migrated = gvZoomPct(old / 1.5);
+    assert(Math.abs(gvCamDist(migrated) - oldDist(old)) / oldDist(old) < 0.02,
+      `saved old ${old}% migrates to ${migrated}% same distance`);
+  }
+  assert.equal(gvZoomPct(150 / 1.5), 100, "old 150 saved -> new 100 exact");
+  assert.equal(gvZoomPct(1), 33, "slider min = old 50/1.5");
+  assert.equal(gvZoomPct(999), 133, "slider max = old 200/1.5");
+  assert(gvCamDist(33) > gvCamDist(100) && gvCamDist(100) > gvCamDist(133),
+    "less percent = farther, more = closer");
+  console.log(`zoom remap: 100%=${gvCamDist(100).toFixed(2)}m (old 150%), range 33-133%`);
+}
+console.log("farm plant/unlock/jump/blueprint/run/zoom: all regression checks pass");
