@@ -7,7 +7,7 @@ the right side of the character, but not so far that it looks like
 the character is off to the side.
 
 Implementation (`apps/android/www/index.html`, build stamp
-`2026-12-16 blueprint-dot-set`):
+`2026-12-16 center-dot-all`):
 
 - `#blueprintDot`: fixed at `left:50%; top:50%` with
   `translate(-50%,-50%)`, white dot, cyan ring = valid, red ring =
@@ -43,7 +43,7 @@ camera drag moves dot smoothly, place/plant lands where dot was.
 Upload: `apps/android/www/index.html`,
 `scripts/check-farm-plant-unlock.mjs`, `docs/BLUEPRINT_CENTER_DOT.md`
 -> wait APK workflow + asset verify -> Settings stamp
-`blueprint-dot-set`. No FarmVerse republish needed (app-only change).
+`center-dot-all`. No FarmVerse republish needed (app-only change).
 
 
 ## Center dot setting (owner clarification 2026-12-16 13:12 +06)
@@ -60,3 +60,24 @@ ON** including old saves that predate the key:
   inside the game and the setting is ON. OFF hides the dot only;
   the blueprint ghost/place bar still work at exact screen centre,
   so placement is unchanged.
+
+## Center dot = app function, all games (owner 2026-12-16 13:13 +06)
+
+Owner clarified again: the dot is added in the app settings with
+on/off, it stays with the character as an app function so it is
+seen in **all games**, and the blueprint system inside the game
+decides where the blueprint sits / what it does.
+
+Implemented (`gvSyncCenterDot`, build `2026-12-16 center-dot-all`):
+
+- Setting ON (default): small dot at exact screen middle during
+  all gameplay in every game, blueprint or not.
+- Setting OFF: dot hidden everywhere. Blueprint ghost/place bar
+  still work at exact screen centre.
+- Not shown on app menu screens (only `gameScreen`).
+- Blueprint (seed/decoration, in-game system) uses the same dot:
+  ghost on its ray; ring cyan = valid / red = invalid only while
+  blueprint is active, neutral cyan ring in normal gameplay.
+- Sync points: screen change, both settings toggles, 12.5 Hz UI
+  scan in frame loop (covers non-farm games), farm prompt scan,
+  leave game clears dot + invalid state.
