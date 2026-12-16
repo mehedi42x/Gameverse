@@ -7,7 +7,7 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
 for (const gone of ["d <= 2.8", "pd <= 3.2", '["shop", farmCfg.shop]',
   "near.kind === \"shop\"", "STORE - buy seeds", "Prepare soil\" };"])
   assert(!html.includes(gone), `app still hardcodes focus: ${gone}`);
-assert(html.includes("game-actions"), "build stamp");
+assert(html.includes("collect-glass"), "build stamp");
 // Scene declares everything.
 const ix = scene.interactions;
 assert(ix?.version === 1 && ix.focus.mode === "nearest", "interactions v1");
@@ -42,4 +42,6 @@ const rule = api.gvResolveAction(byId["farm-plot"], {locked:true});
 assert(rule.action === "farm.unlock" && rule.icon === "coin", "state rule resolve");
 assert(api.gvFillTemplate(rule.label, {count:10, price:1500})
   === "Unlock 10 plots for 1500", "template fill");
-console.log("game-actions: scene-declared focus/action, generic app engine OK");
+console.log("collect-glass: scene-declared focus/action, generic app engine OK");
+
+assert(scene.interactions.interactables[0].states.findIndex(x=>x.when==="ready")<scene.interactions.interactables[0].states.findIndex(x=>x.when==="planted.unwatered.server"),"ready before water");
