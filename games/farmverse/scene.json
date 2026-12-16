@@ -23700,6 +23700,7 @@
     "kind": "plot",
     "source": "farming.plots",
     "ownLandOnly": true,
+    "idField": "localId",
     "radius": 2.8,
     "priority": 0,
     "states": [
