@@ -50,8 +50,11 @@ interface FarmingCrop {
 interface FarmingConfig {
   enabled: boolean; currencyName: string; startingCoins: number;
   plots: Array<{ id: string; x: number; y: number; z: number;
-    land?: number; localId?: string; locked?: boolean; price?: number }>;
-  shop: Point; market: Point; crops: FarmingCrop[];
+    land?: number; localId?: string; locked?: boolean; price?: number;
+      group?: number; groupPrice?: number }>;
+  shop: Point; market: Point; decorStore?: Point;
+  lands?: Array<{ slot: number; x: number; z: number; boardId: string }>;
+  crops: FarmingCrop[];
   /** Developer-controlled lobby size (1-50); FarmVerse uses 6. */
   multiplayer?: { enabled: boolean; maxPlayers: number;
     lands?: number; plotsPerLand?: number };
@@ -336,7 +339,11 @@ function normalizeFarming(raw: unknown): FarmingConfig | undefined {
       ...(typeof q.land === "number" ? { land: Math.max(0, Math.min(49, Math.round(q.land))) } : {}),
       ...(typeof q.localId === "string" && q.localId ? { localId: q.localId } : {}),
       ...(typeof q.locked === "boolean" ? { locked: q.locked } : {}),
-      ...(typeof q.price === "number" ? { price: Math.max(0, Math.round(q.price)) } : {}) };
+      ...(typeof q.price === "number" ? { price: Math.max(0, Math.round(q.price)) } : {}),
+      // group/groupPrice MUST survive: stripping them (live v2.9.1)
+      // broke one-side group unlock in app + server.
+      ...(typeof q.group === "number" ? { group: Math.max(0, Math.min(20, Math.round(q.group))) } : {}),
+      ...(typeof q.groupPrice === "number" ? { groupPrice: Math.max(0, Math.round(q.groupPrice)) } : {}) };
   });
   const seenCrops = new Set<string>();
   const crops: FarmingCrop[] = [];
@@ -361,14 +368,21 @@ function normalizeFarming(raw: unknown): FarmingConfig | undefined {
     currencyName: typeof o.currencyName === "string" && o.currencyName.trim()
       ? o.currencyName.slice(0, 32) : "Farm Coins",
     startingCoins: Math.min(100000, Math.max(0, Math.round(num(o.startingCoins, 500)))),
-    plots, shop: pt(o.shop), market: pt(o.market), crops,
+    plots, shop: pt(o.shop), market: pt(o.market),
+    ...(o.decorStore ? { decorStore: pt(o.decorStore) } : {}),
+    ...(Array.isArray(o.lands) ? { lands: o.lands.slice(0, 50).map((v, i) => {
+      const q = (v ?? {}) as Record<string, unknown>;
+      return { slot: typeof q.slot === "number" ? Math.round(q.slot) : i,
+        x: num(q.x), z: num(q.z),
+        boardId: typeof q.boardId === "string" && q.boardId ? q.boardId : `board-land-${i}` };
+    }) } : {}), crops,
     ...(mp ? { multiplayer: {
       enabled: typeof mp.enabled === "boolean" ? mp.enabled : true,
       maxPlayers: Math.max(1, Math.min(50, Math.round(num(mp.maxPlayers, 6)))),
       ...(typeof mp.lands === "number"
         ? { lands: Math.max(1, Math.min(50, Math.round(mp.lands))) } : {}),
       ...(typeof mp.plotsPerLand === "number"
-        ? { plotsPerLand: Math.max(1, Math.min(64, Math.round(mp.plotsPerLand))) } : {}),
+        ? { plotsPerLand: Math.max(1, Math.min(128, Math.round(mp.plotsPerLand))) } : {}),
     } } : {}),
     ...(typeof o.ownerName === "string" && o.ownerName
       ? { ownerName: o.ownerName.slice(0, 64) } : {}) };
