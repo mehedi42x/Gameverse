@@ -20,7 +20,7 @@ for(const needle of [
  'o.color = so._storeColor;',
  'case "shop":\n    case "market": {',
  'storeSignTexture(so._storeLabel, so._storeColor)',
- '2026-12-16 no-dot-store-fix']) assert(html.includes(needle),needle);
+ '2026-12-16 control-icons']) assert(html.includes(needle),needle);
 // Two-room root cause evidence: farming shop/market points are FRONT
 // interact points z=-49.7, building centres z=-54.2 (4.5m apart).
 // Old fallback hasObjNear required centre distance <3m, missed the

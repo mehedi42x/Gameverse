@@ -93,7 +93,7 @@ for (const gone of ["blueprintDot","centerDot","Center dot","farmBlueprint",
   assert(!html.toLowerCase().includes(gone.toLowerCase()), `removed ${gone}`);
 for (const needle of ["farmDecorFrontPoint","farmDecorPlacement",
   "Math.sin(yaw) * 2.4","farmDecorDestroy","Math.floor(def.price / 2)",
-  "unlockV28","no-dot-store-fix"])
+  "unlockV28","control-icons"])
   assert(html.includes(needle), `placement needle ${needle}`);
 assert(html.includes("Run button click = auto-run lock"), "run auto-forward");
 assert(html.includes('if (keys.sprintBtn && mag <= 0.05'), "auto-run forward");
@@ -165,7 +165,7 @@ for (const needle of ['id="sensRange" min="20" max="300" step="5"',
   "not gated on game.grounded",
   "var _airSteer = !game.grounded && cam.dragging && mag <= 0.05",
   "gvAirSteerVelocity(game.vx, game.vz, cam.yaw, dt)",
-  'GV_BUILD = "2026-12-16 no-dot-store-fix"'])
+  'GV_BUILD = "2026-12-16 control-icons"'])
   assert(html.includes(needle), `cam-sens needle ${needle}`);
 {
   const code = html.split("/*cam-sens-start*/")[1].split("/*cam-sens-end*/")[0];
