@@ -17,11 +17,11 @@ const buf = fs.readFileSync(new URL("../apps/android/www/assets/girl-rigged.gvch
 const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
 const hl = new DataView(ab).getUint32(8, true);
 const head = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 12, hl)));
-assert.equal(head.joints, 71);
-assert.equal(head.tris, 18541);
+assert.equal(head.joints, 52);
+assert.equal(head.tris, 15222);
 for (const clip of ["idle", "walk", "run", "sit", "prone", "crawl"])
   assert(head.clips[clip]?.frames > 10, clip + " clip");
-assert(head.names.includes("L_Index3") && head.names.includes("R_Pinky3"), "finger joints kept");
+assert(head.names.includes("LeftHandIndex3") && head.names.includes("RightHandPinky3"), "finger joints kept");
 const tex = fs.statSync(new URL("../apps/android/www/assets/girl-rigged.webp", import.meta.url));
 assert(tex.size > 50000 && tex.size < 400000, "texture size sane: " + tex.size);
 
@@ -49,7 +49,7 @@ const cases = [
 for (const [name, speed, grounded, sitT, lieT] of cases) {
   for (const t of [0, 0.37, 1.9, 7.3]) {
     const q = queueRigged(girlRig, 10, 2, -5, 1.1, speed, grounded, t, sitT, lieT);
-    assert(q.bones.length === 71 * 16, name + " bones");
+    assert(q.bones.length === 52 * 16, name + " bones");
     assert([...q.bones].every(Number.isFinite), name + " bones finite t=" + t);
     assert([...q.model].every(Number.isFinite), name + " model finite");
     assert(q.hand.every(Number.isFinite), name + " hand finite");
@@ -63,14 +63,16 @@ for (const [name, speed, grounded, sitT, lieT] of cases) {
 console.log("girl-rigged: all pose cases finite, tris", head.tris,
             "asset", buf.length, "texture", tex.size);
 
-// Boy: static source retargeted from Girl clips (53 Mixamo joints).
+// Boy: lowpoly source retargeted from previous Girl clips (52 joints,
+// same skeleton as new Girl).
 const bbuf = fs.readFileSync(new URL("../apps/android/www/assets/boy-rigged.bin", import.meta.url));
 const bab = bbuf.buffer.slice(bbuf.byteOffset, bbuf.byteOffset + bbuf.byteLength);
 const bhl = new DataView(bab).getUint32(8, true);
 const bhead = JSON.parse(new TextDecoder().decode(new Uint8Array(bab, 12, bhl)));
-assert.equal(bhead.joints, 53);
-assert.equal(bhead.tris, 4944);
-assert.equal(bhead.names[bhead.handJoint], "mixamorig:RightHand");
+assert.equal(bhead.joints, 52);
+assert.equal(bhead.tris, 14765);
+assert.equal(bhead.names[bhead.handJoint], "RightHand");
+assert(bhead.names.includes("LeftHandIndex3") && bhead.names.includes("RightHandPinky3"), "boy finger joints kept");
 for (const clip of ["idle", "walk", "run", "sit", "prone", "crawl"])
   assert(bhead.clips[clip]?.frames > 10, "boy " + clip + " clip");
 function bsec(name, Type) {
@@ -86,7 +88,7 @@ boyRig.state = "ready"; boyRig.img = {};
 for (const [name, speed, grounded, sitT, lieT] of cases) {
   for (const t of [0, 0.37, 1.9, 7.3]) {
     const q = queueRigged(boyRig, 10, 2, -5, 1.1, speed, grounded, t, sitT, lieT);
-    assert(q.bones.length === 53 * 16, "boy " + name + " bones");
+    assert(q.bones.length === 52 * 16, "boy " + name + " bones");
     assert([...q.bones].every(Number.isFinite), "boy " + name + " bones finite");
     assert(q.hand.every(Number.isFinite), "boy " + name + " hand finite");
     const d = Math.hypot(q.hand[0] - 10, q.hand[1] - 2, q.hand[2] + 5);
