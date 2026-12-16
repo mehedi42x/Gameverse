@@ -64,7 +64,20 @@ interface Scene {
   objects: SceneObject[]; triggers: Trigger[];
   rules: { winCondition: WinCondition; lives: number; timerSec: number; scoreTarget: number };
   farming?: FarmingConfig;
+  interactions?: Interactions;
 }
+/** Game-declared focus/action definitions: the app is a generic
+ *  engine and reads interactables/radius/priority/state rules here. */
+interface InteractionRule { when?: string; action: string; icon?: string;
+  glyph?: string; label: string; badge?: string }
+interface Interactable extends Partial<InteractionRule> {
+  id: string; kind: string; point?: Point; source?: string;
+  ownLandOnly?: boolean; radius: number; priority?: number;
+  states?: InteractionRule[];
+}
+interface Interactions { version: 1;
+  focus?: { mode: "nearest"; maxVertical?: number };
+  interactables: Interactable[] }
 type Sel = { kind: "platform" | "checkpoint" | "spawn" | "finish" | "object" | "trigger"; index: number } | null;
 
 const OBJECT_TYPES: ObjType[] = ["box", "sphere", "cylinder", "cone", "tree", "house", "rock",
@@ -176,6 +189,24 @@ function farmScene(): Scene {
     farming: { enabled: true, currencyName: "Farm Coins", startingCoins: 500,
       plots: plotPos, shop, market,
       crops: FARM_CROPS.map((c) => ({ ...c })) },
+    interactions: { version: 1, focus: { mode: "nearest", maxVertical: 4.5 },
+      interactables: [
+        { id: "farm-plot", kind: "plot", source: "farming.plots",
+          ownLandOnly: true, radius: 2.8, priority: 0, states: [
+            { when: "locked", action: "farm.unlock", icon: "coin",
+              label: "Unlock {count} plots for {price}", badge: "{price}" },
+            { when: "empty.server", action: "farm.plant", icon: "sprout", label: "Plant seed" },
+            { when: "empty", action: "farm.prepare", icon: "hoe", label: "Prepare soil" },
+            { when: "prepared", action: "farm.plant", icon: "sprout", label: "Plant seed" },
+            { when: "planted.unwatered.server", action: "farm.water", icon: "watering", label: "Water crop" },
+            { when: "ready", action: "farm.harvest", icon: "basket", label: "Harvest" },
+            { when: "planted.unwatered", action: "farm.water", icon: "watering", label: "Water crop" },
+            { when: "growing", action: "farm.growing", icon: "sprout",
+              label: "Growing {pct}%", badge: "{pct}%" } ] },
+        { id: "seed-store", kind: "shop", point: shop, radius: 3.2, priority: 0,
+          action: "farm.openShop", icon: "store", label: "STORE - buy seeds" },
+        { id: "sell-store", kind: "market", point: market, radius: 3.2, priority: 0,
+          action: "farm.openMarket", icon: "basket", label: "SELL STORE - sell crops" } ] },
     objects: [
       onGround("house", -14, groundTop, -12, { id: "farm-house" }),
       onGround("barn", 14, groundTop, -12, { id: "farm-barn" }),
@@ -277,7 +308,7 @@ const template = (): Scene => TEMPLATES.Parkour();
 const clone = (s: Scene): Scene => JSON.parse(JSON.stringify(s)) as Scene;
 /** Wire form sent on deploy/export: v4 fields only, finish omitted when absent. */
 const serialize = (s: Scene) => ({ ...s, version: 4 as const, finish: s.finish ?? undefined,
-  farming: s.farming ?? undefined });
+  farming: s.farming ?? undefined, interactions: s.interactions ?? undefined });
 const num = (v: unknown, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 const oneOf = <T extends string>(v: unknown, list: readonly T[], d: T): T =>
   (typeof v === "string" && (list as readonly string[]).includes(v) ? v as T : d);
@@ -342,6 +373,41 @@ function normalizeFarming(raw: unknown): FarmingConfig | undefined {
     ...(typeof o.ownerName === "string" && o.ownerName
       ? { ownerName: o.ownerName.slice(0, 64) } : {}) };
 }
+function normalizeInteractions(raw: unknown): Interactions | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const o = raw as Record<string, unknown>;
+  const rule = (v: unknown): InteractionRule | null => {
+    const q = (v ?? {}) as Record<string, unknown>;
+    if (typeof q.action !== "string" || typeof q.label !== "string") return null;
+    return { ...(typeof q.when === "string" ? { when: q.when.slice(0, 64) } : {}),
+      action: q.action.slice(0, 64), label: q.label.slice(0, 96),
+      ...(typeof q.icon === "string" ? { icon: q.icon.slice(0, 32) } : {}),
+      ...(typeof q.glyph === "string" ? { glyph: q.glyph.slice(0, 4) } : {}),
+      ...(typeof q.badge === "string" ? { badge: q.badge.slice(0, 24) } : {}) };
+  };
+  const list = (Array.isArray(o.interactables) ? o.interactables : [])
+    .slice(0, 64).flatMap((v) => {
+      const q = (v ?? {}) as Record<string, unknown>;
+      if (typeof q.id !== "string" || typeof q.kind !== "string") return [];
+      const pt = q.point && typeof q.point === "object"
+        ? q.point as Record<string, unknown> : null;
+      const states = Array.isArray(q.states)
+        ? q.states.map(rule).filter((x): x is InteractionRule => !!x) : undefined;
+      const base = rule(q);
+      return [{ id: q.id.slice(0, 64), kind: q.kind.slice(0, 32),
+        radius: Math.min(50, Math.max(0.1, num(q.radius, 3))),
+        ...(typeof q.priority === "number" ? { priority: q.priority } : {}),
+        ...(pt ? { point: { x: num(pt.x), y: num(pt.y), z: num(pt.z) } } : {}),
+        ...(typeof q.source === "string" ? { source: q.source.slice(0, 96) } : {}),
+        ...(q.ownLandOnly === true ? { ownLandOnly: true } : {}),
+        ...(states && states.length ? { states } : base ?? {}) }];
+    });
+  if (!list.length) return undefined;
+  const f = (o.focus ?? {}) as Record<string, unknown>;
+  return { version: 1, focus: { mode: "nearest",
+    maxVertical: Math.min(100, Math.max(0, num(f.maxVertical, 4.5))) },
+    interactables: list };
+}
 function normalize(raw: unknown): Scene | null {
   if (!raw || typeof raw !== "object") return null;
   const o = raw as Record<string, unknown>;
@@ -404,7 +470,8 @@ function normalize(raw: unknown): Scene | null {
       lives: Math.max(1, Math.round(num(rulesRaw.lives, 3))),
       timerSec: Math.max(0, num(rulesRaw.timerSec, 0)),
       scoreTarget: Math.max(0, num(rulesRaw.scoreTarget, 100)) },
-    farming: normalizeFarming(o.farming) };
+    farming: normalizeFarming(o.farming),
+    interactions: normalizeInteractions(o.interactions) };
 }
 const rawVersion = (raw: unknown): number | null =>
   raw && typeof raw === "object" && typeof (raw as Record<string, unknown>).version === "number"
