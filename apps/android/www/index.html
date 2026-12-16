@@ -597,7 +597,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
   <span class="farmChip" id="farmXpChip"><span id="farmLevelChip"><img class="gvIcon sm" src="assets/icons/trophy.png" alt="" /> Lv 1</span><span id="farmXpBar"><i id="farmXpFill" style="width:0%"></i></span></span>
   <button class="farmChip" id="farmDailyBtn" aria-label="Daily mission"><span class="star">★</span> Daily Mission</button>
  </div>
- <div id="farmPlaceBar"><button id="farmPlaceBtn" aria-label="Place decoration here">✓</button><button class="ghost" id="farmPlaceCancel">✕</button></div>
+ <div id="farmPlaceBar"><button class="ghost" id="farmPlaceRotate" aria-label="Rotate decoration">↻</button><button id="farmPlaceBtn" aria-label="Place decoration here">✓ Place</button><button class="ghost" id="farmPlaceCancel" aria-label="Cancel, back to bag">✕</button></div>
  <div id="farmHotbar" aria-label="Farm inventory hotbar"></div>
  <div id="bagGrid" aria-label="Bag"></div>
  <div id="nearActions"></div>
@@ -679,7 +679,7 @@ setTimeout(function(){
 
 /* Build stamp: shown in Settings so the owner can verify the phone
    really installed the new APK (versionCode also bumps per CI run). */
-var GV_BUILD = "2026-12-16 farm-plant-fix";
+var GV_BUILD = "2026-12-16 decor-blueprint";
 window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
@@ -5041,10 +5041,26 @@ function farmServerApply(d){
     if (readyAt && readyAt <= Date.now()) farmReadySeen[p.id] = true;
     else delete farmReadySeen[p.id];
   });
+  /* Server-owned decor stock -> bag (max, never double-count:
+     server owned includes placed, local decorInv is unplaced). */
+  if (st.decorations && st.decorations.owned) {
+    var placedByKind = {};
+    (st.decorations.placed || []).forEach(function(pl){
+      placedByKind[pl.decorationId] =
+        (placedByKind[pl.decorationId] || 0) + 1; });
+    Object.keys(st.decorations.owned).forEach(function(id){
+      if (!farmDecorDef(id)) return;
+      var unplaced = Math.max(0, farmCount(st.decorations.owned[id])
+        - (placedByKind[id] || 0));
+      if (unplaced > (farmState.decorInv[id] || 0))
+        farmState.decorInv[id] = unplaced;
+    });
+  }
   gvDisposeFarmCache();
   farmSave();
   farmUpdateHud(); farmUpdatePrompt();
   if (popupOpen && farmPanelMode) renderFarmPanel();
+  if (bagOpen) renderBagGrid();
   return true;
 }
 function farmServerSetSaveMode(reason){
@@ -5785,7 +5801,7 @@ function farmDecorBuy(kind){
     farmSaveCoinDelta(before);
     farmState.decorInv[kind] = (farmState.decorInv[kind] || 0) + 1;
     gvSfx("buy", {});
-    toast(def.icon + " " + def.name + " bought — tap Place");
+    toast(def.icon + " " + def.name + " bag-e gelo — Bag theke Place koro");
     farmSave(); farmUpdateHud(); renderFarmPanel();
   }
   /* Server action if the backend ever models it; explicit 4xx
@@ -5796,7 +5812,7 @@ function farmDecorBuy(kind){
       if (res.ok) {
         farmState.decorInv[kind] = (farmState.decorInv[kind] || 0) + 1;
         gvSfx("buy", {});
-        toast(def.icon + " " + def.name + " bought (server)");
+        toast(def.icon + " " + def.name + " bag-e gelo (server)");
         farmSave(); farmUpdateHud(); renderFarmPanel();
       } else if (res.status >= 400 && res.status < 500) {
         farmServer.decorUnsupported = true;
@@ -5810,18 +5826,68 @@ function farmDecorBuy(kind){
   }
   saveBuy();
 }
+var farmDecorRotOff = 0;
+function farmDecorGhost(){
+  if (!farmDecorPlaceKind || !game || !farmCfg) return null;
+  var fx = Math.sin(game.yaw || 0), fz = Math.cos(game.yaw || 0);
+  var x = Math.round((game.x + fx * 2.4) * 2) / 2;
+  var z = Math.round((game.z + fz * 2.4) * 2) / 2;
+  var valid = true, reason = "";
+  var own = farmOwnPlots();
+  var nearOwn = own.some(function(pl){
+    return Math.hypot(pl.x - x, pl.z - z) < 14; });
+  if (farmCfg.multiplayer && !nearOwn) { valid = false; reason = "own land"; }
+  for (var i = 0; i < own.length && valid; i++)
+    if (Math.abs(own[i].x - x) < 1.3 && Math.abs(own[i].z - z) < 1.3) {
+      valid = false; reason = "plot"; }
+  var placed = farmState.decorations || [];
+  for (var j = 0; j < placed.length && valid; j++) {
+    var d = placed[j];
+    if (farmCfg.multiplayer && d.land !== lobby.slot) continue;
+    if (Math.hypot(d.x - x, d.z - z) < 1.4) {
+      valid = false; reason = "occupied"; }
+  }
+  return { x:x, z:z, y:game.y, rot:(game.yaw || 0) + farmDecorRotOff,
+           valid:valid, reason:reason };
+}
+function drawFarmDecorGhost(){
+  var g = farmDecorGhost(); if (!g) return;
+  var def = farmDecorDef(farmDecorPlaceKind); if (!def) return;
+  var pulse = 0.75 + 0.25 * Math.sin((game.animClock || 0) * 5);
+  var col = hexCol(g.valid ? "#22d3ee" : "#ef4444", pulse, 0.9);
+  var edge = hexCol(g.valid ? "#a5f3fc" : "#fecaca", 1, 1);
+  /* Blueprint footprint frame + translucent silhouette in front. */
+  pushBox(g.x, g.y + 0.06, g.z, 2.0, 0.1, 2.0, col, g.rot, 0);
+  pushBox(g.x, g.y + 0.14, g.z, 2.14, 0.06, 0.14, edge, g.rot, 0);
+  var fx = Math.sin(g.rot), fz = Math.cos(g.rot);
+  var rx = Math.cos(g.rot), rz = -Math.sin(g.rot);
+  pushBox(g.x + fx * 1.0, g.y + 0.14, g.z + fz * 1.0,
+    2.14, 0.06, 0.14, edge, g.rot, 0);
+  pushBox(g.x - fx * 1.0, g.y + 0.14, g.z - fz * 1.0,
+    2.14, 0.06, 0.14, edge, g.rot, 0);
+  pushBox(g.x + rx * 1.0, g.y + 0.14, g.z + rz * 1.0,
+    0.14, 0.06, 2.14, edge, g.rot, 0);
+  pushBox(g.x - rx * 1.0, g.y + 0.14, g.z - rz * 1.0,
+    0.14, 0.06, 2.14, edge, g.rot, 0);
+  var tall = farmDecorPlaceKind === "windmill" ? 2.4
+    : farmDecorPlaceKind === "lamp-post" ? 2.1
+    : farmDecorPlaceKind === "scarecrow" ? 2.6 : 1.1;
+  pushBox(g.x, g.y + tall / 2, g.z, 0.9, tall, 0.9, col, g.rot, 0);
+  pushBox(g.x, g.y + tall + 0.18, g.z, 1.25, 0.3, 1.25, edge, g.rot, 0);
+}
 function farmDecorStartPlace(kind){
   if (!(farmState.decorInv[kind] > 0)) {
     toast("Buy it first"); return;
   }
-  farmDecorPlaceKind = kind;
-  closePopups();
+  farmDecorPlaceKind = kind; farmDecorRotOff = 0;
+  closePopups(); closeBagGrid();
   farmUpdatePrompt();
-  toast("Walk to a spot on your land, tap Place");
+  toast("Blueprint samne — jayga thik kore ✓ Place, ✕ = bag-e ferot");
 }
 function farmDecorCancelPlace(){
-  farmDecorPlaceKind = null;
+  farmDecorPlaceKind = null; // never deducted until placed: stays in bag
   farmUpdatePrompt();
+  toast("Bag-e ferot gelo");
 }
 function farmDecorPlaceHere(){
   var kind = farmDecorPlaceKind, def = farmDecorDef(kind);
@@ -5829,14 +5895,16 @@ function farmDecorPlaceHere(){
   if (!(farmState.decorInv[kind] > 0)) {
     farmDecorPlaceKind = null; farmUpdatePrompt(); return;
   }
-  var x = Math.round(game.x * 2) / 2, z = Math.round(game.z * 2) / 2;
-  var own = farmOwnPlots();
-  var nearOwn = own.some(function(p){
-    return Math.hypot(p.x - x, p.z - z) < 14; });
-  if (farmCfg.multiplayer && !nearOwn) {
-    toast("Place it on your own land");
+  var ghost = farmDecorGhost();
+  if (!ghost || !ghost.valid) {
+    toast(ghost && ghost.reason === "plot"
+      ? "Plot-er upore bosbe na — faka jaygay nao"
+      : ghost && ghost.reason === "occupied"
+      ? "Oi jaygay already decoration ache"
+      : "Place it on your own land");
     gvSfx("error", {}); return;
   }
+  var x = ghost.x, z = ghost.z;
   if (farmState.decorations.length >= 120) {
     toast("Decoration limit reached (120)");
     gvSfx("error", {}); return;
@@ -5845,7 +5913,7 @@ function farmDecorPlaceHere(){
   if (!farmState.decorInv[kind]) delete farmState.decorInv[kind];
   farmState.decorations.push({ id:farmIdemKey("decor"), kind:kind,
     x:x, z:z, y:game.y, land:farmCfg.multiplayer ? lobby.slot : null,
-    rot:Math.round((game.yaw || 0) * 100) / 100 });
+    rot:Math.round(ghost.rot * 100) / 100 });
   gvDisposeFarmCache();
   gvSfx("plant", { x:x, z:z });
   toast(def.icon + " " + def.name + " placed");
@@ -6064,6 +6132,10 @@ function bagItems(){
   farmCfg.crops.forEach(function(c){
     if (farmState.seeds[c.id] > 0) upper.push({ kind:"seed", cropId:c.id,
       name:c.name + " seed", count:farmState.seeds[c.id], crop:c }); });
+  FARM_DECOR.forEach(function(def){
+    var n = farmState.decorInv[def.id] || 0;
+    if (n > 0) upper.push({ kind:"decor", decorId:def.id,
+      name:def.name, count:n, def:def }); });
   var lower = [];
   farmCfg.crops.forEach(function(c){
     if (farmState.cropsInv[c.id] > 0) lower.push({ kind:"crop",
@@ -6077,13 +6149,18 @@ function bagItems(){
   return { upper:upper, lower:lower };
 }
 function bagKey(it){
-  return it.kind + ":" + (it.tool || it.cropId) + ":" + (it.mutation || "");
+  return it.kind + ":" + (it.tool || it.cropId || it.decorId)
+    + ":" + (it.mutation || "");
 }
 function bagBoxHtml(it){
   var giftMode = !!bagGiftTarget;
-  var giftable = it.kind !== "tool";
+  var giftable = it.kind !== "tool" && it.kind !== "decor";
   var icon, dot = "", mut = "";
-  if (it.kind === "tool")
+  if (it.kind === "decor") {
+    icon = it.def.icon;
+    dot = '<span class="bdot" style="background:'
+      + farmSafeColor(it.def.color) + '"></span>';
+  } else if (it.kind === "tool")
     icon = '<img class="gvIcon lg" src="assets/icons/'
       + FARM_TOOL_ICON[it.tool] + '.png" alt="" />';
   else if (it.kind === "seed") {
@@ -6125,7 +6202,8 @@ function renderBagGrid(){
     + '<div class="bagSec">' + gvIcon("basket", "sm") + "</div>"
     + bagRowHtml(items.lower)
     + (bagSel ? '<button id="bagActionBtn" style="display:block">'
-        + (bagGiftTarget ? gvIcon("bag", "sm") + " Gift" : "Equip")
+        + (bagGiftTarget ? gvIcon("bag", "sm") + " Gift"
+           : bagSel.kind === "decor" ? "✿ Place" : "Equip")
         + "</button>" : "");
   var all = items.upper.concat(items.lower);
   Array.prototype.forEach.call(box.querySelectorAll("[data-bag]"),
@@ -6134,8 +6212,8 @@ function renderBagGrid(){
         var it = all.filter(function(x){
           return bagKey(x) === el.getAttribute("data-bag"); })[0];
         if (!it) return;
-        if (bagGiftTarget && it.kind === "tool") {
-          toast("Tools cannot be gifted"); return; }
+        if (bagGiftTarget && (it.kind === "tool" || it.kind === "decor")) {
+          toast("Eta gift kora jabe na"); return; }
         bagSel = (bagSel && bagKey(bagSel) === bagKey(it)) ? null : it;
         renderBagGrid();
       };
@@ -6163,6 +6241,7 @@ function bagAction(){
   if (!bagSel || !farmState) return;
   var it = bagSel;
   if (bagGiftTarget) { sendGift(it, bagGiftTarget); return; }
+  if (it.kind === "decor") { farmDecorStartPlace(it.decorId); return; }
   var slot = it.kind === "seed" ? 0 : 1;
   farmSetEquip(farmState, slot, it.kind === "tool"
     ? { kind:"tool", tool:it.tool }
@@ -6403,8 +6482,9 @@ function farmUpdatePrompt(){
       placeBar.classList.toggle("open", placeOpen);
     var pb = _farmPromptEls.placeBtn, pdef = farmDecorDef(farmDecorPlaceKind);
     if (pb && pdef) {
-      var placeText = "✓ " + pdef.icon + " ×"
-        + (farmState.decorInv[farmDecorPlaceKind] || 0);
+      var ghost = farmDecorGhost();
+      var placeText = (ghost && ghost.valid ? "✓ Place " : "✕ ")
+        + pdef.icon + " ×" + (farmState.decorInv[farmDecorPlaceKind] || 0);
       if (placeText !== _farmPlaceText) {
         pb.textContent = placeText; _farmPlaceText = placeText;
       }
@@ -6889,7 +6969,18 @@ function renderFarmPanel(){
     var cropRows = farmCfg.crops.filter(function(c){ return farmState.cropsInv[c.id] > 0; })
       .map(function(c){ return farmCropRow(c, "<b>×" + farmState.cropsInv[c.id] + "</b>",
         "Harvested · Sells " + c.sellPrice + " " + esc(cur) + " each"); }).join("");
-    html += "<h3 style='margin:12px 0 2px'>" + gvIcon("hoe","sm") + " Tools</h3>" + toolRows +
+    var decorRows = FARM_DECOR.filter(function(def){
+        return (farmState.decorInv[def.id] || 0) > 0; })
+      .map(function(def){
+        return '<div class="farmRow"><span class="farmDot" style="background:'
+          + farmSafeColor(def.color) + '"></span><span class="grow"><b>'
+          + def.icon + " " + def.name + '</b><small>Bag-e ache · blueprint diye bosao</small></span>'
+          + "<b>×" + farmState.decorInv[def.id] + "</b>"
+          + '<button class="farmBtn" data-farm-decor-place="'
+          + esc(def.id) + '">Place</button></div>'; }).join("");
+    html += "<h3 style='margin:12px 0 2px'>✿ Decorations</h3>"
+      + (decorRows || '<div class="farmEmpty">No decorations — DECOR STORE theke keno.</div>')
+      + "<h3 style='margin:12px 0 2px'>" + gvIcon("hoe","sm") + " Tools</h3>" + toolRows +
       "<h3 style='margin:12px 0 2px'>" + gvIcon("sprout","sm") + " Seeds</h3>" +
       (seedRows || '<div class="farmEmpty">No seeds — walk to STORE.</div>') +
       "<h3 style='margin:12px 0 2px'>" + gvIcon("basket","sm") + " Crops</h3>" +
@@ -7038,6 +7129,8 @@ $("farmClose").onclick = function(){ closePopups(); farmUpdatePrompt(); };
 $("farmDailyBtn").onclick = function(){ openFarmPanel("daily"); };
 $("farmPlaceBtn").onclick = function(){ farmDecorPlaceHere(); };
 $("farmPlaceCancel").onclick = function(){ farmDecorCancelPlace(); };
+$("farmPlaceRotate").onclick = function(){
+  farmDecorRotOff += Math.PI / 4; farmUpdatePrompt(); };
 $("farmInteractBtn").onclick = farmInteract;
 function lose(reason){
   if (!game || game.won || game.lost) return;
@@ -11221,6 +11314,7 @@ function drawInner(dt){
   }
   lodScale = 1;
   if (typeof drawGiftDrops === "function") drawGiftDrops();
+  if (typeof drawFarmDecorGhost === "function") drawFarmDecorGhost();
   dynMode = false;
   if (dynN) {
     /* Ping-pong two dynamic buffers: writing the buffer the GPU may
