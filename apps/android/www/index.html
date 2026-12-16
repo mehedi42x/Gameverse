@@ -189,7 +189,7 @@ input:focus{border-color:var(--vio)}
 .touch button.poseBtn{width:64px;height:64px;font-size:0}
 /* Run/sprint: left side, aligned with the top row of the right
    cluster so the bottom-left stays free for the floating joystick. */
-#btnSprint{position:fixed;left:calc(18px + env(safe-area-inset-left));bottom:calc(102px + env(safe-area-inset-bottom));z-index:6;width:64px;height:64px}
+#btnSprint{position:fixed;left:calc(34px + env(safe-area-inset-left));bottom:calc(118px + env(safe-area-inset-bottom));z-index:6;width:64px;height:64px}
 #btnSprint.on{border-color:#fde047;background:radial-gradient(circle at 32% 22%,rgba(254,240,138,.42),rgba(255,255,255,.10) 48%,rgba(66,32,6,.36) 100%);box-shadow:0 10px 24px rgba(2,6,23,.40),0 0 0 3px rgba(253,224,71,.80),0 0 24px rgba(253,224,71,.50),inset 0 0 0 4px rgba(255,255,255,.12),inset 0 2px 3px rgba(255,255,255,.55),inset 0 -9px 15px rgba(15,23,42,.38)}
 .touch button.poseBtn.on{border-color:#fde047;background:radial-gradient(circle at 32% 22%,rgba(254,240,138,.42),rgba(255,255,255,.10) 48%,rgba(66,32,6,.36) 100%);box-shadow:0 10px 24px rgba(2,6,23,.40),0 0 0 3px rgba(253,224,71,.80),0 0 24px rgba(253,224,71,.50),inset 0 0 0 4px rgba(255,255,255,.12),inset 0 2px 3px rgba(255,255,255,.55),inset 0 -9px 15px rgba(15,23,42,.38)}
 
@@ -679,7 +679,7 @@ setTimeout(function(){
 
 /* Build stamp: shown in Settings so the owner can verify the phone
    really installed the new APK (versionCode also bumps per CI run). */
-var GV_BUILD = "2026-12-16 fps-spike";
+var GV_BUILD = "2026-12-16 farm-plant-fix";
 window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
@@ -2565,10 +2565,19 @@ try { gvBtnLayout = JSON.parse(localStorage.getItem("gv_btn_layout") || "{}") ||
    shows; other customized buttons are kept. Drag/resize afterwards
    saves normally again. */
 try {
-  if (localStorage.getItem("gv_btn_layout_v") !== "3") {
+  if (localStorage.getItem("gv_btn_layout_v") !== "3" &&
+      localStorage.getItem("gv_btn_layout_v") !== "4") {
     delete gvBtnLayout.btnJump; delete gvBtnLayout.btnSit; delete gvBtnLayout.btnLie;
     localStorage.setItem("gv_btn_layout", JSON.stringify(gvBtnLayout));
     localStorage.setItem("gv_btn_layout_v", "3");
+  }
+  /* Layout v4 (owner screenshot 2026-12-16): Run button sits slightly
+     up-right from its old left spot. Drop only its saved position once
+     so the marked default shows; every other custom button is kept. */
+  if (localStorage.getItem("gv_btn_layout_v") !== "4") {
+    delete gvBtnLayout.btnSprint;
+    localStorage.setItem("gv_btn_layout", JSON.stringify(gvBtnLayout));
+    localStorage.setItem("gv_btn_layout_v", "4");
   }
 } catch(e) {}
 var gvBtnEditing = false, gvBtnSel = "btnJump", gvBtnDrag = null, gvBtnHotbarPlaceholder = false;
@@ -4554,6 +4563,7 @@ function netOnSnapshot(buf){
     while (r.snaps.length > 20) r.snaps.shift();
     r.tx = x; r.ty = y; r.tz = z; r.tyaw = rot;
     r.pose = st === 4 ? "sit" : st === 5 ? "lie" : "stand";
+    r.airborne = st === 3; // jump pose, never run cycle in air
   }
 }
 function netConnect(wsUrl){
@@ -5234,8 +5244,12 @@ function farmNextGroupInfoNow(){
   var next = farmNextPlotGroup(farmCfg, farmState, land);
   if (farmServerActive() && farmServer.plotGroups.length) {
     var purchasable = null;
+    var sceneGroups = farmPlotGroups(farmCfg, farmState, land);
     farmServer.plotGroups.forEach(function(g){
-      if (g.purchasable && !g.owned) purchasable = g; });
+      if (purchasable || !g.purchasable || g.owned) return;
+      var sg = sceneGroups.filter(function(x){
+        return x.group === g.group; })[0];
+      if (!sg || sg.lockedCount > 0) purchasable = g; });
     if (purchasable) {
       var scene = farmPlotGroups(farmCfg, farmState, land)
         .filter(function(g){ return g.group === purchasable.group; })[0];
@@ -9634,13 +9648,12 @@ function drawFarm(plotSlice, withDecor, rangeOverride){
     if (plotObj) { topY = plotObj.y + plotObj.sy / 2; plotSize = plotObj.sx; }
     var pk = plotSize / 4; // crop/soil scale follows plot size
     if (!view.unlocked) {
-      // Locked land: pale untilled soil, crossed planks, price sign.
-      pushBox(p.x, topY + 0.05, p.z, plotSize * 0.88, 0.10, plotSize * 0.88,
-        hexCol("#a8a29e", 1), 0, 0);
-      pushBox(p.x, topY + 0.20, p.z, plotSize * 0.8, 0.09, 0.34 * pk + 0.1,
-        hexCol("#78716c", 1), 0.7, 0);
-      pushBox(p.x, topY + 0.20, p.z, plotSize * 0.8, 0.09, 0.34 * pk + 0.1,
-        hexCol("#78716c", 1), -0.7, 0);
+      // Locked land: green grass texture over the whole plot, so it
+      // can never be mistaken for unlocked soil. Price sign + weeds.
+      curTex = 1; // grass
+      pushBox(p.x, topY + 0.06, p.z, plotSize * 0.99, 0.12, plotSize * 0.99,
+        hexCol("#57b34c", 1), 0, 0);
+      curTex = 0;
       setCT(p.x, topY, p.z, 0, 1, 1, 0);
       oCyl(0.55, 0.45, 0.55, 0.05, 0.05, 0.9, fixedCol("#7c4a21"), 6); // thin post: 6 seg invisible diff
       oBox(0.55, 0.95, 0.55, 0.7, 0.42, 0.07, fixedCol("#fef3c7"));
@@ -9664,7 +9677,8 @@ function drawFarm(plotSlice, withDecor, rangeOverride){
     lodScale = lodFor(p, Math.hypot(p.x - game.x, p.z - game.z));
     var stage = farmStageFast(ps, crop, now);
     var real = _cropReal[crop.id] || [1.0, 0.7, 3];
-    var h = Math.max(0.06, real[0] * _stageFrac[stage]);
+    var h = Math.max(stage === 0 ? 0.22 : 0.06,
+      real[0] * _stageFrac[stage]); // seedling must read at farm zoom
     var mut = ps.mutation;
     var fruitCol = mut === "golden" ? fixedCol("#fbbf24")
       : mut === "diamond" ? fixedCol("#a5f3fc")
@@ -9686,10 +9700,12 @@ function drawFarm(plotSlice, withDecor, rangeOverride){
       // Stage 0: sprout. Stage 1: leaves. Stage 2: flower buds.
       // Stage 3: small fruit. Stage 4: ripe, full-size original shape.
       if (stage === 0) {
-        cSegTaper([ox,0,oz], [ox,h,oz], 0.025, stem, 0.012);
+        cSegTaper([ox,0,oz], [ox,h,oz], 0.035, stem, 0.016);
         curTex = 1;
-        cSegTaper([ox,h,oz], [ox-0.13,h+0.07,oz], 0.035, leaf, 0.005);
-        cSegTaper([ox,h,oz], [ox+0.13,h+0.07,oz], 0.035, leafD, 0.005);
+        cSegTaper([ox,h,oz], [ox-0.18,h+0.09,oz], 0.05, leaf, 0.006);
+        cSegTaper([ox,h,oz], [ox+0.18,h+0.09,oz], 0.05, leafD, 0.006);
+        oSph(ox-0.11, h+0.06, oz, 0.11, 0.045, 0.07, leaf, 8);
+        oSph(ox+0.11, h+0.06, oz, 0.11, 0.045, 0.07, leafD, 8);
         curTex = 0;
         return;
       }
@@ -10118,13 +10134,16 @@ var _farmSigAt = 0, _farmSigVal = 0, _farmSigs = null;
 /* Chunked rebuild of ONE dirty chunk (~8 ms/frame slices). */
 function farmChunkBuildStep(key, sig, plots){
   if (!_farmBuildJob || _farmBuildJob.key !== key
-      || _farmBuildJob.sig !== sig || _farmBuildJob.scene !== scene)
+      || _farmBuildJob.sig !== sig || _farmBuildJob.scene !== scene) {
     /* Pooled 2MB geometry buffer reused across rebuilds: allocating
-       it per chunk rebuild was a GC spike (FPS 45 -> 12). */
+       it per chunk rebuild was a GC spike (FPS 45 -> 12). The braces
+       matter: without them the job reset to idx 0 every frame and
+       no farm chunk (soil/crops/locked overlay) ever finished. */
     if (!_farmJobData) _farmJobData = new Float32Array(1 << 19);
     _farmBuildJob = { key:key, sig:sig, scene:scene, idx:0,
                       data:_farmJobData, n:0,
                       decorDone:key !== "decor" };
+  }
   var job = _farmBuildJob;
   var savedData = buildData, savedN = buildN, wasDyn = dynMode;
   buildData = job.data; buildN = job.n; dynMode = false;
@@ -10410,13 +10429,16 @@ var _girlAxisBase = new Float32Array([0,0,1,0, 0,1,0,0, -1,0,0,0, 0,0,0,1]);
 var _girlProneBase = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
 var _girlYawBase = new Float32Array([0,0,0,0, 0,1,0,0, 0,0,0,0, 0,0,0,1]);
 function queueGirlRigged(x, y, z, yaw, speed, grounded, animT, sitT, lieT){
+  if (!grounded) { sitT = 0; lieT = 0; } // jump stands: jump pose only
   var moving = speed > 0.18;
   var moveW = Math.min(1, Math.max(0, (speed - 0.18) / 1.0));
   var runW = Math.min(1, Math.max(0, (speed - 4.6) / 1.2));
   var parts = _girlParts;
   if (!grounded) {
-    parts[0][0]="run"; parts[0][1]=animT*0.52; parts[0][2]=0.65;
-    parts[1][0]="idle"; parts[1][1]=animT*1.67; parts[1][2]=0.35;
+    /* Jump pose only: fixed idle+sit blend (knees bent), no run or
+       walk cycle while airborne. Run resumes on landing. */
+    parts[0][0]="idle"; parts[0][1]=0.35; parts[0][2]=0.62;
+    parts[1][0]="sit"; parts[1][1]=0.20; parts[1][2]=0.38;
     parts[2][2]=0;
   } else {
     parts[0][0]="idle"; parts[0][1]=animT*1.67;
@@ -10425,8 +10447,8 @@ function queueGirlRigged(x, y, z, yaw, speed, grounded, animT, sitT, lieT){
     parts[1][2]=moveW*(1-runW);
     parts[2][0]="run"; parts[2][1]=animT*0.52; parts[2][2]=runW;
   }
-  var sitW = sitT * (moving ? 0.65 : 1);
-  var lieW = lieT;
+  var sitW = grounded ? sitT * (moving ? 0.65 : 1) : 0;
+  var lieW = grounded ? lieT : 0;
   var standW = Math.max(0, 1 - Math.max(sitW, lieW));
   var total = standW + sitW + lieW || 1;
   var first = true;
@@ -10574,7 +10596,8 @@ function drawCharacter(remote){
         _gz = remote ? remote.rz : game.z, _gyaw = remote ? remote.ryaw : game.yaw;
     var _gq = queueGirlRigged(_gx, _gy, _gz, _gyaw,
       remote ? (remote.speed || 0) : game.speed2d,
-      remote ? true : game.grounded, remote ? remote.animT : game.animT,
+      remote ? !remote.airborne : game.grounded,
+      remote ? remote.animT : game.animT,
       remote ? (remote.sitT || 0) : (game.sitT || 0),
       remote ? (remote.lieT || 0) : (game.lieT || 0));
     if (!remote && typeof farmCfg !== "undefined" && farmCfg && farmState) {
@@ -10615,7 +10638,7 @@ function drawCharacter(remote){
   var sitT = remote ? (remote.sitT || 0) : (game.sitT || 0);
   var lieT = remote ? (remote.lieT || 0) : (game.lieT || 0);
   var _speed = remote ? (remote.speed || 0) : game.speed2d;
-  var _grounded = remote ? true : game.grounded;
+  var _grounded = remote ? !remote.airborne : game.grounded;
   var _animT = remote ? remote.animT : game.animT;
 
   /* Animation: gait phase drives pelvis bob/sway, shoulder counter-
@@ -11478,11 +11501,12 @@ window.addEventListener("pagehide", saveProgressNow);
     });
   });
 
-  /* Run/sprint (left side): short tap toggles sprint on/off; press
-     and hold sprints only while held (release after a long press
-     turns it back off). Gold ring = sprint active. */
-  var sprintBtn = $("btnSprint"), sprintId = null, sprintDownAt = 0,
-      sprintTurnedOn = false;
+  /* Run/sprint (left side, slightly up-right per owner mark): a click
+     toggles the sprint LOCK on/off only — holding the button does
+     nothing extra and releasing never unlocks it; click again to
+     unlock. (Joystick pushed fully still sprints while held, in
+     updateGame: mag > 0.92.) Gold ring = sprint locked. */
+  var sprintBtn = $("btnSprint"), sprintId = null;
   function sprintSync(){
     sprintBtn.classList.toggle("on", keys.sprintBtn);
     sprintBtn.setAttribute("aria-pressed", keys.sprintBtn ? "true" : "false");
@@ -11490,9 +11514,8 @@ window.addEventListener("pagehide", saveProgressNow);
   if (sprintBtn) {
     sprintBtn.addEventListener("pointerdown", function(e){
       if (popupOpen || sprintId !== null) return;
-      sprintId = e.pointerId; sprintDownAt = Date.now();
-      sprintTurnedOn = !keys.sprintBtn;
-      keys.sprintBtn = sprintTurnedOn;
+      sprintId = e.pointerId;
+      keys.sprintBtn = !keys.sprintBtn; /* click = toggle sprint lock */
       sprintSync();
       try { sprintBtn.setPointerCapture(e.pointerId); } catch(err) {}
       e.preventDefault();
@@ -11500,11 +11523,7 @@ window.addEventListener("pagehide", saveProgressNow);
     ["pointerup","pointercancel"].forEach(function(ev){
       sprintBtn.addEventListener(ev, function(e){
         if (e.pointerId !== sprintId) return;
-        sprintId = null;
-        if (sprintTurnedOn && Date.now() - sprintDownAt > 350) {
-          keys.sprintBtn = false; /* it was a hold, not a toggle tap */
-          sprintSync();
-        }
+        sprintId = null; /* release never changes the sprint lock */
       });
     });
   }
