@@ -431,6 +431,41 @@ export function ownedPlotIds(state: FarmState, config: FarmConfig): string[] {
 }
 
 /**
+ * Layout migration: stored crops on plots the current scene no
+ * longer owns (e.g. north starter plots relocked by the one-side
+ * unlock layout) move to empty owned plots with plantedAt/readyAt/
+ * watered intact; empty unknown plots drop. If no owned plot is
+ * free the crop stays put (validation then reports it honestly)
+ * rather than being deleted.
+ */
+export function migrateFarmStatePlots(
+  state: FarmState, config: FarmConfig,
+): FarmState {
+  if (!state || typeof state !== "object" || !isRecord(state.plots)) {
+    return state;
+  }
+  const owned = ownedPlotIds(state, config);
+  const ownedSet = new Set(owned);
+  const unknown = Object.keys(state.plots).filter((id) => !ownedSet.has(id));
+  if (!unknown.length) return state;
+  const next = cloneState(state);
+  const homes = owned.filter((id) => {
+    const pl = next.plots[id];
+    return !pl || pl.status === "empty";
+  });
+  for (const id of unknown) {
+    const plot = next.plots[id];
+    if (plot && plot.status !== "empty" && homes.length) {
+      next.plots[homes.shift() as string] = plot;
+      delete next.plots[id];
+    } else if (!plot || plot.status === "empty") {
+      delete next.plots[id];
+    }
+  }
+  return next;
+}
+
+/**
  * Plot-group catalog view with ownership flags. Any unowned group is
  * purchasable (no forced order); `affordable` compares the scene
  * price against the SERVER balance — the only balance buy_plot_group

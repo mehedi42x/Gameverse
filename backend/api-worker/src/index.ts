@@ -52,7 +52,7 @@ import {
   extractFarmConfig, farmActionFingerprint, publicFarmState,
   validateFarmState, initialFarmState, applyFarmAction,
   claimDailyTask, buyDecoration, placeDecoration, removeDecoration,
-  buyPlotGroup, ownedPlotIds, buildRemoteFarmSync,
+  buyPlotGroup, ownedPlotIds, buildRemoteFarmSync, migrateFarmStatePlots,
   MAX_REMOTE_FARM_MEMBERS,
   publicDailyTasks, FARM_DECORATIONS,
   type FarmConfig, type FarmState,
@@ -64,6 +64,7 @@ export {
   generateDailyTasks, dailyTaskProgress, publicDailyTasks,
   claimDailyTask, buyDecoration, placeDecoration, removeDecoration,
   buyPlotGroup, farmPlotGroups, ownedPlotIds, publicPlotGroups,
+  migrateFarmStatePlots,
   unlockedPlotGroups, publicRemoteFarmState, buildRemoteFarmSync,
   MAX_PLOT_GROUP, MAX_REMOTE_FARM_MEMBERS,
   FARM_DECORATIONS, DECOR_BOUNDS, MAX_DAILY_TASK_REWARD,
@@ -1017,6 +1018,10 @@ export function validateSceneInteractions(v: unknown): string | null {
       return `${at}.source must be a dotted scene path`;
     if (raw.ownLandOnly !== undefined && typeof raw.ownLandOnly !== "boolean")
       return `${at}.ownLandOnly must be boolean`;
+    if (raw.idField !== undefined
+      && (typeof raw.idField !== "string"
+        || !/^[a-z][a-zA-Z0-9]*$/.test(raw.idField)))
+      return `${at}.idField must be a simple field name`;
     if (raw.states !== undefined) {
       if (!Array.isArray(raw.states) || raw.states.length < 1 || raw.states.length > 32)
         return `${at}.states must be an array of 1-32`;
@@ -3272,13 +3277,12 @@ export default {
         // silent crop deletion.
         if (state && typeof state === "object" && state.plots
           && typeof state.plots === "object") {
+          // Layout migration (one-side unlock): crops stored on
+          // plots the new scene locks move to empty starter plots
+          // intact; empty unknown plots drop. Never a 409 that
+          // strands the farm in save mode, never a lost crop.
+          state = migrateFarmStatePlots(state, config);
           const ownedIds = ownedPlotIds(state, config);
-          const unknown = Object.keys(state.plots)
-            .filter((id) => !ownedIds.includes(id));
-          if (unknown.length) {
-            return reply(fail(409,
-              "Published farm plots changed; stored state needs migration"));
-          }
           for (const plotId of ownedIds) {
             state.plots[plotId] ??= { status: "empty" };
           }
