@@ -688,7 +688,7 @@ setTimeout(function(){
 
 /* Build stamp: shown in Settings so the owner can verify the phone
    really installed the new APK (versionCode also bumps per CI run). */
-var GV_BUILD = "2026-12-16 control-icons";
+var GV_BUILD = "2026-12-16 game-actions";
 window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
@@ -4342,6 +4342,12 @@ function gvNormalizeScene(s){
   s.voidY = isFinite(voidY) ? Math.max(-10000, Math.min(10000, voidY)) : -100;
   if (s.voidY >= s.spawn.y) s.voidY = s.spawn.y - 50;
   if (s.farming && typeof s.farming !== "object") delete s.farming;
+  if (s.interactions && (typeof s.interactions !== "object"
+      || !Array.isArray(s.interactions.interactables)))
+    delete s.interactions;
+  if (s.interactions)
+    s.interactions.interactables =
+      s.interactions.interactables.slice(0, 64);
   if (s.assets && !Array.isArray(s.assets)) delete s.assets;
   if (Array.isArray(s.assets)) s.assets = s.assets.slice(0, 64);
   if (!s.platforms.length && !s.objects.length
@@ -6527,70 +6533,110 @@ function drawGiftDrops(){
       _giftCols[2], spin, 0); // ribbon
   }
 }
-/* Game-determined focus: nearest own plot/store to the PLAYER
-   (proximity, as before). No app selection control. */
-/*near-target-start*/
-function farmNearTarget(){
-  if (!farmCfg || !game) return null;
-  var best = null;
-  var plots = farmOwnPlotsCached();
-  for (var i = 0; i < plots.length; i++) {
-    var p = plots[i];
-    if (Math.abs(game.y - p.y) > 4.5) continue;
-    var d = Math.hypot(game.x - p.x, game.z - p.z);
-    if (d <= 2.8 && (!best || d < best.dist))
-      best = { kind:"plot", id:p.id, point:p, dist:d };
+/* ===== Generic interaction engine (app = engine only) =====
+   Focus/action definitions come from the GAME package:
+   scene.interactions {focus, interactables:[{id,kind,point|source,
+   radius,priority,action|states:[{when,action,icon,glyph,label,
+   badge}]}]}. The app has NO selection/focus concept of its own:
+   it expands declared interactables, picks nearest within the
+   game-declared radius, resolves the game-declared state rule, and
+   dispatches the game-declared action id to a platform handler. */
+/*interactions-start*/
+function gvScenePath(root, path){
+  var cur = root, parts = String(path || "").split(".");
+  for (var i = 0; i < parts.length; i++) {
+    if (!cur || typeof cur !== "object") return null;
+    cur = cur[parts[i]];
   }
-  var stores = [["shop", farmCfg.shop], ["market", farmCfg.market],
-    ["decor", farmCfg.decorStore]];
-  for (var s2 = 0; s2 < stores.length; s2++) {
-    var pt = stores[s2][1]; if (!pt) continue;
-    if (Math.abs(game.y - pt.y) > 4.5) continue;
-    var pd = Math.hypot(game.x - pt.x, game.z - pt.z);
-    if (pd <= 3.2 && (!best || pd < best.dist))
-      best = { kind:stores[s2][0], id:null, point:pt, dist:pd };
+  return cur;
+}
+function gvFocusTarget(sc, pos, slot){
+  var decl = sc && sc.interactions;
+  if (!decl || !Array.isArray(decl.interactables) || !pos) return null;
+  var maxV = decl.focus && typeof decl.focus.maxVertical === "number"
+    ? decl.focus.maxVertical : 4.5;
+  var best = null;
+  for (var i = 0; i < decl.interactables.length; i++) {
+    var d = decl.interactables[i];
+    if (!d || typeof d.radius !== "number") continue;
+    var items = d.point ? [d.point]
+      : gvScenePath(sc, d.source);
+    if (!Array.isArray(items)) continue;
+    for (var j = 0; j < items.length; j++) {
+      var pt = items[j]; if (!pt) continue;
+      if (d.ownLandOnly && typeof pt.land === "number"
+          && pt.land !== slot) continue;
+      if (Math.abs(pos.y - (pt.y || 0)) > maxV) continue;
+      var dist = Math.hypot(pos.x - pt.x, pos.z - pt.z);
+      if (dist > d.radius) continue;
+      var pri = typeof d.priority === "number" ? d.priority : 0;
+      if (!best || dist < best.dist
+          || (dist === best.dist && pri > best.priority))
+        best = { decl:d, kind:d.kind, id:pt.id != null ? pt.id : null,
+          point:pt, dist:dist, priority:pri };
+    }
   }
   return best;
 }
-/*near-target-end*/
-/* Context action descriptor: ICON ONLY on the button (owner rule),
-   the words live in aria-label/title. Icon changes with the job:
-   hoe=prepare, sprout=plant/growing, watering=water, basket=harvest/
-   sell, store=buy, flower=decor store, coin=unlock (+price badge). */
-function farmPromptAction(near, now){
-  if (farmServer.busy)
-    return { glyph:"⟳", badge:"", label:"Syncing" };
-  if (near.kind === "shop")
-    return { icon:"store", badge:"", label:"STORE - buy seeds" };
-  if (near.kind === "market")
-    return { icon:"basket", badge:"", label:"SELL STORE - sell crops" };
-  if (near.kind === "decor")
-    return { glyph:"✿", badge:"", label:"DECOR STORE - buy decorations" };
+function gvResolveAction(decl, tags){
+  if (!decl) return null;
+  if (Array.isArray(decl.states)) {
+    for (var i = 0; i < decl.states.length; i++)
+      if (tags && tags[decl.states[i].when]) return decl.states[i];
+    return null;
+  }
+  return decl.action ? decl : null;
+}
+function gvFillTemplate(s, ctx){
+  return String(s == null ? "" : s).replace(/\{(\w+)\}/g,
+    function(m, k){ return ctx && ctx[k] != null ? String(ctx[k]) : m; });
+}
+/*interactions-end*/
+/* Farm runtime supplies only live STATE tags + template values for
+   the focused target; which action/icon/label/radius applies is
+   declared by the game scene, never decided here. */
+function farmNearTarget(){
+  if (!farmCfg || !game) return null;
+  return gvFocusTarget(scene, game, lobby.slot);
+}
+function farmTargetContext(near, now){
+  var tags = {}, ctx = {};
+  if (!near || near.id == null) return { tags:tags, ctx:ctx };
   if (!farmPlotUnlocked(farmState, farmCfg, near.id)) {
+    tags.locked = true;
     var pl = farmPlotById()[near.id] || near.point;
     var nextG = (pl && pl.group != null) ? farmNextGroupInfo() : null;
-    var price = nextG ? nextG.price : (pl ? pl.price : 0);
-    return { icon:"coin", badge:String(price),
-      label:"Unlock " + (nextG ? nextG.lockedCount + " plots" : "plot")
-        + " for " + price };
+    ctx.price = nextG ? nextG.price : (pl ? pl.price : 0);
+    ctx.count = nextG ? nextG.lockedCount : 1;
+    return { tags:tags, ctx:ctx };
   }
   var ps = (farmState.plots && farmState.plots[near.id]) || _farmEmptyShared;
   var serverPlot = !!farmServerIdFor(near.id);
-  if (ps.state === "empty")
-    return serverPlot ? { icon:"sprout", badge:"", label:"Plant seed" }
-                      : { icon:"hoe", badge:"", label:"Prepare soil" };
-  if (ps.state === "prepared")
-    return { icon:"sprout", badge:"", label:"Plant seed" };
   var crop = farmCropFast(ps.cropId);
-  if (serverPlot && !ps.watered)
-    return { icon:"watering", badge:"", label:"Water crop" };
-  if (farmReady(ps, crop, now))
-    return { icon:"basket", badge:"", label:"Harvest" };
-  if (!ps.watered)
-    return { icon:"watering", badge:"", label:"Water crop" };
-  var pct = Math.floor(farmProgress(ps, crop, now) * 100);
-  return { icon:"sprout", badge:pct + "%",
-    label:"Growing " + pct + "%" };
+  if (ps.state === "empty") {
+    tags.empty = true; if (serverPlot) tags["empty.server"] = true;
+  } else if (ps.state === "prepared") tags.prepared = true;
+  else {
+    if (!ps.watered) {
+      tags["planted.unwatered"] = true;
+      if (serverPlot) tags["planted.unwatered.server"] = true;
+    }
+    if (farmReady(ps, crop, now)) tags.ready = true;
+    tags.growing = true;
+    ctx.pct = Math.floor(farmProgress(ps, crop, now) * 100);
+  }
+  return { tags:tags, ctx:ctx };
+}
+function farmPromptAction(near, now){
+  if (farmServer.busy)
+    return { glyph:"⟳", badge:"", label:"Syncing", action:"" };
+  var c = farmTargetContext(near, now);
+  var rule = gvResolveAction(near.decl, c.tags);
+  if (!rule) return null;
+  return { icon:rule.icon, glyph:rule.glyph,
+    badge:gvFillTemplate(rule.badge || "", c.ctx),
+    label:gvFillTemplate(rule.label || "", c.ctx),
+    action:rule.action };
 }
 /* Cached farm DOM refs + last-written values: the prompt scan runs at
    12.5 Hz, and getElementById + unconditional style/innerHTML writes
@@ -6632,6 +6678,7 @@ function farmUpdatePrompt(){
     return;
   }
   var act = farmPromptAction(farmNear, Date.now());
+  if (!act) { if (btn.style.display !== "none") btn.style.display = "none"; return; }
   var key = (act.icon || act.glyph) + "|" + act.badge + "|" + act.label;
   if (key !== _farmPromptLabel) {
     btn.innerHTML = '<img class="ctrlIcon" src="assets/controls/action-fist.webp" alt="" />' + (act.icon
@@ -6686,9 +6733,12 @@ function farmInteract(){
   if (farmServer.busy) return; // never double-apply while in flight
   var near = farmNearTarget();
   if (!near) return;
-  if (near.kind === "shop") { openFarmPanel("shop"); return; }
-  if (near.kind === "market") { openFarmPanel("market"); return; }
-  if (near.kind === "decor") { openFarmPanel("decor"); return; }
+  var rule = farmPromptAction(near, Date.now());
+  var actionId = rule && rule.action;
+  if (actionId === "farm.openShop") { openFarmPanel("shop"); return; }
+  if (actionId === "farm.openMarket") { openFarmPanel("market"); return; }
+  if (actionId === "farm.openDecor") { openFarmPanel("decor"); return; }
+  if (actionId === "farm.growing") { farmUpdatePrompt(); return; }
   var now = Date.now(), ps = farmPlotState(farmState, near.id), r, tmsg;
   var at = { x:near.point.x, z:near.point.z };
   if (!farmPlotUnlocked(farmState, farmCfg, near.id)) {
