@@ -1,0 +1,60 @@
+# Parkour Adventure
+
+Mehedi's new parkour game (2026-12-17), replacing Sky Parkour.
+Spec: `docs/PARKOUR_ADVENTURE_SPEC.md`. Super colourful low-poly
+floating islands, third-person, protected Boy/Girl, engine controls.
+
+## Course
+
+10 stages, one continuous course, checkpoint at the end of stages
+1–9 and midway through stage 10, golden castle finish gate:
+
+1. Green Starter Island — small jumps, zigzag, wooden bridge, moving
+   platform, rotating disc
+2. Floating Sky World — moving blocks, disappearing/timed platforms,
+   narrow beam
+3. Rotating Machine Island — swinging hammers, spinning bars,
+   swinging balls, timed gates
+4. Narrow Bridge Valley — narrow/broken bridges, crumbling blocks
+5. Climbing Mountain — ladders, vertical movers, narrow paths
+6. Spike and Trap Island — spike floors, crushers, timed doors
+7. Lava Volcano World — lava pools + stones, fire bars, crumbling
+8. Extreme Jump World — spring pads, tiny platforms, disappearing
+9. Advanced Parkour City — combos, hammer/spike bridges, wall zigzag
+10. Final Extreme Castle — giant hammers, lava, moving bridges,
+    spike wheels, final climb, finish gate
+
+Generated deterministically: `node scripts/generate-parkour-adventure.mjs`
+(prints stats; throws on any impossible transition).
+Proof renders: `python3 scripts/render-parkour-proof.py` → `proof/`.
+Check: `node scripts/check-parkour-adventure.mjs`.
+
+## Numbers (generator-measured, phone-unverified)
+
+- 1,068 platforms, 1,882 objects, 1,135 landing surfaces,
+  10 checkpoints, 270 coins, 82 kill hazards, scene ~430 KB.
+- Every transition validated against runtime physics (walk 4.2,
+  sprint 6, gravity 18, jump 6.57): worst walk jump 80% of max,
+  111 sprint-required jumps (later stages), worst sprint jump 77%.
+- Duration model (per-surface traversal + obstacle waits + 18%
+  hesitation): ~30.6 min clean typical run, ~2.8–3.4 min/stage;
+  first run with deaths ~37 min. Estimate only — Mehedi's phone
+  run is the real measure.
+- Death (lava/spike/crush/hammer/fall) respawns at the last
+  checkpoint with brief invulnerability; checkpoints never reset.
+  Normal jump only; sprint, sit/crouch and climb supported.
+
+## Publish (developer account — no inbuilt game)
+
+Not built into the APK. Deploy `scene.json` as version `1.0.0` of a
+new game titled **Parkour Adventure** (category `obby`,
+maxPlayers 20) from Mehedi's developer account, publish, set
+thumbnail (`thumbnail.webp` via game asset + PATCH thumbnailUrl),
+enable its own coin (e.g. "Adventure Coin", 1 GV = 100) if wanted.
+Requires APK stamp `2026-12-17 parkour-adventure` (new generic
+runtime mechanics) and the updated `gameverse-api` validator
+(new object types/logic) deployed first. Only after the new game is
+published and verified: delete Sky Parkour
+(`9e1e7d94-3bf8-4dee-98c8-40d424676c30`); if delete returns 409
+(economy/player history), unpublish it instead. Never touch
+FarmVerse.
