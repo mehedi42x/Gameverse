@@ -105,11 +105,9 @@ test("plot groups: extraction keeps starter plots, groups/prices from scene", ()
     { group: 1, price: 2_000_000_000, plotIds: ["a"] }] }).length > 0);
 });
 
-test("plot groups: one-side paired lines, starter line stays server plots", () => {
-  // FarmVerse v2.7.0 shape: starter line open both sides, group 0 =
-  // south lines 0-1 (5 open + 5 locked @0), group 1 = north lines
-  // 0-1 (5 open + 5 locked @1500). Server starter plotIds must stay
-  // the 10 open plots so existing server crops are never overwritten.
+test("plot groups: default group0 one side, unlock 10 same side", () => {
+  // FarmVerse v2.8.0 shape: default group 0 south lines 0-1 all
+  // 10 open @0; group 1 north lines 0-1 all 10 locked @1500.
   const plots: Record<string, unknown>[] = [];
   for (let line = 0; line < 2; line++) {
     for (const side of ["north", "south"]) {
@@ -118,7 +116,7 @@ test("plot groups: one-side paired lines, starter line stays server plots", () =
         const group = side === "south" ? 0 : 1;
         plots.push({ id: `land0-plot-${n}`, localId: `plot-${n}`,
           land: 0, x: line, y: 0, z: side === "south" ? row + 1 : -row - 1,
-          locked: line > 0, group,
+          locked: group !== 0, group,
           groupPrice: group === 0 ? 0 : 1500,
           price: group === 0 ? 0 : 1500 });
       }
@@ -132,17 +130,16 @@ test("plot groups: one-side paired lines, starter line stays server plots", () =
   const config = r.extracted.config;
   assert.equal(config.plotIds.length, 10);
   assert.deepEqual(config.plotGroups?.map((g) =>
-    [g.group, g.price, g.plotIds.length]), [[0, 0, 5], [1, 1500, 5]]);
+    [g.group, g.price, g.plotIds.length]), [[1, 1500, 10]]);
+  assert.ok(config.plotIds.every((id) =>
+    [6,7,8,9,10,16,17,18,19,20].some((n) => id.endsWith(`-plot-${n}`) || n > 10)));
   const state = initialFarmState(config);
+  assert.equal(ownedPlotIds(state, config).length, 10);
   const bought = buyPlotGroup(state, config,
-    { type: "buy_plot_group", group: 0, idempotencyKey: "buy-south0" },
+    { type: "buy_plot_group", group: 1, idempotencyKey: "buy-north1" },
     1000);
-  assert.equal(bought.ok, true);
-  if (bought.ok) {
-    assert.equal(bought.state.balance, 500); // free group, no charge
-    assert.deepEqual(bought.state.unlockedGroups, [0]);
-    assert.equal(ownedPlotIds(bought.state, config).length, 15);
-  }
+  assert.equal(bought.ok, false); // 1500 > 500 starter balance
+  if (!bought.ok) assert.equal(bought.code, "insufficient_balance");
 });
 
 test("buy_plot_group: scene price, any order, idempotent, never negative", () => {
