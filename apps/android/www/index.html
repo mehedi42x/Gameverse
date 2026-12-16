@@ -105,6 +105,8 @@ input:focus{border-color:var(--vio)}
 #cv{display:block;/* no backdrop-blur HUD over canvas: Mali compositing cost */width:100vw;height:100vh;background:#6baee8;touch-action:none}
 #hudCenter{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:6;display:flex;gap:8px;align-items:center;background:rgba(13,7,38,.55);border:1.5px solid rgba(168,85,247,.45);border-radius:999px;padding:7px 16px;color:#fff;font-size:13.5px;font-weight:800;pointer-events:none;white-space:nowrap}
 #hudCenter .sep{opacity:.45}
+#hudProgress{position:fixed;top:calc(54px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:6;width:min(300px,52vw);height:7px;border-radius:99px;background:rgba(13,7,38,.55);border:1px solid rgba(168,85,247,.45);overflow:hidden;pointer-events:none;display:none}
+#hudProgress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#22c55e,#38bdf8,#facc15);border-radius:99px;transition:width .35s ease}
 .hudIconBtn{position:fixed;top:calc(10px + env(safe-area-inset-top));z-index:8;width:36px;height:36px;border-radius:50%;border:1.5px solid rgba(196,181,253,.55);background:rgba(23,16,56,.55);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 26px rgba(0,0,0,.4);transition:transform .15s ease,background .2s ease}
 .hudIconBtn:active{transform:scale(.9);background:rgba(124,58,237,.75)}
 .hudIconBtn svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 5px rgba(0,0,0,.55))}
@@ -598,6 +600,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
  <button class="hudIconBtn muted" id="micBtn" aria-label="Proximity voice chat"><img src="assets/icons/mic.png" alt="" /></button>
  <button class="hudIconBtn" id="speakerBtn" aria-label="Mute incoming voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="#fff" stroke="none"/><path d="M16 9c1.2 1.8 1.2 4.2 0 6M18.5 6.5c2.6 3.4 2.6 7.6 0 11"/></svg></button>
  <div id="voiceStatus"></div>
+ <div id="hudProgress" aria-hidden="true"><i id="hudProgressFill"></i></div>
  <div id="hudCenter"><span id="hudTime">0.0s</span><span class="sep">|</span><span id="hudCp">Checkpoint 0/0</span><span id="hudScoreWrap" style="display:none"><span class="sep">|</span> <span id="hudScore"></span></span><span id="hudLivesWrap" style="display:none"><span class="sep">|</span> <span id="hudLives"></span></span></div>
  <span id="fpsBadge" aria-hidden="true">-- FPS</span>
  <button class="hudIconBtn" id="gameSettingsBtn" aria-label="Open settings"><img src="assets/icons/settings.png" alt="" /></button>
@@ -688,7 +691,7 @@ setTimeout(function(){
 
 /* Build stamp: shown in Settings so the owner can verify the phone
    really installed the new APK (versionCode also bumps per CI run). */
-var GV_BUILD = "2026-12-17 girl-boy-lowpoly";
+var GV_BUILD = "2026-12-17 parkour-adventure";
 window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
@@ -3557,10 +3560,11 @@ function gvParseSky(sky){
   var out = { rgb:[0.42,0.68,0.95], fogRgb:null, fogNear:null, fogFar:null, noFog:false };
   if (!sky || typeof sky !== "object") { out.fogRgb = out.rgb.slice(); return out; }
   out.rgb = gvHexRgb(sky.color, out.rgb);
+  if (sky.fogColor) out.fogRgb = gvHexRgb(sky.fogColor, out.rgb);
   var fog = sky.fog;
   if (typeof fog === "string" || Array.isArray(fog)) out.fogRgb = gvHexRgb(fog, out.rgb);
   else if (typeof fog === "number") { // visibility distance; 0 = no fog
-    out.fogRgb = out.rgb.slice();
+    if (!out.fogRgb) out.fogRgb = out.rgb.slice();
     if (fog <= 0) out.noFog = true;
     else { out.fogFar = fog; out.fogNear = fog * 0.45; }
   }
@@ -3579,7 +3583,10 @@ var GV_OBJ_DEFAULTS = { // used only when a size field is absent
   star:[0.9,0.9,0.3], npc:[0.8,1.8,0.6], enemy:[0.9,1.7,0.7],
   door:[1.2,2.2,0.3], sign:[1.2,1.4,0.2],
   plot:[2.2,0.35,2.2], shop:[4.6,3.4,4], market:[3.8,2.7,2.8],
-  barn:[6.4,4.8,5.2] };
+  barn:[6.4,4.8,5.2],
+  island:[4,2.6,4], spike:[2,0.8,2], hammer:[1,4,1], crystal:[0.8,1.6,0.8],
+  cloud:[3,1,2], ladder:[1.2,4,0.4], spring:[1.4,0.5,1.4], gate:[4,4,0.6],
+  balloon:[1.6,2.4,1.6] };
 function gvNormObj(o, i){
   o = (o && typeof o === "object") ? o : {};
   var type = String(o.type || "box").toLowerCase();
@@ -3597,6 +3604,7 @@ function gvNormObj(o, i){
     axis:String(anim.axis || "x").toLowerCase(),
     distance:Math.max(-100, Math.min(100, gvNum(anim.distance, 0))),
     speed:Math.max(0, Math.min(360, gvNum(anim.speed, 0))),
+    phase:gvNum(anim.phase, 0),
     _patrol:!!anim._patrol };
   var clampC = function(v){ return Math.max(-20000, Math.min(20000, gvNum(v, 0))); };
   var clampS = function(v, dv){ return Math.max(0.02, Math.min(500, gvNum(v, dv))); };
@@ -3613,14 +3621,22 @@ function gvNormObj(o, i){
        object or wall. Structural types are solid even if a scene
        says otherwise; only collectibles, soil plots and tiny
        decorative flowers/grass (<=0.7) are walk-through. */
+    color2:(o.color2 != null ? o.color2 : null),
+    cycle:(o.cycle && typeof o.cycle === "object") ? {
+      period:Math.max(0.5, Math.min(120, gvNum(o.cycle.period, 4))),
+      on:Math.max(0.2, Math.min(119, gvNum(o.cycle.on, 2))),
+      phase:gvNum(o.cycle.phase, 0) } : null,
+    crumble:!!o.crumble, climb:!!o.climb || type === "ladder",
     solid: (["house","shop","market","barn","tree","rock","door",
              "sign","npc","enemy"].indexOf(type) >= 0)
       || (o.solid != null ? !!o.solid
-          : !(["coin","star","plot"].indexOf(type) >= 0
+          : !(["coin","star","plot","island","spike","hammer","crystal",
+               "cloud","ladder","spring","gate","balloon"].indexOf(type) >= 0
               || (clampS(o.sx, d[0]) <= 0.7 && clampS(o.sy, d[1]) <= 0.7
                   && clampS(o.sz, d[2]) <= 0.7))),
     animation:anim, logic:logic,
     _collected:false, _inside:false, _pos:null, _rot:0, _prevPos:null,
+    _cycleState:1, _crumbleT:0, _goneUntil:0,
     _delta:{x:0,y:0,z:0} };
 }
 function gvAnimPos(o, t){
@@ -3628,6 +3644,7 @@ function gvAnimPos(o, t){
 }
 function gvAnimPosInto(o, t, out){ // animated center + facing, no alloc
   var x = o.x, y = o.y, z = o.z, rot = o.rotY, a = o.animation;
+  out.swing = 0;
   if (a) {
     var kind = o._animKind
       || String(a.kind || "none").toLowerCase();
@@ -3636,8 +3653,20 @@ function gvAnimPosInto(o, t, out){ // animated center + facing, no alloc
     var dist = gvNum(a.distance, kind === "bob" ? 0.35 : kind === "bounce" ? 0.8 : 2);
     var speed = gvNum(a.speed, kind === "spin" ? 90
       : kind === "bob" ? 0.7 : kind === "bounce" ? 1.6 : 2);
-    var phase = t * speed / Math.max(0.01, Math.abs(dist));
-    if (kind === "spin") rot += t * speed * Math.PI / 180;
+    var phase = (t + gvNum(a.phase, 0)) * speed
+      / Math.max(0.01, Math.abs(dist));
+    if (kind === "spin") rot += (t + gvNum(a.phase, 0)) * speed * Math.PI / 180;
+    else if (kind === "swing") {
+      /* Pendulum: distance = arm length, speed = peak tip velocity.
+         Object centre is the pivot; head swings in the local Z/Y
+         plane (facing direction). out.swing = angle for drawing. */
+      var amp = Math.min(1.25, Math.max(0.15,
+        gvNum(a.amplitude, 0.95)));
+      var ang = Math.sin(phase) * amp;
+      out.swing = ang;
+      z += Math.sin(ang) * Math.abs(dist);
+      y -= Math.cos(ang) * Math.abs(dist);
+    }
     else if (kind === "bob") y += Math.sin(phase) * dist;
     else if (kind === "bounce") y += Math.abs(Math.sin(phase)) * dist;
     else if (kind === "move") {
@@ -3688,6 +3717,39 @@ function gvWinMet(rules, score, collected, collectTotal){
 }
 function gvTimeLeft(rules, elapsed){
   return (!rules || !(rules.timerSec > 0)) ? null : rules.timerSec - elapsed;
+}
+/* Parkour mechanics (generic, game-declared; no game is hardcoded):
+   cycle {period,on,phase} = timed/disappearing platform or gate:
+   state 1 solid+visible, 2 warning (still solid, blinking), 0 gone.
+   kill = hazard death -> checkpoint respawn; spring amount = launch
+   velocity; climb objects lift the player while input is held. */
+function gvCycleState(cycle, t){
+  if (!cycle) return 1;
+  var period = Math.max(0.5, gvNum(cycle.period, 4));
+  var on = Math.max(0.2, Math.min(period - 0.2, gvNum(cycle.on, period / 2)));
+  var ph = ((t + gvNum(cycle.phase, 0)) % period + period) % period;
+  if (ph >= on) return 0;
+  return ph >= on - 0.7 ? 2 : 1;
+}
+function gvSpringVy(amount){
+  var v = Number(amount);
+  return isFinite(v) && v > 0 ? Math.max(4, Math.min(20, v)) : 11;
+}
+function gvClimbVy(inputY, jump){
+  if (jump) return 2.9;
+  if (inputY > 0.15) return 2.9;
+  if (inputY < -0.15) return -2.4;
+  return 0; // hold on the ladder
+}
+function gvStageIndex(stages, cp){
+  if (!Array.isArray(stages) || !stages.length) return -1;
+  var idx = 0;
+  for (var i = 0; i < stages.length; i++) {
+    var from = stages[i] && stages[i].fromCheckpoint != null
+      ? Number(stages[i].fromCheckpoint) : i - 1;
+    if (cp >= from) idx = i;
+  }
+  return idx;
 }
 // Score/lives arithmetic for collect/damage/heal. Mutates st, returns event.
 function gvApplyAmount(st, action, amount, maxLives){
@@ -4497,6 +4559,7 @@ function prepareSceneRuntime(){ // (re)build v4 runtime state; safe on restart
      String(...).toLowerCase() + regex + full scans over every object
      every frame (902 objects in FarmVerse). */
   scene._logicObjs = []; scene._boards = []; scene._assetObjs = []; scene._storeSigns = [];
+  scene._climbObjs = []; scene._cycleObjs = [];
   scene._objIdxAll = [];
   for (var _oi = 0; _oi < scene._objs.length; _oi++) {
     var _o = scene._objs[_oi];
@@ -4507,13 +4570,17 @@ function prepareSceneRuntime(){ // (re)build v4 runtime state; safe on restart
     _o._animated = _ak !== "none";
     _o._keeper = _o.type === "npc" && /keeper/i.test(_o.id);
     _o._staticBase = _o.type !== "npc" && _o.type !== "enemy"
-      && !_o._animated
-      && !(_o.logic && _o.logic.onTouch === "collect");
+      && !_o._animated && !_o.cycle && !_o.crumble && !_o.climb
+      && !(_o.logic && (_o.logic.onTouch === "collect"
+        || _o.logic.onTouch === "kill"
+        || _o.logic.onTouch === "spring"));
     _o._texId = gvTexId(_o.texture);
     if (_o.logic) {
       _o._act = String(_o.logic.onTouch || "none").toLowerCase();
       scene._logicObjs.push(_o);
     }
+    if (_o.climb) scene._climbObjs.push(_o);
+    if (_o.cycle || _o.crumble) scene._cycleObjs.push(_o);
     if (_o.type === "sign") {
       var _bm = /^board-land-(\d+)$/.exec(_o.id);
       if (_bm) { _o._boardSlot = Number(_bm[1]); scene._boards.push(_o); }
@@ -4592,16 +4659,25 @@ function updateObjStates(){ // animated pos/rot + per-frame delta (for carrying)
         && String(o.animation.kind || "none").toLowerCase() !== "none");
     var keeper = o._keeper != null ? o._keeper
       : (o.type === "npc" && /keeper/i.test(o.id));
+    var clock = game ? game.animClock : 0;
+    if (o.cycle) o._cycleState = gvCycleState(o.cycle, clock);
+    else if (o.crumble)
+      o._cycleState = clock < (o._goneUntil || 0) ? 0
+        : (o._crumbleT > 0.45 ? 2 : 1);
     if (!animated && !keeper && o._pos) continue; // static: no alloc/work
-    if (!o._pos) o._pos = { x:0, y:0, z:0, rotY:0 };
-    var pos = gvAnimPosInto(o, game ? game.animClock : 0, o._pos);
+    if (!o._pos) o._pos = { x:0, y:0, z:0, rotY:0, swing:0 };
+    /* Capture previous position BEFORE overwriting o._pos: the old
+       code diffed pos against itself, so _delta was always 0 and
+       moving platforms never carried the player. */
+    var px = o._pos.x, py = o._pos.y, pz = o._pos.z, hadPos = !!o._hadPos;
+    var pos = gvAnimPosInto(o, clock, o._pos);
+    o._hadPos = true;
     if (keeper && game)
       pos.rotY = Math.atan2(game.x - pos.x, game.z - pos.z);
     if (!o._delta) o._delta = { x:0, y:0, z:0 };
-    if (o._pos) {
-      o._delta.x = pos.x - o._pos.x; o._delta.y = pos.y - o._pos.y;
-      o._delta.z = pos.z - o._pos.z;
-    }
+    o._delta.x = hadPos ? pos.x - px : 0;
+    o._delta.y = hadPos ? pos.y - py : 0;
+    o._delta.z = hadPos ? pos.z - pz : 0;
     o._rot = pos.rotY;
   }
 }
@@ -4613,7 +4689,8 @@ function updateHud(){
   if (!game || !scene) return;
   if (!_hudEls) _hudEls = { time:$("hudTime"), cp:$("hudCp"),
     sw:$("hudScoreWrap"), score:$("hudScore"),
-    lw:$("hudLivesWrap"), lives:$("hudLives") };
+    lw:$("hudLivesWrap"), lives:$("hudLives"),
+    prog:$("hudProgress"), progFill:$("hudProgressFill") };
   var r = scene._rules, left = gvTimeLeft(r, game.time), c = _hudCache;
   var timeTxt, timeCol;
   if (left != null) {
@@ -4623,10 +4700,25 @@ function updateHud(){
   if (c.time !== timeTxt) { c.time = timeTxt; _hudEls.time.textContent = timeTxt; }
   if (c.timeCol !== timeCol) { c.timeCol = timeCol; _hudEls.time.style.color = timeCol; }
   var cps = checkpoints();
-  var cpTxt = (cps.length
+  var _stageIdx = gvStageIndex(scene.stages, game.cp);
+  var _stageTxt = _stageIdx >= 0
+    ? "Stage " + (_stageIdx + 1) + "/" + scene.stages.length + " \u00b7 "
+    : "";
+  var cpTxt = _stageTxt + (cps.length
       ? "Checkpoint " + Math.max(game.cp + 1, 0) + "/" + cps.length : "") +
     (game.falls ? (cps.length ? " \u00b7 " : "") + "Falls " + game.falls : "");
   if (c.cp !== cpTxt) { c.cp = cpTxt; _hudEls.cp.textContent = cpTxt; }
+  if (_hudEls.prog) {
+    var progD = cps.length > 1 ? "" : "none";
+    if (c.progD !== progD) { c.progD = progD; _hudEls.prog.style.display = progD; }
+    if (cps.length > 1 && _hudEls.progFill) {
+      var progPct = Math.round(100 * Math.max(0, game.cp + 1) / cps.length);
+      if (c.progPct !== progPct) {
+        c.progPct = progPct;
+        _hudEls.progFill.style.width = progPct + "%";
+      }
+    }
+  }
   if (_hudEls.sw) {
     var swD = game.showScore ? "" : "none";
     if (c.swD !== swD) { c.swD = swD; _hudEls.sw.style.display = swD; }
@@ -6287,6 +6379,8 @@ function farmUpdateHud(){
   }
   if (hc && hc.style.display !== "none")
     hc.style.display = "none"; // no timer/health bar while farming
+  var _hp = $("hudProgress");
+  if (_hp && _hp.style.display !== "none") _hp.style.display = "none";
   if (hud.style.display !== "flex") hud.style.display = "flex";
   if (cache.coins !== farmState.coins && _farmHudEls.coins) {
     _farmHudEls.coins.innerHTML = gvIcon("coin","sm") + " " + farmState.coins;
@@ -7444,6 +7538,20 @@ function doAction(action, opts, src, obj){
       if (obj) obj._collected = true;
    toast(opts.message || ("Healed! Lives: "+ game.lives));
     } // at full lives the heal object stays for later
+  } else if (action === "kill") {
+    /* Hazard death (lava/spike/crush/hammer): respawn at last
+       checkpoint, count as a fall/death, brief invulnerability. */
+    if (game.invuln > 0) return;
+    game.falls++;
+    gvSfx("lose", {});
+    toast(opts.message || "Ouch! Back to checkpoint");
+    respawn();
+    game.invuln = 1.5;
+    recordProgress();
+  } else if (action === "spring") {
+    game.vy = gvSpringVy(opts.amount);
+    game.grounded = false; game.coyote = 0;
+    gvSfx("jump", {});
   } else if (action === "win") win(opts.message);
   else if (action === "lose") lose(opts.message);
   else if (action === "teleport") { if (game.teleCd <= 0) doTeleport(opts.target); }
@@ -7461,18 +7569,26 @@ function stepObjectLogic(){
   var pMinZ = game.z - P.half, pMaxZ = game.z + P.half;
   for (var i = 0; i < objs.length; i++) {
     var o = objs[i];
-    if (o._collected || !o.logic) { o._inside = false; continue; }
+    if (o._collected || !o.logic || o._cycleState === 0) {
+      o._inside = false; continue; }
     if (!o._pos || Math.abs(o._pos.x - game.x) > 6
         || Math.abs(o._pos.z - game.z) > 6) {
       o._inside = false; continue;
     }
-    var c = Math.abs(Math.cos(o._pos.rotY)), sn = Math.abs(Math.sin(o._pos.rotY));
-    var hx = (c * o.sx + sn * o.sz) / 2, hz = (sn * o.sx + c * o.sz) / 2;
-    var touching = pMinX - 0.18 < o._pos.x + hx && pMaxX + 0.18 > o._pos.x - hx
-      && pMinY - 0.18 < o._pos.y + o.sy / 2 && pMaxY + 0.18 > o._pos.y - o.sy / 2
-      && pMinZ - 0.18 < o._pos.z + hz && pMaxZ + 0.18 > o._pos.z - hz;
+    /* Overlap in object-local space: a long spinning bar must kill
+       only where the bar actually is, not in its whole rotated
+       AABB square (unfair deaths at 45 degrees). */
+    var dxl = game.x - o._pos.x, dzl = game.z - o._pos.z;
+    var cy2 = Math.cos(o._pos.rotY), sy2 = Math.sin(o._pos.rotY);
+    var lx = dxl * cy2 - dzl * sy2, lz = dxl * sy2 + dzl * cy2;
+    var touching = Math.abs(lx) < o.sx / 2 + P.half + 0.10
+      && Math.abs(lz) < o.sz / 2 + P.half + 0.10
+      && pMinY - 0.10 < o._pos.y + o.sy / 2
+      && pMaxY + 0.10 > o._pos.y - o.sy / 2;
     var act = o._act || String(o.logic.onTouch || "none").toLowerCase();
-    if (touching && act !== "none" && (act === "damage" || !o._inside))
+    if (touching && act !== "none"
+        && (act === "damage" || act === "kill" || act === "spring"
+          || !o._inside))
       doAction(act, o.logic, o._pos, o);
     o._inside = touching;
     if (game.won || game.lost) return;
@@ -7614,6 +7730,7 @@ function respawn(){
   game.x = at.x; game.y = at.y + 0.05; game.z = at.z;
   game.vx = 0; game.vy = 0; game.vz = 0; game.groundY = at.y;
   game.pose = "stand"; game.sitT = 0; game.lieT = 0; syncPoseButtons();
+  game.invuln = Math.max(game.invuln || 0, 1.2); // brief post-respawn safety
   // Face the next checkpoint (or finish) so the player sees the way on.
   var target = cps[game.cp + 1] || scene.finish;
   if (target) { game.yaw = Math.atan2(target.x - game.x, target.z - game.z); cam.yaw = game.yaw; }
@@ -8228,7 +8345,29 @@ function step(dt){
     game.vy = P.jump; game.grounded = false; game.coyote = 0; game.jumpBuf = 0;
     gvSfx("jump", {});
   }
-  game.vy -= P.grav * dt;
+  /* Climbing (game-declared climb/ladder objects): overlapping one
+     and pushing forward/jump lifts the player at a steady rate;
+     no gravity while on it, jump at the top exits onto the ledge.
+     Engine movement stays platform-controlled. */
+  game.climbing = false;
+  var _climbObjs = scene._climbObjs || [];
+  for (var _ci = 0; _ci < _climbObjs.length; _ci++) {
+    var _co = _climbObjs[_ci];
+    if (!_co._pos || _co._cycleState === 0) continue;
+    if (Math.abs(game.x - _co._pos.x) < _co.sx / 2 + P.half + 0.15
+        && Math.abs(game.z - _co._pos.z) < _co.sz / 2 + P.half + 0.35
+        && game.y + P.height > _co._pos.y - _co.sy / 2
+        && game.y < _co._pos.y + _co.sy / 2 - 0.15) {
+      var _cv = gvClimbVy(iy, keys.jump);
+      if (_cv !== 0 || !game.grounded) {
+        game.climbing = true;
+        game.vy = _cv;
+        game.vx *= 0.55; game.vz *= 0.55;
+        break;
+      }
+    }
+  }
+  if (!game.climbing) game.vy -= P.grav * dt;
   if (game.vy < -26) game.vy = -26;
 
   var plats = nearby(40);
@@ -8239,7 +8378,7 @@ function step(dt){
     : (scene._objIdxAll || _objs.map(function(_, i){ return i; }));
   for (var oi2 = 0; oi2 < _solidIdx.length; oi2++) {
     var so = _objs[_solidIdx[oi2]];
-    if (!so.solid || so._collected) continue;
+    if (!so.solid || so._collected || so._cycleState === 0) continue;
     if (Math.abs(so._pos.x - game.x) > 40 || Math.abs(so._pos.z - game.z) > 40) continue;
     var _bc = Math.abs(Math.cos(so._pos.rotY)),
         _bs = Math.abs(Math.sin(so._pos.rotY));
@@ -8308,14 +8447,41 @@ function step(dt){
     game.grounded = true; game.groundY = bestTop; game.groundObj = bestObj;
   }
   game.coyote = game.grounded ? 0.1 : Math.max(0, game.coyote - dt);
+  /* Crumbling platforms: standing on one starts its timer; it
+     shakes (warning state), drops away, then reforms. */
+  var _cyc = scene._cycleObjs || [];
+  for (var _qi = 0; _qi < _cyc.length; _qi++) {
+    var _qo = _cyc[_qi];
+    if (!_qo.crumble) continue;
+    if (game.grounded && game.groundObj === _qo) {
+      _qo._crumbleT += dt;
+      if (_qo._crumbleT >= 0.85) {
+        _qo._goneUntil = game.animClock + 2.6;
+        _qo._crumbleT = 0; _qo._cycleState = 0;
+        game.grounded = false; game.groundObj = null;
+      }
+    } else if (game.animClock >= (_qo._goneUntil || 0)) {
+      _qo._crumbleT = Math.max(0, _qo._crumbleT - dt * 2);
+    }
+  }
 
   var cps = checkpoints(), prevCp = game.cp;
   for (i = 0; i < cps.length; i++) {
     if (i > game.cp && Math.hypot(game.x - cps[i].x, game.z - cps[i].z) < 3.2
         && Math.abs(game.y - cps[i].y) < 3) game.cp = i;
   }
-  if (game.cp > prevCp) recordProgress();
-  if (game.y < scene._voidY - 4 || game.y < game.groundY - 35) { game.falls++; respawn(); }
+  if (game.cp > prevCp) {
+    recordProgress();
+    var _stg = gvStageIndex(scene.stages, game.cp);
+    var _stgName = _stg >= 0 && scene.stages[_stg]
+      ? scene.stages[_stg].name : null;
+    toast("Checkpoint activated!" + (_stgName ? " " + _stgName : "")
+      + " (" + (game.cp + 1) + "/" + cps.length + ")");
+    gvSfx("collect", {});
+  }
+  if (game.y < scene._voidY - 4 || game.y < game.groundY - 35) {
+    game.falls++; gvSfx("lose", {}); respawn(); recordProgress();
+  }
   var f = scene.finish, rules = scene._rules;
   if (f && (!rules || rules.winCondition === "finish")
       && Math.abs(game.x - f.x) < f.w / 2 && Math.abs(game.z - f.z) < f.d / 2
@@ -9644,6 +9810,127 @@ function drawObject(o){
       oCyl(-sx*0.42, -sy/2 + 0.34, sz/2 + 0.55, 0.34, 0.34, 0.55, fixedCol("#facc15"));
       oCyl(sx*0.44, -sy/2 + 0.34, sz/2 + 0.55, 0.34, 0.34, 0.55, fixedCol("#eab308"));
       break; }
+    case "island": {
+      /* Floating island: bright top slab + rim + tapered rock
+         underside. color = top, color2 = underside. Local top at
+         +sy/2 so the scene places it flush under a platform top. */
+      var topC = objCol(o, "#4ade80");
+      var underC = o.color2 ? hexCol(o.color2, 1) : objCol(o, "#4ade80", 0.55);
+      var rimC = o.color2 ? hexCol(o.color2, 1.25) : objCol(o, "#4ade80", 0.8);
+      curTex = o._texId != null ? o._texId : gvTexId(o.texture);
+      oBox(0, sy/2 - 0.16, 0, sx, 0.34, sz, topC);
+      curTex = 0;
+      oBox(0, sy/2 - 0.42, 0, sx*1.02, 0.20, sz*1.02, rimC);
+      oCyl(0, sy/2 - 0.85, 0, sx*0.46, sz*0.46, 0.7, underC, 10);
+      /* inverted tapered cone: apex down */
+      var segI = lodSeg(10), ttI = trigTable(segI);
+      for (var ji = 0; ji < segI; ji++) {
+        triLocal(sx*0.42*ttI.s[ji], sy/2 - 1.18, sz*0.42*ttI.c[ji],
+                 sx*0.42*ttI.s[ji+1], sy/2 - 1.18, sz*0.42*ttI.c[ji+1],
+                 0, -sy/2, 0, underC);
+      }
+      oSph(sx*0.30, sy/2 - 1.05, sz*0.22, sx*0.10, 0.28, sz*0.10,
+           underC, 8);
+      oSph(-sx*0.32, sy/2 - 0.95, -sz*0.20, sx*0.09, 0.24, sz*0.09,
+           rimC, 8);
+      break; }
+    case "spike": {
+      var baseC = o.color2 ? hexCol(o.color2, 1) : fixedCol("#334155");
+      oBox(0, -sy/2 + 0.09, 0, sx, 0.18, sz, baseC);
+      var nx = Math.max(1, Math.round(sx / 0.55));
+      var nz = Math.max(1, Math.round(sz / 0.55));
+      main = objCol(o, "#e2e8f0");
+      for (var ix2 = 0; ix2 < nx; ix2++)
+        for (var iz2 = 0; iz2 < nz; iz2++)
+          oCone((ix2 - (nx-1)/2) * (sx/Math.max(1,nx)),
+                -sy/2 + 0.18 + (sy-0.18)/2,
+                (iz2 - (nz-1)/2) * (sz/Math.max(1,nz)),
+                Math.min(0.24, sx/nx*0.42), Math.min(0.24, sz/nz*0.42),
+                sy - 0.18, main, 7);
+      break; }
+    case "hammer": {
+      /* Swinging hammer: _pos is the head; arm reaches to the pivot
+         (animation.distance above, opposite the swing angle). */
+      var armLen = o.animation ? Math.abs(o.animation.distance || 3) : 3;
+      var angH = pos.swing || 0;
+      var pivY = Math.cos(angH) * armLen, pivZ = -Math.sin(angH) * armLen;
+      cSegTaper([0, 0, 0], [0, pivY, pivZ], 0.09,
+        fixedCol("#78716c"), 0.07);
+      oSph(0, pivY, pivZ, 0.30, 0.30, 0.30, fixedCol("#44403c"), 10);
+      main = objCol(o, "#dc2626");
+      oBox(0, 0, 0, sx, sy, sz, main, angH);
+      oBox(0, 0, sz/2 + 0.03, sx*0.82, sy*0.62, 0.06,
+        o.color2 ? hexCol(o.color2, 1) : fixedCol("#facc15"), angH);
+      oBox(0, 0, -sz/2 - 0.03, sx*0.82, sy*0.62, 0.06,
+        o.color2 ? hexCol(o.color2, 1) : fixedCol("#facc15"), angH);
+      break; }
+    case "crystal": {
+      main = objCol(o, "#38bdf8");
+      curTex = 10; // emissive
+      oCone(0, sy*0.18, 0, sx/2, sz/2, sy*0.72, main, 6);
+      var segC = lodSeg(6), ttC = trigTable(segC);
+      for (var jc = 0; jc < segC; jc++)
+        triLocal(sx/2*ttC.s[jc], -sy*0.18, sz/2*ttC.c[jc],
+                 sx/2*ttC.s[jc+1], -sy*0.18, sz/2*ttC.c[jc+1],
+                 0, -sy/2, 0, main);
+      oCone(sx*0.42, -sy*0.22, sz*0.18, sx*0.24, sz*0.24, sy*0.42,
+        objCol(o, "#38bdf8", 0.8), 6);
+      oCone(-sx*0.40, -sy*0.30, -sz*0.14, sx*0.20, sz*0.20, sy*0.34,
+        objCol(o, "#38bdf8", 1.15), 6);
+      curTex = 0;
+      break; }
+    case "cloud": {
+      main = objCol(o, "#ffffff");
+      oSph(0, 0, 0, sx*0.42, sy*0.42, sz*0.42, main, 11);
+      oSph(-sx*0.34, -sy*0.10, sz*0.08, sx*0.30, sy*0.34, sz*0.34,
+        objCol(o, "#ffffff", 0.94), 10);
+      oSph(sx*0.34, -sy*0.08, -sz*0.06, sx*0.32, sy*0.36, sz*0.36,
+        objCol(o, "#ffffff", 1.0), 10);
+      oSph(sx*0.10, sy*0.24, sz*0.10, sx*0.28, sy*0.32, sz*0.30,
+        main, 10);
+      break; }
+    case "ladder": {
+      var railC = objCol(o, "#b45309");
+      oBox(-sx/2 + 0.07, 0, 0, 0.14, sy, sz, railC);
+      oBox(sx/2 - 0.07, 0, 0, 0.14, sy, sz, railC);
+      var rungs = Math.max(2, Math.floor(sy / 0.55));
+      for (var ir = 0; ir < rungs; ir++)
+        oBox(0, -sy/2 + (ir + 0.5) * sy / rungs, 0, sx - 0.1, 0.11,
+          sz*0.8, o.color2 ? hexCol(o.color2, 1) : fixedCol("#f59e0b"));
+      break; }
+    case "spring": {
+      oCyl(0, -sy/2 + 0.10, 0, sx/2, sz/2, 0.20, fixedCol("#334155"), 14);
+      oCyl(0, -sy/2 + 0.32, 0, sx*0.30, sz*0.30, 0.26,
+        fixedCol("#94a3b8"), 10);
+      curTex = 9;
+      oCyl(0, sy/2 - 0.11, 0, sx/2, sz/2, 0.22, objCol(o, "#f43f5e"), 14);
+      curTex = 0;
+      oSph(0, sy/2 + 0.02, 0, sx*0.20, 0.07, sz*0.20,
+        fixedCol("#ffffff"), 10);
+      break; }
+    case "gate": {
+      main = objCol(o, "#facc15");
+      var accG = o.color2 ? hexCol(o.color2, 1) : fixedCol("#a855f7");
+      oBox(-sx/2 + 0.22, 0, 0, 0.44, sy, sz, main);
+      oBox(sx/2 - 0.22, 0, 0, 0.44, sy, sz, main);
+      oBox(0, sy/2 - 0.28, 0, sx + 0.5, 0.56, sz + 0.15, main);
+      oBox(0, sy/2 - 0.72, 0, sx*0.72, 0.34, sz + 0.22, accG);
+      oSph(-sx/2 + 0.22, sy/2 + 0.18, 0, 0.34, 0.34, 0.34, accG, 10);
+      oSph(sx/2 - 0.22, sy/2 + 0.18, 0, 0.34, 0.34, 0.34, accG, 10);
+      curTex = 10;
+      oCone(0, sy/2 + 0.35, 0, 0.30, 0.30, 0.85, accG, 6);
+      curTex = 0;
+      break; }
+    case "balloon": {
+      main = objCol(o, "#f43f5e");
+      oSph(0, sy*0.22, 0, sx/2, sy*0.34, sz/2, main, 12);
+      oSph(0, sy*0.22, 0, sx*0.30, sy*0.35, sz*0.52,
+        o.color2 ? hexCol(o.color2, 1) : fixedCol("#ffffff"), 10);
+      cSegTaper([0, -sy*0.10, 0], [0, -sy*0.34, 0], 0.035,
+        fixedCol("#78716c"), 0.035);
+      oBox(0, -sy*0.44, 0, sx*0.42, sy*0.16, sz*0.42,
+        fixedCol("#b45309"));
+      break; }
     default: oBox(0,0,0, sx, sy, sz, objCol(o,"#4a6fd6")); break; // box
   }
   curTex = 0;
@@ -9652,9 +9939,12 @@ function isStaticObj(o){
   if (o._collected) return false;
   if (o._staticBase != null) return o._staticBase;
   if (o.type === "npc" || o.type === "enemy") return false;
+  if (o.cycle || o.crumble || o.climb) return false;
   var a = o.animation;
   if (a && String(a.kind || "none").toLowerCase() !== "none") return false;
-  if (o.logic && o.logic.onTouch === "collect") return false;
+  if (o.logic && (o.logic.onTouch === "collect"
+      || o.logic.onTouch === "kill"
+      || o.logic.onTouch === "spring")) return false;
   return true;
 }
 function lodFor(o, dist){ // hysteresis bands: no visible popping
@@ -9697,6 +9987,9 @@ function drawObjects(){ // dynamic objects only; static ones are in the merged m
   for (var i = 0; i < objs.length; i++) {
     var o = objs[i];
     if (o._collected || o._grouped || isStaticObj(o)) continue;
+    if (o._cycleState === 0) continue; // timed platform is gone
+    if (o._cycleState === 2
+        && Math.floor(game.animClock * 7) % 2 === 0) continue; // warning blink
     var pos = o._pos || gvAnimPos(o, game.animClock);
     var _dx = pos.x - game.x, _dz = pos.z - game.z;
     var _d2 = _dx * _dx + _dz * _dz;
@@ -9868,14 +10161,14 @@ function buildStaticCache(){
     while (job.idx < objs.length) {
       var o2 = objs[job.idx++];
       o2._grouped = false;
-      if (o2._collected || isStaticObj(o2)) continue;
+      if (o2._collected || isStaticObj(o2) || o2.cycle || o2.crumble) continue;
       var a2 = o2.animation;
       if (!a2 || o2.type === "npc" || o2.type === "enemy") continue;
       var kind = o2._animKind || String(a2.kind || "").toLowerCase();
       if (kind !== "bob" && kind !== "move" && kind !== "bounce") continue;
       if (o2.logic && o2.logic.onTouch === "collect") continue;
       var gk = kind + "|" + (a2.axis || "x") + "|" + a2.distance
-        + "|" + a2.speed;
+        + "|" + a2.speed + "|" + (a2.phase || 0); // phase: visual must match collision
       if (!job.groups[gk]) { job.groups[gk] = {
         data:new Float32Array(1 << 15), n:0, sample:o2, buf:null,
         count:0, minX:1e9, maxX:-1e9, minY:1e9, maxY:-1e9,
@@ -11598,9 +11891,30 @@ function drawInner(dt){
     var cp = cps[i];
     var _cpdx = cp.x - game.x, _cpdz = cp.z - game.z, _cpr = drawDist();
     if (_cpdx * _cpdx + _cpdz * _cpdz > _cpr * _cpr) continue;
+    var _cpActive = i <= game.cp;
+    var _cpCol = _cpActive ? [0.13, 0.85, 0.45, 1]
+      : [0.35, 0.65, 1.0, 1];
+    /* Glowing ring on the round checkpoint platform. */
+    curTex = _cpActive ? 9 : 10;
+    setCT(cp.x, cp.y + 0.07, cp.z, 0, 1, 1, 0);
+    oCyl(0, 0, 0, 1.55, 1.55, 0.10, _cpCol, 20);
+    curTex = 0;
+    oCyl(0, 0.03, 0, 1.18, 1.18, 0.08,
+      _cpActive ? [0.85, 1.0, 0.9, 1] : [0.75, 0.85, 1.0, 1], 18);
     pushBox(cp.x, cp.y + 1.6, cp.z, 0.12, 3.2, 0.12, _colWhite, 0, 0);
     pushBox(cp.x + 0.55, cp.y + 2.85, cp.z, 1.1, 0.65, 0.06,
-      i <= game.cp ? _colGold : _colGrey, 0, 0);
+      _cpActive ? _colGold : _colGrey, 0, 0);
+    /* Floating crystal above, bobbing; green when active. */
+    var _bob = Math.sin(game.animClock * 2.2 + i * 1.7) * 0.16;
+    setCT(cp.x, cp.y + 3.85 + _bob, cp.z, game.animClock * 0.9, 1, 1, 0);
+    curTex = 10;
+    oCone(0, 0.22, 0, 0.34, 0.34, 0.72, _cpCol, 6);
+    var _segCp = 6, _ttCp = trigTable(_segCp);
+    for (var _jc = 0; _jc < _segCp; _jc++)
+      triLocal(0.34*_ttCp.s[_jc], -0.14, 0.34*_ttCp.c[_jc],
+               0.34*_ttCp.s[_jc+1], -0.14, 0.34*_ttCp.c[_jc+1],
+               0, -0.62, 0, _cpCol);
+    curTex = 0;
   }
   lodScale = qualityProfile(gameSettings.quality).charSeg; // hero max detail (Ultra denser)
   drawCharacter();
