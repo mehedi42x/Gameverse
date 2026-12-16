@@ -195,7 +195,7 @@ input:focus{border-color:var(--vio)}
 
 /* Owner reference control icons: exact cropped glass/blue-rim artwork.
    Button positions/sizes unchanged; artwork fills each 64px button. */
-.ctrlIcon{position:absolute;inset:0;width:100%;height:100%;display:block;border-radius:50%;pointer-events:none;user-select:none;-webkit-user-drag:none}
+.ctrlIcon{position:absolute;inset:0;width:100%;height:100%;display:block;border-radius:50%;pointer-events:none;user-select:none;-webkit-user-drag:none;opacity:.55;mix-blend-mode:screen;background:transparent}
 .touch button,#btnSprint,#farmInteractBtn{background:transparent;border:0;box-shadow:0 8px 20px rgba(2,6,23,.35)}
 .touch button:active,#btnSprint:active,#farmInteractBtn:active{background:transparent;box-shadow:0 3px 10px rgba(2,6,23,.4),0 0 18px rgba(125,211,252,.75)}
 #btnSprint.on,.touch button.poseBtn.on{background:transparent;box-shadow:0 0 0 3px rgba(253,224,71,.9),0 0 24px rgba(253,224,71,.55)}
@@ -636,7 +636,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
   <div id="farmPanelBody"></div>
  </div></div>
  <div id="joyBase"><img class="ctrlIcon" src="assets/controls/joystick.webp" alt="" /><div id="joyKnob"></div></div>
- <button id="farmInteractBtn" aria-label="Interact"><img class="ctrlIcon" src="assets/controls/action-fist.webp" alt="" /></button>
+ <button id="farmInteractBtn" aria-label="Interact"></button>
  <div id="btnEditOverlay"><div id="btnEditHint">Drag buttons · tap to select</div><div id="btnEditBar"><span id="btnEditName">Jump</span><input type="range" id="btnSizeRange" min="70" max="140" step="5" value="100" aria-label="Button size" /><b id="btnSizeVal">100%</b><label><input type="checkbox" id="btnSizeAll" /> All</label><button class="ghost" id="btnResetBtn">Reset</button><button id="btnDoneBtn">Done</button></div></div>
  <button id="btnSprint" aria-label="Run" aria-pressed="false"><img class="ctrlIcon" src="assets/controls/run.webp" alt="" /></button>
  <div class="touch"><button class="poseBtn" id="btnLie" aria-label="Lie down"><img class="ctrlIcon" src="assets/controls/lie.webp" alt="" /></button><button id="btnJump" aria-label="Jump"><img class="ctrlIcon" src="assets/controls/jump.webp" alt="" /></button><button class="poseBtn" id="btnSit" aria-label="Sit"><img class="ctrlIcon" src="assets/controls/sit.webp" alt="" /></button></div>
@@ -688,7 +688,7 @@ setTimeout(function(){
 
 /* Build stamp: shown in Settings so the owner can verify the phone
    really installed the new APK (versionCode also bumps per CI run). */
-var GV_BUILD = "2026-12-16 game-actions";
+var GV_BUILD = "2026-12-16 collect-glass";
 window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
@@ -6621,7 +6621,7 @@ function farmTargetContext(near, now){
       tags["planted.unwatered"] = true;
       if (serverPlot) tags["planted.unwatered.server"] = true;
     }
-    if (farmReady(ps, crop, now)) tags.ready = true;
+    if (farmReady(ps, crop, now)) { tags.ready = true; delete tags["planted.unwatered"]; delete tags["planted.unwatered.server"]; }
     tags.growing = true;
     ctx.pct = Math.floor(farmProgress(ps, crop, now) * 100);
   }
@@ -6681,7 +6681,7 @@ function farmUpdatePrompt(){
   if (!act) { if (btn.style.display !== "none") btn.style.display = "none"; return; }
   var key = (act.icon || act.glyph) + "|" + act.badge + "|" + act.label;
   if (key !== _farmPromptLabel) {
-    btn.innerHTML = '<img class="ctrlIcon" src="assets/controls/action-fist.webp" alt="" />' + (act.icon
+    btn.innerHTML = (act.icon
       ? '<img src="assets/icons/' + act.icon + '.png" alt="" />'
       : '<span class="actGlyph">' + act.glyph + "</span>")
       + (act.badge ? '<span class="actBadge">' + act.badge + "</span>" : "");
