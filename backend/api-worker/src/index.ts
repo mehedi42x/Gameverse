@@ -515,14 +515,22 @@ export const SCENE_OBJECT_TYPES = [
   "coin", "star", "npc", "enemy", "door", "sign",
   // Farming (scene.farming): crop plot, seed shop, produce market, barn.
   "plot", "shop", "market", "barn",
+  // Parkour / platformer building blocks (generic, game-declared):
+  // floating island, spike hazard, swinging hammer, crystal, cloud,
+  // climbable ladder, spring pad, arch gate, balloon.
+  "island", "spike", "hammer", "crystal", "cloud", "ladder", "spring",
+  "gate", "balloon",
 ] as const;
 export const SCENE_OBJECT_TEXTURES = [
   "none", "grass", "brick", "wood", "stone", "metal", "water", "lava", "checker",
 ] as const;
-export const SCENE_ANIMATION_KINDS = ["none", "spin", "bob", "move", "bounce"] as const;
+export const SCENE_ANIMATION_KINDS = ["none", "spin", "bob", "move", "bounce", "swing"] as const;
 export const SCENE_ANIMATION_AXES = ["x", "y", "z"] as const;
 export const SCENE_LOGIC_ACTIONS = [
   "none", "collect", "damage", "heal", "win", "lose", "teleport", "message",
+  // kill: hazard death -> respawn at last checkpoint.
+  // spring: launch pad, amount = launch velocity.
+  "kill", "spring",
 ] as const;
 export const SCENE_WIN_CONDITIONS = ["finish", "collect_all", "reach_score"] as const;
 
@@ -677,6 +685,31 @@ function validateSceneObjects(objects: unknown): string | null {
     if (o.solid !== undefined && typeof o.solid !== "boolean") {
       return `${at}.solid must be a boolean`;
     }
+    if (o.color2 !== undefined
+      && (typeof o.color2 !== "string" || o.color2.length < 1 || o.color2.length > 32)) {
+      return `${at}.color2 must be a string of at most 32 characters (use hex, e.g. "#7c4a21")`;
+    }
+    // Timed/disappearing platform or gate: solid+visible for `on`
+    // seconds of every `period`, with a warning blink before it goes.
+    if (o.cycle !== undefined) {
+      if (!isRecord(o.cycle)) return `${at}.cycle must be an object {period, on, phase?}`;
+      const cy = o.cycle;
+      if (!isNum(cy.period) || cy.period < 0.5 || cy.period > 120) {
+        return `${at}.cycle.period must be a finite number within 0.5-120`;
+      }
+      if (!isNum(cy.on) || cy.on < 0.2 || cy.on >= cy.period) {
+        return `${at}.cycle.on must be a finite number within 0.2 and below cycle.period`;
+      }
+      if (cy.phase !== undefined && (!isNum(cy.phase) || !bounded(cy.phase, 10000))) {
+        return `${at}.cycle.phase must be a finite number within ±10000`;
+      }
+    }
+    if (o.crumble !== undefined && typeof o.crumble !== "boolean") {
+      return `${at}.crumble must be a boolean`;
+    }
+    if (o.climb !== undefined && typeof o.climb !== "boolean") {
+      return `${at}.climb must be a boolean`;
+    }
     if (o.animation !== undefined) {
       if (!isRecord(o.animation)) return `${at}.animation must be an object`;
       const a = o.animation;
@@ -695,6 +728,13 @@ function validateSceneObjects(objects: unknown): string | null {
       }
       if (a.speed !== undefined && (!isNum(a.speed) || !bounded(a.speed, 10000))) {
         return `${at}.animation.speed must be a finite number within ±10000`;
+      }
+      if (a.phase !== undefined && (!isNum(a.phase) || !bounded(a.phase, 10000))) {
+        return `${at}.animation.phase must be a finite number within ±10000`;
+      }
+      if (a.amplitude !== undefined
+        && (!isNum(a.amplitude) || a.amplitude < 0 || a.amplitude > 3.2)) {
+        return `${at}.animation.amplitude must be a finite number within 0-3.2 (radians, swing)`;
       }
     }
     if (o.logic !== undefined) {
@@ -1058,6 +1098,28 @@ function validateSceneBounds(bounds: unknown): string | null {
   return null;
 }
 
+/** Validate scene.stages: ordered stage metadata for HUD/checkpoints. */
+function validateSceneStages(stages: unknown): string | null {
+  if (stages === undefined) return null;
+  if (!Array.isArray(stages) || stages.length > 64) {
+    return "scene.stages must be an array of at most 64 stages";
+  }
+  for (const [i, raw] of stages.entries()) {
+    const at = `scene.stages[${i}]`;
+    if (!isRecord(raw)) return `${at} must be an object {name, fromCheckpoint?}`;
+    if (typeof raw.name !== "string" || raw.name.length < 1 || raw.name.length > 80) {
+      return `${at}.name must be a string of 1-80 characters`;
+    }
+    if (raw.fromCheckpoint !== undefined
+      && (!Number.isInteger(raw.fromCheckpoint)
+        || (raw.fromCheckpoint as number) < -1
+        || (raw.fromCheckpoint as number) > 200)) {
+      return `${at}.fromCheckpoint must be an integer within -1..200`;
+    }
+  }
+  return null;
+}
+
 export function validateScene(scene: unknown): string | null {
   if (typeof scene !== "object" || scene === null || Array.isArray(scene)) {
     return "scene must be an object";
@@ -1134,7 +1196,8 @@ export function validateScene(scene: unknown): string | null {
     return "scene.voidY must be a finite number";
   }
   // v4 additions (validated whenever present — see note above).
-  return validateSceneInteractions(o.interactions)
+  return validateSceneStages(o.stages)
+    ?? validateSceneInteractions(o.interactions)
     ?? validateSceneBounds(o.bounds)
     ?? validateSceneSky(o.sky)
     ?? validateSceneObjects(o.objects)
