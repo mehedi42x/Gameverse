@@ -620,6 +620,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
   <div class="pHead"><h3><img class="gvIcon " src="assets/icons/settings.png" alt="" /> Settings</h3><span class="setHeadBtns"><button class="leaveBtn" id="leaveBtn" aria-label="Leave game" title="Leave game"><img src="assets/icons/leave.webp" alt="" /></button><button class="popClose" id="settingsClose" aria-label="Close settings">✕</button></span></div>
   <div class="setRow"><span>Graphics</span><select id="qualitySel"><option value="low">Low</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
   <div class="setRow"><span>Camera zoom</span><span style="display:flex;align-items:center;gap:8px"><input type="range" id="zoomRange" min="33" max="133" step="1" /><b id="zoomVal" style="min-width:44px;text-align:right">100%</b></span></div>
+  <div class="setRow"><span>Camera sensitivity</span><span style="display:flex;align-items:center;gap:8px"><input type="range" id="sensRange" min="20" max="300" step="5" aria-label="Camera sensitivity" /><b id="sensVal" style="min-width:44px;text-align:right">100%</b></span></div>
   <div class="setRow"><span>Camera follow</span><button class="setSwitch" id="autoCamToggle" aria-label="Toggle camera follow"></button></div>
   <div class="setRow"><span>Sound</span><button class="setSwitch" id="soundToggle" aria-label="Toggle sound"></button></div>
   <div class="setRow"><span>Volume</span><span style="display:flex;align-items:center;gap:8px"><input type="range" id="volumeRange" min="0" max="100" step="5" /><b id="volumeVal" style="min-width:44px;text-align:right">80%</b></span></div>
@@ -686,7 +687,7 @@ setTimeout(function(){
 
 /* Build stamp: shown in Settings so the owner can verify the phone
    really installed the new APK (versionCode also bumps per CI run). */
-var GV_BUILD = "2026-12-16 zoom-default";
+var GV_BUILD = "2026-12-16 store-copy";
 window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
@@ -2075,6 +2076,15 @@ function centerDotToggleRow(){
    + '<span class="small">Small dot at screen middle in all games</span></span>'
    + '<button class="switch' + (gvCenterDotOn() ? " on" : "") + '" data-center-dot aria-label="Toggle center dot"></button></div>';
 }
+function cameraSensRow(){
+  var pct = gvSensPct((gameSettings.sens || 1) * 100);
+  return '<div class="row"><span class="tt"><b>Camera sensitivity</b>'
+   + '<span class="small">Camera movement speed in all games</span></span>'
+   + '<span style="display:flex;align-items:center;gap:8px">'
+   + '<input type="range" min="20" max="300" step="5" value="' + pct
+   + '" data-sens-range aria-label="Camera sensitivity" />'
+   + '<b data-sens-val style="min-width:44px;text-align:right">' + pct + '%</b></span></div>';
+}
 function openSetting(key){
   var d = $("settingsDetail"), html = "";
   if (key === "account") html = '<div class="card"><b>Account</b><p class="muted" style="margin-top:8px">Username: ' + esc(username()) +
@@ -2084,7 +2094,7 @@ function openSetting(key){
     : '<div class="card"><b>Security / MFA</b><p class="muted" style="margin-top:8px">Log in to manage two-factor authentication.</p></div>';
   else if (key === "privacy") html = '<div class="card" style="padding:6px 18px">' + toggleRow("online","Show online status","Friends can see when you play") + toggleRow("mic","Microphone","Ask before using mic in voice chat") + '</div>';
   else if (key === "notifications") html = '<div class="card" style="padding:6px 18px">' + pushToggleRow() + toggleRow("notif_promo","Offers & events","In-app offers and special events") + '</div>';
-  else if (key === "appearance") html = '<div class="card" style="padding:6px 18px">' + toggleRow("dark","Dark theme","GameVerse purple dark theme") + toggleRow("quality","High quality graphics","Smoother 3D rendering") + centerDotToggleRow() + '</div>';
+  else if (key === "appearance") html = '<div class="card" style="padding:6px 18px">' + toggleRow("dark","Dark theme","GameVerse purple dark theme") + toggleRow("quality","High quality graphics","Smoother 3D rendering") + centerDotToggleRow() + cameraSensRow() + '</div>';
   else if (key === "help") html = '<div class="card"><b>Help & Support</b><p class="muted" style="margin-top:8px">Visit the GameVerse website Help page, or report an issue to the platform team.</p><button class="btn outline" onclick="window.open(WEBSITE,\'_blank\')">Open website</button></div>';
   else html = '<div class="card"><b>About GameVerse</b><p class="muted" style="margin-top:8px">Your World. Your Games.<br/>App Version 1.0.0<br/>Every game is deployed by a developer account — the app has no built-in games.</p></div>';
   d.innerHTML = html;
@@ -2097,6 +2107,12 @@ function openSetting(key){
     el.onclick = function(){ gameSettings.centerDot = !gvCenterDotOn();
       saveGameSettings(); el.classList.toggle("on", gvCenterDotOn());
       syncGameSettingsUI(); gvSyncCenterDot(); }; });
+  Array.prototype.forEach.call(d.querySelectorAll("[data-sens-range]"), function(el){
+    el.oninput = function(){ gameSettings.sens = gvCamSens(el.value);
+      saveGameSettings();
+      var v = d.querySelector("[data-sens-val]");
+      if (v) v.textContent = gvSensPct(el.value) + "%";
+      syncGameSettingsUI(); }; });
   d.scrollIntoView({ behavior:"smooth" });
 }
 /* Wiring */
@@ -2490,6 +2506,10 @@ function syncGameSettingsUI(){
   gameSettings.zoomPct = gvZoomPct(gameSettings.zoomPct);
   var zr = $("zoomRange"); if (zr) zr.value = gameSettings.zoomPct;
   var zv = $("zoomVal"); if (zv) zv.textContent = gameSettings.zoomPct + "%";
+  var sr = $("sensRange");
+  if (sr) sr.value = gvSensPct((gameSettings.sens || 1) * 100);
+  var sv = $("sensVal");
+  if (sv) sv.textContent = gvSensPct((gameSettings.sens || 1) * 100) + "%";
   var ac = $("autoCamToggle");
   if (ac) ac.classList.toggle("on", gameSettings.autoCam === true);
   var st = $("soundToggle");
@@ -2561,6 +2581,9 @@ $("chatInput").addEventListener("keydown", function(e){
 addChatMsg("<b>GameVerse:</b> Welcome!");
 $("zoomRange").oninput = function(){ gameSettings.zoomPct = gvZoomPct(this.value);
   $("zoomVal").textContent = gameSettings.zoomPct + "%"; saveGameSettings(); };
+if ($("sensRange")) $("sensRange").oninput = function(){
+  gameSettings.sens = gvCamSens(this.value);
+  $("sensVal").textContent = gvSensPct(this.value) + "%"; saveGameSettings(); };
 $("qualitySel").onchange = function(){ gameSettings.quality = this.value; adapt.level = 0; adapt.dpr = 1; adapt.cull = 1; saveGameSettings(); resize(); syncGameSettingsUI(); };
 on("autoCamToggle", function(){
   gameSettings.autoCam = gameSettings.autoCam !== true;
@@ -2827,6 +2850,9 @@ try { var _gs = JSON.parse(localStorage.getItem("gv_game_settings") || "{}");
 function saveGameSettings(){ try { localStorage.setItem("gv_game_settings", JSON.stringify(gameSettings)); } catch(e) {} }
 if (["low","high","ultra"].indexOf(gameSettings.quality) < 0) gameSettings.quality = "high";
 gameSettings.centerDot = gameSettings.centerDot !== false; /* default ON, old saves too */
+gameSettings.sens = Math.max(0.2, Math.min(3,
+  isFinite(Number(gameSettings.sens)) && Number(gameSettings.sens) > 0
+    ? Number(gameSettings.sens) : 1)); /* camera sensitivity multiplier */
 
 /* ===== Engine audio (WebAudio, procedural, no external files) =====
    One shared AudioContext, created/resumed ONLY on a user gesture
@@ -3541,6 +3567,38 @@ function gvZoomPct(v){ v = Number(v); if (!isFinite(v) || v <= 0) v = 100;
   return Math.max(33, Math.min(133, Math.round(v))); }
 function gvCamDist(pct){ return (5 / 1.5) * 100 / gvZoomPct(pct); }
 function gvZoom(v){ return gvCamDist(v); } // legacy alias: percent in, metres out
+/* Camera sensitivity (owner 2026-12-16): Settings slider 20-300%,
+   default 100% = the old drag speed, persisted as gameSettings.sens
+   multiplier. Applies to camera drag in EVERY state - standing,
+   running and airborne/jumping alike (drag is never gated on
+   grounded). App Settings > Appearance and the in-game Settings
+   popup share the one persisted value. */
+/*cam-sens-start*/
+function gvSensPct(v){ v = Number(v); if (!isFinite(v) || v <= 0) v = 100;
+  return Math.max(20, Math.min(300, Math.round(v))); }
+function gvCamSens(v){
+  if (v === undefined)
+    v = (typeof gameSettings !== "undefined" && gameSettings)
+      ? (gameSettings.sens || 1) * 100 : 100;
+  return gvSensPct(v) / 100;
+}
+/* Air steering: while airborne and the player drags the camera with
+   no joystick input, horizontal momentum turns toward the camera
+   forward direction at the same speed, so a jump can be steered to
+   another side mid-air exactly like running/standing camera move.
+   No momentum = no propulsion (camera still orbits freely). */
+function gvAirSteerVelocity(vx, vz, camYaw, dt){
+  var speed = Math.hypot(vx, vz);
+  if (speed < 0.5 || !(dt > 0)) return [vx, vz];
+  var cur = Math.atan2(vx, vz), diff = camYaw - cur;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  var maxTurn = 4.5 * dt; /* rad/sec, follows a sensitivity drag */
+  var turn = Math.max(-maxTurn, Math.min(maxTurn, diff));
+  var next = cur + turn;
+  return [Math.sin(next) * speed, Math.cos(next) * speed];
+}
+/*cam-sens-end*/
 var GV_TEX = { none:0, grass:1, brick:2, wood:3, stone:4, metal:5, water:6, lava:7, checker:8 };
 function gvTexId(t){ return GV_TEX[String(t || "none").toLowerCase()] || 0; }
 function gvHexRgb(hex, dflt){
@@ -4386,6 +4444,39 @@ function prepareSceneRuntime(){ // (re)build v4 runtime state; safe on restart
         scene._objs.length));
     }
   }
+  /* Owner rule: STORE and SELL STORE are exact copies of DECOR STORE.
+     Normalize every published/older scene at runtime to the DECOR
+     dimensions, facing, texture and keeper placement; only paint
+     (red/green/pink) and sign text (STORE/SELL STORE/DECOR STORE)
+     differ. This removes any old seed/sell store geometry entirely. */
+  var _storePaint = {
+    shop:{ label:"STORE", paint:"#dc2626", accent:"#991b1b" },
+    market:{ label:"SELL STORE", paint:"#16a34a", accent:"#166534" },
+    decorstore:{ label:"DECOR STORE", paint:"#db2777", accent:"#a855f7" }
+  };
+  var _storeById = {};
+  scene._objs.forEach(function(o){
+    var kind = o.id === "decorstore" ? "decorstore"
+      : o.type === "market" ? "market"
+      : o.type === "shop" ? "shop" : null;
+    if (!kind) return;
+    var cfg = _storePaint[kind];
+    o._storeKind = kind; o._storeLabel = cfg.label;
+    o._storeColor = cfg.paint; o._storeAccent = cfg.accent;
+    o.sx = 6.4; o.sy = 5.2; o.sz = 6.4; o.rotY = 0;
+    o.texture = "wood"; o.solid = true; o.color = cfg.paint;
+    _storeById[o.id] = o;
+  });
+  scene._objs.forEach(function(o){
+    var sid = o.id === "shopkeeper" ? "shop"
+      : o.id === "marketkeeper" ? "market"
+      : o.id === "decorstorekeeper" ? "decorstore" : null;
+    var so = sid && _storeById[sid];
+    if (!so) return;
+    o.x = so.x; o.y = 0.9; o.z = so.z + 1; o.rotY = 0;
+    o.sx = 0.9; o.sy = 1.8; o.sz = 0.9; o.solid = true;
+    o.color = so._storeColor;
+  });
   /* Perf: classify objects ONCE here. The frame loop used to re-run
      String(...).toLowerCase() + regex + full scans over every object
      every frame (902 objects in FarmVerse). */
@@ -4411,13 +4502,8 @@ function prepareSceneRuntime(){ // (re)build v4 runtime state; safe on restart
       var _bm = /^board-land-(\d+)$/.exec(_o.id);
       if (_bm) { _o._boardSlot = Number(_bm[1]); scene._boards.push(_o); }
     }
-    if (_o.type === "shop" || _o.type === "market") {
-      _o._storeLabel = String((_o.logic && _o.logic.message)
-        || (_o.type === "market" ? "SELL STORE" : "STORE")).toUpperCase();
-      _o._storeColor = _o.id === "decorstore" ? "#db2777"
-        : _o.type === "market" ? "#16a34a" : "#dc2626";
+    if (_o.type === "shop" || _o.type === "market")
       scene._storeSigns.push(_o);
-    }
     if (_o.textureAssetId || _o.assetId || _o.modelAssetId)
       scene._assetObjs.push(_o);
   }
@@ -8217,9 +8303,24 @@ function step(dt){
       }
     }
   }
+  /* Jump + camera drag: steer airborne momentum (and facing) toward
+     the camera direction; with joystick/auto-run input the movement
+     target above already follows cam.yaw in the air unchanged. */
+  var _airSteer = !game.grounded && cam.dragging && mag <= 0.05
+    && Math.hypot(game.vx, game.vz) >= 0.5;
+  if (_airSteer) {
+    var _sv = gvAirSteerVelocity(game.vx, game.vz, cam.yaw, dt);
+    game.vx = _sv[0]; game.vz = _sv[1];
+    var _fy = Math.atan2(game.vx, game.vz), _fd = _fy - game.yaw;
+    while (_fd > Math.PI) _fd -= Math.PI * 2;
+    while (_fd < -Math.PI) _fd += Math.PI * 2;
+    game.yaw += _fd * (1 - Math.exp(-dt * 9));
+  }
   var _acc = 1 - Math.exp(-dt * (mag > 0.05 ? 9 : 12));
-  game.vx += (mx * speed - game.vx) * _acc;
-  game.vz += (mz * speed - game.vz) * _acc;
+  if (!_airSteer) { /* steering preserves jump momentum, no decay */
+    game.vx += (mx * speed - game.vx) * _acc;
+    game.vz += (mz * speed - game.vz) * _acc;
+  }
   game.vx += game.kbX * dt * 6; game.vz += game.kbZ * dt * 6;
   var kbDecay = Math.exp(-6 * dt); game.kbX *= kbDecay; game.kbZ *= kbDecay;
   game.speed2d = speed;
@@ -9591,20 +9692,15 @@ function drawObject(o){
         oBox(0, sy/2 + 0.03, i * sz * 0.28, sx * 0.86, 0.06, sz * 0.13,
              fixedCol("#5f3a1c"));                              // furrows
       break; }
-    case "shop": {
-      if (o.id === "decorstore")
-        drawStoreRoom(sx, sy, sz, objCol(o, "#fdf2f8"), fixedCol("#db2777"),
-          fixedCol("#a855f7"),
-          ["#ec4899","#a855f7","#f59e0b","#22c55e","#38bdf8"]);
-      else
-        drawStoreRoom(sx, sy, sz, objCol(o, "#fef3c7"), fixedCol("#dc2626"),
-          fixedCol("#991b1b"),
-          ["#f97316","#dc2626","#eab308","#ec4899","#84cc16"]);
-      break; }
+    case "shop":
     case "market": {
-      drawStoreRoom(sx, sy, sz, objCol(o, "#ffedd5"), fixedCol("#16a34a"),
-        fixedCol("#166534"),
-        ["#ef4444","#f59e0b","#84cc16","#ec4899","#facc15"]);
+      /* One DECOR STORE builder for all three: identical room,
+         awning, counter, shelves, crates, register and Open sign.
+         Only paint/accent changes; sign text is _storeLabel. */
+      drawStoreRoom(sx, sy, sz, objCol(o, "#fdf2f8"),
+        fixedCol(o._storeColor || "#db2777"),
+        fixedCol(o._storeAccent || "#a855f7"),
+        ["#ec4899","#a855f7","#f59e0b","#22c55e","#38bdf8"]);
       break; }
     case "barn": { // big red barn: gambrel-ish roof, X door, silo
       var wallH3 = sy*0.58, wallY3 = -sy/2 + wallH3/2;
@@ -11937,10 +12033,13 @@ window.addEventListener("pagehide", saveProgressNow);
   cv.addEventListener("pointermove", function(e){
     if (e.pointerId === joyId) { joyMove(e); return; }
     if (e.pointerId !== dragId) return;
+    /* Sensitivity applies standing, running AND jumping: camera
+       drag is deliberately not gated on game.grounded. */
     var inv = gameSettings.invert ? -1 : 1;
-    cam.yaw -= (e.clientX - lastX) * 0.0055 * gameSettings.sens * inv;
+    var _sens = gvCamSens();
+    cam.yaw -= (e.clientX - lastX) * 0.0055 * _sens * inv;
     cam.pitch = Math.max(-0.15, Math.min(1.1,
-      cam.pitch + (e.clientY - lastY) * 0.004 * gameSettings.sens * inv));
+      cam.pitch + (e.clientY - lastY) * 0.004 * _sens * inv));
     lastX = e.clientX; lastY = e.clientY;
   });
   ["pointerup","pointercancel","lostpointercapture"].forEach(function(ev){
