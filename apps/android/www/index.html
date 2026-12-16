@@ -287,6 +287,10 @@ button.farmChip:active{transform:scale(.93);background:rgba(22,101,52,.8)}
 #farmPlaceBar.open{display:flex}
 #farmPlaceBar button{border:0;border-radius:999px;padding:12px 20px;font-family:inherit;font-weight:900;font-size:14px;cursor:pointer;color:#fff;background:linear-gradient(90deg,#16a34a,#65a30d);box-shadow:0 10px 28px rgba(22,101,52,.55)}
 #farmPlaceBar button.ghost{background:rgba(20,14,48,.78);border:1.5px solid rgba(196,181,253,.55)}
+/* Blueprint centre dot: exact screen middle; ghost sits on its ray. */
+#blueprintDot{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:9px;height:9px;border-radius:50%;background:#fff;border:2px solid #22d3ee;box-shadow:0 0 0 2px rgba(8,47,73,.55),0 2px 8px rgba(0,0,0,.5);z-index:8;pointer-events:none;display:none}
+#blueprintDot.open{display:block}
+#blueprintDot.invalid{border-color:#ef4444}
 #farmInteractBtn:disabled{opacity:.55}
 .farmProg{height:8px;border-radius:99px;background:#2a1a5e;overflow:hidden;margin-top:6px}
 .farmProg i{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#facc15);border-radius:99px}
@@ -597,6 +601,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
   <span class="farmChip" id="farmXpChip"><span id="farmLevelChip"><img class="gvIcon sm" src="assets/icons/trophy.png" alt="" /> Lv 1</span><span id="farmXpBar"><i id="farmXpFill" style="width:0%"></i></span></span>
   <button class="farmChip" id="farmDailyBtn" aria-label="Daily mission"><span class="star">★</span> Daily Mission</button>
  </div>
+ <div id="blueprintDot" aria-hidden="true"></div>
  <div id="farmPlaceBar"><button class="ghost" id="farmPlaceRotate" aria-label="Rotate decoration">↻</button><button id="farmPlaceBtn" aria-label="Place decoration here">✓ Place</button><button class="ghost" id="farmPlaceCancel" aria-label="Cancel, back to bag">✕</button></div>
  <div id="farmHotbar" aria-label="Farm inventory hotbar"></div>
  <div id="bagGrid" aria-label="Bag"></div>
@@ -619,6 +624,7 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
   <div class="setRow"><span>Volume</span><span style="display:flex;align-items:center;gap:8px"><input type="range" id="volumeRange" min="0" max="100" step="5" /><b id="volumeVal" style="min-width:44px;text-align:right">80%</b></span></div>
   <div class="setRow"><span>Voice mic</span><button class="setSwitch" id="voiceToggle" aria-label="Toggle voice mic"></button></div>
   <div class="setRow"><span>Show FPS</span><button class="setSwitch" id="fpsToggle" aria-label="Toggle FPS counter"></button></div>
+  <div class="setRow"><span>Center dot</span><button class="setSwitch" id="centerDotToggle" aria-label="Toggle center dot in all games"></button></div>
   <div class="setRow"><span>Controls</span><button class="setBtn ghost" id="editButtonsBtn" style="width:auto;margin:0;padding:10px 16px">Edit buttons</button></div>
   <button class="setBtn ghost" id="restartBtn">↻ Restart</button>
  </div></div>
@@ -679,7 +685,7 @@ setTimeout(function(){
 
 /* Build stamp: shown in Settings so the owner can verify the phone
    really installed the new APK (versionCode also bumps per CI run). */
-var GV_BUILD = "2026-12-16 blueprint-camera";
+var GV_BUILD = "2026-12-16 center-dot-all";
 window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
@@ -766,6 +772,7 @@ function show(id){
   Array.prototype.forEach.call(document.querySelectorAll(".navItem"), function(n){
     n.classList.toggle("on", n.getAttribute("data-nav") === id); });
   window.scrollTo(0,0);
+  if (typeof gvSyncCenterDot === "function") gvSyncCenterDot();
   if (id === "economyScreen") loadEconomy();
   if (id === "profileScreen") renderProfile();
   if (id === "myGamesScreen") renderMyGames();
@@ -2028,6 +2035,40 @@ function pushToggleRow(){
    + '<button class="switch" disabled aria-disabled="true"'
    + ' aria-label="Push notifications unavailable"></button></div>';
 }
+/* Center dot is an APP function, not a game feature: one persisted
+   setting (gameSettings.centerDot, default ON) shared by app
+   Settings > Appearance and the in-game Settings popup. When ON the
+   small dot stays at exact screen middle with the character in ALL
+   games/gameplay. A game's blueprint system (seed/decor placement)
+   uses that same dot: ghost sits on its ray, ring cyan=valid /
+   red=invalid only during blueprint. OFF hides dot everywhere;
+   blueprint ghost still sits at exact screen centre. */
+function gvCenterDotOn(){ return !gameSettings || gameSettings.centerDot !== false; }
+var _centerDotEl = null;
+function gvSyncCenterDot(){
+  if (!_centerDotEl || !_centerDotEl.isConnected)
+    _centerDotEl = $("blueprintDot");
+  var dot = _centerDotEl; if (!dot) return;
+  var inGame = state.currentScreen === "gameScreen";
+  var open = inGame && gvCenterDotOn();
+  if (dot.classList.contains("open") !== open)
+    dot.classList.toggle("open", open);
+  var bp = open && !popupOpen
+    && typeof farmBlueprintActive === "function"
+    && farmBlueprintActive();
+  var invalid = false;
+  if (bp) {
+    var dg = farmSeedPlaceCrop ? farmSeedGhost() : farmDecorGhost();
+    invalid = !(dg && dg.valid);
+  }
+  if (dot.classList.contains("invalid") !== invalid)
+    dot.classList.toggle("invalid", invalid);
+}
+function centerDotToggleRow(){
+  return '<div class="row"><span class="tt"><b>Center dot</b>'
+   + '<span class="small">Small dot at screen middle in all games</span></span>'
+   + '<button class="switch' + (gvCenterDotOn() ? " on" : "") + '" data-center-dot aria-label="Toggle center dot"></button></div>';
+}
 function openSetting(key){
   var d = $("settingsDetail"), html = "";
   if (key === "account") html = '<div class="card"><b>Account</b><p class="muted" style="margin-top:8px">Username: ' + esc(username()) +
@@ -2037,7 +2078,7 @@ function openSetting(key){
     : '<div class="card"><b>Security / MFA</b><p class="muted" style="margin-top:8px">Log in to manage two-factor authentication.</p></div>';
   else if (key === "privacy") html = '<div class="card" style="padding:6px 18px">' + toggleRow("online","Show online status","Friends can see when you play") + toggleRow("mic","Microphone","Ask before using mic in voice chat") + '</div>';
   else if (key === "notifications") html = '<div class="card" style="padding:6px 18px">' + pushToggleRow() + toggleRow("notif_promo","Offers & events","In-app offers and special events") + '</div>';
-  else if (key === "appearance") html = '<div class="card" style="padding:6px 18px">' + toggleRow("dark","Dark theme","GameVerse purple dark theme") + toggleRow("quality","High quality graphics","Smoother 3D rendering") + '</div>';
+  else if (key === "appearance") html = '<div class="card" style="padding:6px 18px">' + toggleRow("dark","Dark theme","GameVerse purple dark theme") + toggleRow("quality","High quality graphics","Smoother 3D rendering") + centerDotToggleRow() + '</div>';
   else if (key === "help") html = '<div class="card"><b>Help & Support</b><p class="muted" style="margin-top:8px">Visit the GameVerse website Help page, or report an issue to the platform team.</p><button class="btn outline" onclick="window.open(WEBSITE,\'_blank\')">Open website</button></div>';
   else html = '<div class="card"><b>About GameVerse</b><p class="muted" style="margin-top:8px">Your World. Your Games.<br/>App Version 1.0.0<br/>Every game is deployed by a developer account — the app has no built-in games.</p></div>';
   d.innerHTML = html;
@@ -2046,6 +2087,10 @@ function openSetting(key){
     el.onclick = function(){ var k = "gv_set_" + el.getAttribute("data-toggle");
       var on = localStorage.getItem(k) !== "off";
       localStorage.setItem(k, on ? "off" : "on"); el.classList.toggle("on", !on); }; });
+  Array.prototype.forEach.call(d.querySelectorAll("[data-center-dot]"), function(el){
+    el.onclick = function(){ gameSettings.centerDot = !gvCenterDotOn();
+      saveGameSettings(); el.classList.toggle("on", gvCenterDotOn());
+      syncGameSettingsUI(); gvSyncCenterDot(); }; });
   d.scrollIntoView({ behavior:"smooth" });
 }
 /* Wiring */
@@ -2455,6 +2500,9 @@ function syncGameSettingsUI(){
   var qs = $("qualitySel"); if (qs) qs.value = gameSettings.quality;
   var ft = $("fpsToggle");
   if (ft) ft.classList.toggle("on", gameSettings.showFps === true);
+  var cdt = $("centerDotToggle");
+  if (cdt) cdt.classList.toggle("on", gvCenterDotOn());
+  gvSyncCenterDot();
   syncFpsBadge();
 }
 var _fpsBadgeEl = null, _fpsBadgeTxt = "";
@@ -2531,6 +2579,11 @@ if ($("volumeRange")) $("volumeRange").oninput = function(){
 on("fpsToggle", function(){
   gameSettings.showFps = gameSettings.showFps !== true;
   saveGameSettings(); syncGameSettingsUI();
+});
+on("centerDotToggle", function(){
+  gameSettings.centerDot = !gvCenterDotOn();
+  saveGameSettings(); syncGameSettingsUI();
+  if (typeof farmUpdatePrompt === "function") farmUpdatePrompt();
 });
 on("voiceToggle", function(){
   if (typeof voice === "undefined" || voice.joining) return;
@@ -2737,13 +2790,14 @@ function gvAnimRate(speed, pose){
   return Math.min(3.9, 0.6 + Math.max(0, speed) * 0.66);
 }
 var frameDt = 0.016, popupOpen = false;
-var gameSettings = { sens:1, music:true, sound:true, volume:0.8, quality:"high", invert:false, autoQuality:true, zoomPct:100, profiler:false, autoCam:false, autoCamV:2, showFps:false };
+var gameSettings = { sens:1, music:true, sound:true, volume:0.8, quality:"high", invert:false, autoQuality:true, zoomPct:100, profiler:false, autoCam:false, autoCamV:2, showFps:false, centerDot:true };
 try { var _gs = JSON.parse(localStorage.getItem("gv_game_settings") || "{}");
   for (var _k in gameSettings) if (_gs[_k] !== undefined) gameSettings[_k] = _gs[_k];
   if (_gs.autoCamV !== 2) { gameSettings.autoCam = false; gameSettings.autoCamV = 2; }
 } catch(e) {}
 function saveGameSettings(){ try { localStorage.setItem("gv_game_settings", JSON.stringify(gameSettings)); } catch(e) {} }
 if (["low","high","ultra"].indexOf(gameSettings.quality) < 0) gameSettings.quality = "high";
+gameSettings.centerDot = gameSettings.centerDot !== false; /* default ON, old saves too */
 
 /* ===== Engine audio (WebAudio, procedural, no external files) =====
    One shared AudioContext, created/resumed ONLY on a user gesture
@@ -5809,10 +5863,39 @@ var FARM_DECOR = [
   { id:"windmill", name:"Windmill", icon:"🌬️", price:2500, color:"#e7e5e4" }
 ];
 var farmDecorPlaceKind = null, farmDecorMoveId = null, farmSeedPlaceCrop = null;
+/* Centre-dot blueprint: the dot is fixed at exact screen middle and
+   the ghost sits where the camera ray through that dot hits the
+   ground. Camera yaw/pitch move the dot over the ground (pitch =
+   distance: look down = nearer, look up = farther). The target is
+   offset 0.8m to camera-right of the character axis, so during
+   blueprint only the character sits slightly left of centre and the
+   dot/ghost stays visible on the right side of the character —
+   subtle, not an obvious side shift. */
+var GV_BLUEPRINT_RIGHT_OFF = 0.8;
+function farmBlueprintTarget(){
+  var yaw = cam.yaw || 0, pitch = cam.pitch == null ? 0.32 : cam.pitch;
+  var dist = Math.max(1.7, Math.min(6.5, 3.4 - (pitch - 0.32) * 2.8));
+  var fx = Math.sin(yaw), fz = Math.cos(yaw);       // camera forward
+  var rx = -Math.cos(yaw), rz = Math.sin(yaw);      // camera right
+  return { x:game.x + fx * dist + rx * GV_BLUEPRINT_RIGHT_OFF,
+    z:game.z + fz * dist + rz * GV_BLUEPRINT_RIGHT_OFF, dist:dist };
+}
 function farmBlueprintPoint(){
-  var dist = Math.max(2.5, Math.min(9, 4.5 + ((cam.pitch || 0.32) - 0.32) * 6));
-  return { x:game.x + Math.sin(cam.yaw || 0) * dist,
-    z:game.z + Math.cos(cam.yaw || 0) * dist, dist:dist };
+  /* Exact centre-dot ray: camera position -> look target, extended
+     to the ground plane. This keeps the ghost under the dot even
+     while the camera is still damping into blueprint framing. */
+  if (cam.init && cam.lx != null) {
+    var dx = cam.lx - cam.x, dy = cam.ly - cam.y, dz = cam.lz - cam.z;
+    if (dy < -0.001) {
+      var t = (game.y - cam.y) / dy;
+      if (t > 0 && t < 4)
+        return { x:cam.x + dx * t, z:cam.z + dz * t, dist:t };
+    }
+  }
+  return farmBlueprintTarget();
+}
+function farmBlueprintActive(){
+  return !!(farmCfg && (farmDecorPlaceKind || farmSeedPlaceCrop));
 }
 function farmDecorDef(id){
   for (var i = 0; i < FARM_DECOR.length; i++)
@@ -5860,9 +5943,8 @@ function farmDecorBuy(kind){
 var farmDecorRotOff = 0;
 function farmDecorGhost(){
   if (!farmDecorPlaceKind || !game || !farmCfg) return null;
-  var bp = farmBlueprintPoint(); // camera movement moves blueprint
-  var x = Math.round(bp.x * 4) / 4;
-  var z = Math.round(bp.z * 4) / 4;
+  var bp = farmBlueprintPoint(); // centre-dot ray ground point, exact
+  var x = bp.x, z = bp.z;
   var valid = true, reason = "";
   var own = farmOwnPlots();
   var nearOwn = own.some(function(pl){
@@ -5914,7 +5996,7 @@ function farmDecorStartPlace(kind){
   farmDecorPlaceKind = kind; farmDecorMoveId = null; farmSeedPlaceCrop = null; farmDecorRotOff = 0;
   closePopups(); closeBagGrid();
   farmUpdatePrompt();
-  toast("Camera ghurao — blueprint move hobe, ✓ Place, ✕ cancel");
+  toast("Majher dot jekhane, blueprint sekhane — camera ghurao, ✓ Place, ✕ cancel");
 }
 function farmDecorCancelPlace(){
   farmDecorPlaceKind = null; farmDecorMoveId = null; farmSeedPlaceCrop = null;
@@ -5927,7 +6009,7 @@ function farmDecorStartMove(id){
   farmDecorPlaceKind = d.kind; farmDecorMoveId = id; farmSeedPlaceCrop = null;
   farmDecorRotOff = (d.rot || 0) - (cam.yaw || 0);
   closePopups(); closeBagGrid(); farmUpdatePrompt();
-  toast("Camera ghurao — notun jaygay ✓ Place, ✕ cancel");
+  toast("Majher dot notun jaygay nao — ✓ Place, ✕ cancel");
 }
 function farmDecorDestroy(id){
   var idx = -1;
@@ -5944,17 +6026,21 @@ function farmDecorDestroy(id){
 }
 function farmSeedGhost(){
   if (!farmSeedPlaceCrop || !game || !farmCfg) return null;
-  var bp = farmBlueprintPoint(), best = null;
+  /* Ghost stays exactly on the centre dot; it is valid only when the
+     dot itself is over an unlocked empty/prepared plot (plot is
+     1.6m wide, half 0.8 + small tolerance). No nearest-plot snap:
+     dot jekhane, blueprint sekhane. */
+  var bp = farmBlueprintPoint(), hit = null;
   farmOwnPlots().forEach(function(pl){
+    if (hit) return;
+    if (Math.abs(pl.x - bp.x) > 0.85 || Math.abs(pl.z - bp.z) > 0.85) return;
     if (!farmPlotUnlocked(farmState, farmCfg, pl.id)) return;
     var ps = farmPlotState(farmState, pl.id);
     if (ps.state !== "empty" && ps.state !== "prepared") return;
-    var d = Math.hypot(pl.x - bp.x, pl.z - bp.z);
-    if (d < 3.6 && (!best || d < best.dist)) best = { plot:pl, dist:d };
+    hit = pl;
   });
-  if (!best) return { x:bp.x, z:bp.z, y:game.y, valid:false, plot:null };
-  return { x:best.plot.x, z:best.plot.z, y:best.plot.y || 0,
-    valid:true, plot:best.plot };
+  return { x:bp.x, z:bp.z, y:hit ? (hit.y || 0) : game.y,
+    valid:!!hit, plot:hit };
 }
 function drawFarmSeedGhost(){
   var g = farmSeedGhost(); if (!g) return;
@@ -5969,12 +6055,12 @@ function farmSeedStartPlace(cropId){
   if (!farmCrop(farmCfg, cropId)) return;
   farmSeedPlaceCrop = cropId; farmDecorPlaceKind = null; farmDecorMoveId = null;
   closePopups(); closeBagGrid(); farmUpdatePrompt();
-  toast("Camera ghurao — blueprint plot-e bosbe, ✓ Plant, ✕ cancel");
+  toast("Majher dot plot-er upore nao — ✓ Plant, ✕ cancel");
 }
 function farmSeedPlaceHere(){
   var cropId = farmSeedPlaceCrop, g = farmSeedGhost();
   if (!cropId || !g || !g.valid) {
-    toast("Blueprint faka unlocked plot-e nao"); gvSfx("error", {}); return;
+    toast("Majher dot faka unlocked plot-er upore nao"); gvSfx("error", {}); return;
   }
   var plotId = g.plot.id, cropDef = farmCrop(farmCfg, cropId);
   function done(mut, leveled){
@@ -6591,7 +6677,7 @@ function farmUpdatePrompt(){
   if (!_farmPromptEls || !_farmPromptEls.btn.isConnected) {
     var b = $("farmInteractBtn"); if (!b) return;
     _farmPromptEls = { btn:b, placeBar:$("farmPlaceBar"),
-      placeBtn:$("farmPlaceBtn") };
+      placeBtn:$("farmPlaceBtn"), dot:$("blueprintDot") };
     _farmPromptLabel = null; _farmPlaceText = null;
   }
   var btn = _farmPromptEls.btn, placeBar = _farmPromptEls.placeBar;
@@ -6599,6 +6685,9 @@ function farmUpdatePrompt(){
     var placeOpen = (!!farmDecorPlaceKind || !!farmSeedPlaceCrop) && !!farmCfg && !popupOpen;
     if (placeBar.classList.contains("open") !== placeOpen)
       placeBar.classList.toggle("open", placeOpen);
+    /* App center dot: visible all gameplay when setting ON;
+       blueprint only changes ring colour via gvSyncCenterDot. */
+    gvSyncCenterDot();
     var pb = _farmPromptEls.placeBtn, pdef = farmDecorDef(farmDecorPlaceKind);
     if (pb && (pdef || farmSeedPlaceCrop)) {
       var ghost = farmSeedPlaceCrop ? farmSeedGhost() : farmDecorGhost();
@@ -7955,6 +8044,8 @@ function stopGame(){
   farmServer.busy = false; farmDecorPlaceKind = null; farmDecorMoveId = null; farmSeedPlaceCrop = null;
   if (typeof farmRemoteStop === "function") farmRemoteStop();
   var pb = $("farmPlaceBar"); if (pb) pb.classList.remove("open");
+  var bd = $("blueprintDot");
+  if (bd) { bd.classList.remove("open"); bd.classList.remove("invalid"); }
   if (game && game.cp >= 0 && !game.won && !game.lost) recordProgress();
   else if (farmCfg && farmState) farmSave(true); // flush farm + cloud sync
   var fb = $("farmInteractBtn"); if (fb) fb.style.display = "none";
@@ -11339,10 +11430,19 @@ function drawInner(dt){
      firmly but without jitter; look target is extra smooth. */
   var k = 1 - Math.exp(-dt * 5.2);
   cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k; cam.z += (tz - cam.z) * k;
-  var lk = 1 - Math.exp(-dt * 7.5);
-  cam.lx += (game.x - cam.lx) * lk;
-  cam.ly += ((game.y + 1.7) - cam.ly) * lk;
-  cam.lz += (game.z - cam.lz) * lk;
+  /* Blueprint framing only: look at the centre-dot ground target
+     (offset right of the character), so the character sits slightly
+     left and the middle dot + ghost are visible right of it. Normal
+     play look target is unchanged; damping makes enter/exit smooth. */
+  var bpLook = (typeof farmBlueprintActive === "function"
+    && farmBlueprintActive()) ? farmBlueprintTarget() : null;
+  var lookX = bpLook ? bpLook.x : game.x;
+  var lookY = bpLook ? game.y : game.y + 1.7; // ray hits ground exactly at target
+  var lookZ = bpLook ? bpLook.z : game.z;
+  var lk = 1 - Math.exp(-dt * (bpLook ? 10 : 7.5));
+  cam.lx += (lookX - cam.lx) * lk;
+  cam.ly += (lookY - cam.ly) * lk;
+  cam.lz += (lookZ - cam.lz) * lk;
   var fogNear = skyInfo.noFog ? 1e6 : (skyInfo.fogNear != null ? skyInfo.fogNear
     : qualityProfile(gameSettings.quality).fogNear);
   var fogFar = skyInfo.noFog ? 1e6 + 1 : (skyInfo.fogFar != null ? skyInfo.fogFar
@@ -11605,6 +11705,7 @@ function frameInner(ts){
   uiAcc += rawDt;
   if (uiAcc >= 0.08) { // 12.5 Hz UI scans: prompt/near/gift (not per frame)
     uiAcc = 0;
+    gvSyncCenterDot();
     if (farmCfg) farmUpdatePrompt();
     if (typeof updateNearActions === "function") updateNearActions();
     if (typeof stepGiftCollect === "function") stepGiftCollect();
