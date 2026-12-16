@@ -93,26 +93,13 @@ for (const gone of ["blueprintDot","centerDot","Center dot","farmBlueprint",
   assert(!html.toLowerCase().includes(gone.toLowerCase()), `removed ${gone}`);
 for (const needle of ["farmDecorFrontPoint","farmDecorPlacement",
   "Math.sin(yaw) * 2.4","farmDecorDestroy","Math.floor(def.price / 2)",
-  "unlockV28","control-icons"])
+  "unlockV28","game-actions"])
   assert(html.includes(needle), `placement needle ${needle}`);
 assert(html.includes("Run button click = auto-run lock"), "run auto-forward");
 assert(html.includes('if (keys.sprintBtn && mag <= 0.05'), "auto-run forward");
-// Proximity focus: extract shipped farmNearTarget and run it.
-{
-  const code = html.split("/*near-target-start*/")[1].split("/*near-target-end*/")[0];
-  const mk = (cfg, game, plots) => new Function(
-    "farmCfg", "game", "farmOwnPlotsCached",
-    code + "; return farmNearTarget();")(cfg, game, () => plots);
-  const cfg = { shop:{x:-10,y:0,z:-20}, market:{x:10,y:0,z:-20},
-    decorStore:{x:0,y:0,z:-20} };
-  const plots = [{id:"near",x:0,y:0,z:1},{id:"far",x:0,y:0,z:9}];
-  assert(mk(cfg,{x:0,y:0,z:0},plots).id === "near", "nearest plot focus");
-  assert(mk(cfg,{x:5,y:0,z:5},plots) === null, "out of range no action");
-  assert(mk(cfg,{x:-10,y:0,z:-17.5},[]).kind === "shop", "shop proximity");
-  assert(mk(cfg,{x:0,y:0,z:-17.5},[]).kind === "decor", "decor proximity");
-  assert(mk(cfg,{x:10,y:0,z:-17.5},[]).kind === "market", "sell proximity");
-  console.log("proximity focus: plot/store/range OK");
-}
+// Focus is game-declared (scene.interactions); see check-game-actions.
+assert(html.includes("gvFocusTarget(scene, game, lobby.slot)"), "generic focus");
+assert(!html.includes("d <= 2.8"), "no hardcoded plot radius in app");
 // Auto-run stops ONLY joystick pull / sit / lie / run click.
 for (const needle of ["function gvCancelAutoRun()",
   'e.target.closest("#btnSit,#btnLie")',
@@ -165,7 +152,7 @@ for (const needle of ['id="sensRange" min="20" max="300" step="5"',
   "not gated on game.grounded",
   "var _airSteer = !game.grounded && cam.dragging && mag <= 0.05",
   "gvAirSteerVelocity(game.vx, game.vz, cam.yaw, dt)",
-  'GV_BUILD = "2026-12-16 control-icons"'])
+  'GV_BUILD = "2026-12-16 game-actions"'])
   assert(html.includes(needle), `cam-sens needle ${needle}`);
 {
   const code = html.split("/*cam-sens-start*/")[1].split("/*cam-sens-end*/")[0];

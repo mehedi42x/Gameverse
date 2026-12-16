@@ -47,7 +47,7 @@ const constNum = (src, name) => {
 };
 
 // ---- Package identity: game v2.6.0 on scene format v4 -------------------
-check("manifest version is 2.8.0", manifest.version === "2.8.0", `version=${manifest.version}`);
+check("manifest version is 2.9.0", manifest.version === "2.9.0", `version=${manifest.version}`);
 check("manifest sceneVersion is 4", manifest.sceneVersion === 4, `sceneVersion=${manifest.sceneVersion}`);
 check("scene format/version/name", scene.format === "3d" && scene.version === 4 && scene.name === "FarmVerse",
   `${scene.format}/v${scene.version}/${scene.name}`);

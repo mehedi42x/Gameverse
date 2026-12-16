@@ -10,5 +10,5 @@ for(const id of ["joyBase","farmInteractBtn","btnSprint","btnLie","btnJump","btn
   assert(html.includes(`id="${id}"`),id);
 assert(!html.includes('viewBox="0 0 64 64"'),"old pictogram svg removed");
 assert(html.includes("grid-template-columns:64px 64px")&&html.includes("width:96px;height:96px"),"sizes preserved");
-assert(html.includes('GV_BUILD = "2026-12-16 control-icons"'),"stamp");
-console.log("control-icons: reference artwork wired, sizes preserved");
+assert(html.includes('GV_BUILD = "2026-12-16 game-actions"'),"stamp");
+console.log("game-actions: reference artwork wired, sizes preserved");
