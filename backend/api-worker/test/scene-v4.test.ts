@@ -215,6 +215,39 @@ test("v4: invalid type/texture/animation/logic/rules/sky rejected", () => {
   assert.match(validateScene({ ...goodSceneV4, sky: "#87ceeb" })!, /sky must be an object/);
 });
 
+test("v4: parkour mechanics (island/hammer/spring/cycle/climb/stages)", () => {
+  const objs = [
+    obj({ id: "i1", type: "island", color: "#4ade80", color2: "#8a5a33" }),
+    obj({ id: "h1", type: "hammer",
+      animation: { kind: "swing", distance: 3.6, speed: 3, phase: 1, amplitude: 0.92 },
+      logic: { onTouch: "kill", message: "Hammer!" } }),
+    obj({ id: "s1", type: "spring", logic: { onTouch: "spring", amount: 11.5 } }),
+    obj({ id: "sp1", type: "spike", logic: { onTouch: "kill" } }),
+    obj({ id: "l1", type: "ladder", climb: true }),
+    obj({ id: "c1", type: "crystal", cycle: { period: 4, on: 2.4, phase: 0.5 } }),
+    obj({ id: "b1", type: "box", crumble: true, solid: true }),
+    obj({ id: "g1", type: "gate" }), obj({ id: "cl1", type: "cloud" }),
+    obj({ id: "ba1", type: "balloon" }),
+  ];
+  assert.equal(validateScene({ ...goodSceneV4, objects: objs,
+    stages: [{ name: "Stage 1", fromCheckpoint: -1 },
+      { name: "Stage 2", fromCheckpoint: 0 }] }), null);
+  const withObj = (o: unknown) => validateScene({ ...goodSceneV4, objects: [o] });
+  assert.match(withObj(obj({ type: "box", cycle: { period: 2, on: 2 } }))!,
+    /cycle\.on/);
+  assert.match(withObj(obj({ type: "box", cycle: { period: 0.1, on: 0.05 } }))!,
+    /cycle\.period/);
+  assert.match(withObj(obj({ type: "box", crumble: "yes" }))!, /crumble/);
+  assert.match(withObj(obj({ type: "ladder", climb: 1 }))!, /climb/);
+  assert.match(withObj(obj({ type: "hammer",
+    animation: { kind: "swing", distance: 3, speed: 2, amplitude: 9 } }))!,
+    /amplitude/);
+  assert.match(validateScene({ ...goodSceneV4,
+    stages: [{ name: "", fromCheckpoint: 0 }] })!, /stages\[0\]\.name/);
+  assert.match(validateScene({ ...goodSceneV4,
+    stages: [{ name: "X", fromCheckpoint: 999 }] })!, /fromCheckpoint/);
+});
+
 test("v4: numeric bounds, string limits, solid, duplicate ids", () => {
   const withObj = (o: unknown) => validateScene({ ...goodSceneV4, objects: [o] });
   assert.match(withObj(obj({ x: Infinity }))!, /objects\[0\]\.x/);
