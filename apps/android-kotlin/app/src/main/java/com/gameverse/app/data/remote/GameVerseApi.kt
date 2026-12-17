@@ -73,7 +73,63 @@ interface GameVerseApi {
     // Economy (read-only here; purchases/payouts stay disabled platform-wide
     // until explicitly approved with a verified provider)
     fun gvWalletBalance(token: String): ApiResult<Long>
+
+    // Proximity voice signaling (lobby-only; media is peer-to-peer).
+    // Routes read from backend/api-worker/src/index.ts /api/voice/*.
+    // Presence heartbeat + nearby list; signal relay (offer/answer/ice).
+    fun voicePresence(
+        token: String,
+        gameId: String,
+        roomId: String,
+        x: Double,
+        y: Double,
+        z: Double,
+        muted: Boolean,
+    ): ApiResult<Unit>
+
+    /** Nearby lobby peers with server-computed distance/volume. */
+    fun voiceNearby(
+        token: String,
+        gameId: String,
+        roomId: String,
+    ): ApiResult<List<VoiceNearbyPeer>>
+
+    fun voiceSignal(
+        token: String,
+        gameId: String,
+        roomId: String,
+        toUser: String,
+        type: String,
+        payload: JSONObject,
+    ): ApiResult<Unit>
+
+    /** Delivered-once signals addressed to the signed-in user. */
+    fun voicePollSignals(
+        token: String,
+        gameId: String,
+        roomId: String,
+    ): ApiResult<List<VoiceSignal>>
+
+    fun voiceLeave(token: String, gameId: String, roomId: String): ApiResult<Unit>
 }
+
+/** One nearby lobby peer from GET /api/voice/presence. */
+data class VoiceNearbyPeer(
+    val userId: String,
+    val username: String,
+    val distance: Double,
+    val volume: Double,
+    val muted: Boolean,
+    val inRange: Boolean,
+)
+
+/** One relayed WebRTC signal from GET /api/voice/signal. */
+data class VoiceSignal(
+    val id: String,
+    val fromUser: String,
+    val type: String,
+    val payload: JSONObject,
+)
 
 class HttpGameVerseApi(
     private val baseUrl: String = AppConfig.API_BASE_URL,
@@ -225,6 +281,96 @@ class HttpGameVerseApi(
         request("GET", "/api/economy/gv-wallet", token).map { json ->
             json.optJSONObject("wallet")?.optLong("balance") ?: 0L
         }
+
+    override fun voicePresence(
+        token: String,
+        gameId: String,
+        roomId: String,
+        x: Double,
+        y: Double,
+        z: Double,
+        muted: Boolean,
+    ): ApiResult<Unit> {
+        val body = JSONObject()
+            .put("gameId", gameId)
+            .put("roomId", roomId)
+            .put("x", x).put("y", y).put("z", z)
+            .put("muted", muted)
+        return request("POST", "/api/voice/presence", token, body).map { }
+    }
+
+    override fun voiceNearby(
+        token: String,
+        gameId: String,
+        roomId: String,
+    ): ApiResult<List<VoiceNearbyPeer>> =
+        request(
+            "GET",
+            "/api/voice/presence?gameId=${enc(gameId)}&roomId=${enc(roomId)}",
+            token,
+        ).map { json ->
+            json.optJSONArray("nearby").toList { peer ->
+                VoiceNearbyPeer(
+                    userId = peer.optString("userId"),
+                    username = peer.optString("username"),
+                    distance = peer.optDouble("distance", 0.0),
+                    volume = peer.optDouble("volume", 0.0),
+                    muted = peer.optBoolean("muted", true),
+                    inRange = peer.optBoolean("inRange", false),
+                )
+            }
+        }
+
+    override fun voiceSignal(
+        token: String,
+        gameId: String,
+        roomId: String,
+        toUser: String,
+        type: String,
+        payload: JSONObject,
+    ): ApiResult<Unit> {
+        if (type != "offer" && type != "answer" && type != "ice") {
+            return ApiResult.Err("voice signal type must be offer, answer or ice")
+        }
+        val body = JSONObject()
+            .put("gameId", gameId)
+            .put("roomId", roomId)
+            .put("toUser", toUser)
+            .put("type", type)
+            .put("payload", payload)
+        return request("POST", "/api/voice/signal", token, body).map { }
+    }
+
+    override fun voicePollSignals(
+        token: String,
+        gameId: String,
+        roomId: String,
+    ): ApiResult<List<VoiceSignal>> =
+        request(
+            "GET",
+            "/api/voice/signal?gameId=${enc(gameId)}&roomId=${enc(roomId)}",
+            token,
+        ).map { json ->
+            json.optJSONArray("signals").toList { signal ->
+                VoiceSignal(
+                    id = signal.optString("id"),
+                    fromUser = signal.optString("fromUser"),
+                    type = signal.optString("type"),
+                    payload = signal.optJSONObject("payload") ?: JSONObject(),
+                )
+            }
+        }
+
+    override fun voiceLeave(
+        token: String,
+        gameId: String,
+        roomId: String,
+    ): ApiResult<Unit> =
+        request(
+            "DELETE",
+            "/api/voice/presence?gameId=${enc(gameId)}&roomId=${enc(roomId)}",
+            token,
+        ).map { }
 
     // ---- transport -------------------------------------------------------
 
