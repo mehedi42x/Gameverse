@@ -429,6 +429,13 @@ h2 .gvIcon,h3 .gvIcon{vertical-align:-5px}
 .notifItem.read{opacity:.6}
 .notifItem b{display:block;font-size:15px}
 .newTag{display:inline-block;background:#14532d;color:#4ade80;border-radius:99px;padding:1px 9px;font-size:11px;font-weight:850;margin-left:7px;vertical-align:2px}
+/* Owner rule 2026-12-17: game buttons (joystick excluded, it is not a
+   button and keeps its own animation) never grow/shrink on press --
+   glow only, instantly. */
+#gameScreen button{transition:box-shadow .06s ease,background .06s ease,border-color .06s ease,filter .06s ease;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#gameScreen .touch button,#gameScreen #btnSprint,#gameScreen #farmInteractBtn{touch-action:none}
+#gameScreen button:active,#gameScreen button.gvPressed{transform:none;filter:brightness(1.3);border-color:#bae6fd;box-shadow:0 0 0 2px rgba(125,211,252,.95),0 0 24px rgba(56,189,248,.95),0 0 44px rgba(56,189,248,.55)}
+#micBtn.joining{animation:none;box-shadow:0 0 0 2px rgba(250,204,21,.9),0 0 24px rgba(250,204,21,.85)}
 </style></head><body>
 
 <section id="splashScreen" class="screen noNav">
@@ -691,7 +698,7 @@ setTimeout(function(){
 
 /* Build stamp: shown in Settings so the owner can verify the phone
    really installed the new APK (versionCode also bumps per CI run). */
-var GV_BUILD = "2026-12-17 parkour-v13";
+var GV_BUILD = "2026-12-17 button-glow";
 window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
@@ -703,6 +710,43 @@ var NAV_SCREENS = ["homeScreen","discoverScreen","myGamesScreen","friendsScreen"
   "detailsScreen","economyScreen","inventoryScreen","notifScreen","settingsScreen","studioScreen"];
 function $(id){ return document.getElementById(id); }
 function on(id,fn){ var el=$(id); if(el) el.onclick=fn; return el; }
+/* Owner rule 2026-12-17: every in-game button acts instantly on touch
+   (pointerdown), not on release (click). Jump/Sit/Lie/Run already have
+   their own pointerdown handlers; the joystick is canvas-driven and
+   untouched. Delegated, so dynamic buttons (hotbar, bag, farm panel,
+   near-player) are covered too. The real click that follows release is
+   suppressed once so toggles never fire twice. Button-layout edit mode
+   is excluded: there a touch drags/selects, it must not trigger. */
+document.addEventListener("pointerdown", function(e){
+  if (e.button !== undefined && e.button > 0) return;
+  if (typeof gvBtnEditing !== "undefined" && gvBtnEditing) return;
+  var t = e.target && e.target.closest ? e.target.closest("#gameScreen button") : null;
+  if (!t || t.disabled) return;
+  t.classList.add("gvPressed"); /* glow from the first touch frame */
+  if (t.id === "btnJump" || t.id === "btnSit" || t.id === "btnLie" || t.id === "btnSprint") return;
+  if (typeof t.onclick !== "function") return;
+  t.__gvInstantAt = Date.now();
+  e.preventDefault();
+  t.onclick.call(t, e);
+}, true);
+["pointerup","pointercancel"].forEach(function(ev){
+  document.addEventListener(ev, function(e){
+    var t = e.target && e.target.closest ? e.target.closest("#gameScreen button.gvPressed") : null;
+    if (t) t.classList.remove("gvPressed");
+  }, true);
+});
+document.addEventListener("click", function(e){
+  var t = e.target && e.target.closest ? e.target.closest("#gameScreen button") : null;
+  if (t && t.__gvInstantAt && Date.now() - t.__gvInstantAt < 5000) {
+    t.__gvInstantAt = 0;
+    e.preventDefault(); e.stopPropagation();
+  }
+}, true);
+document.addEventListener("keydown", function(e){
+  if (e.key !== "Enter" && e.key !== " ") return;
+  var t = e.target && e.target.closest ? e.target.closest("#gameScreen button") : null;
+  if (t) t.__gvInstantAt = 0; /* keyboard activation is a fresh press */
+}, true);
 (function(){ var el=$("gvBuildStamp"); if(el) el.textContent="GameVerse build " + GV_BUILD; })();
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(ch){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]; }); }
