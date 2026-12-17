@@ -8,12 +8,15 @@ import android.view.Surface
  * (aaudio_backend.cpp, implementing gv::audio::IAudioBackend), input
  * state (input_state.hpp), .gvpkg structural verifier (gv/gvpkg.hpp).
  *
- * Honest scope: the host renders an MVP scene (rotating 3D triangle +
- * 2D quad) in [com.gameverse.app.game.GameActivity] and proves the
- * surface/input/audio plumbing. It does NOT load a published
- * package's scene yet, so no screen may claim gameplay works until
- * package scene loading lands and is device-tested. Status strings
- * from native say exactly what is and is not running.
+ * Scope: [launchGame] loads the downloaded package (v1 scene JSON
+ * or .gvpkg v2) into the native session + runtime kernel (declared
+ * variables/formulas/zones/events/input actions/quests/save) and
+ * the frame loop ticks both from the engine HUD controls and
+ * presents the textured Vulkan scene with the GPU/CPU-skinned
+ * protected Boy/Girl character. Device verification is still
+ * required before any gameplay claim; status strings from native
+ * say exactly which path presented. Voice media transport
+ * (WebRTC) is not bundled; join fails closed.
  *
  * Platform rules that must hold as this grows:
  * - exactly two protected default characters (Boy/Girl), movement/
@@ -52,12 +55,11 @@ object NativeRuntime {
         if (isLibraryLoaded) nativeVersion() else "native runtime not bundled"
 
     /**
-     * Validates and records a launch request (character must be
-     * boy/girl; a non-empty package path must be readable). Returns
-     * true when the caller should open GameActivity. The MVP scene
-     * renders until package scene loading is wired — callers must
-     * surface that honestly, not claim the game itself started.
-     * Empty [packagePath] is the Settings native-host test entry.
+     * Loads a downloaded package into the native session + kernel
+     * (character must be boy/girl). Returns false when the package
+     * cannot be loaded — the caller must not open the host or claim
+     * the game started. Empty [packagePath] is the Settings
+     * native-host test entry (no session, MVP scene).
      */
     fun launchGame(packagePath: String, entryScene: String, characterType: String): Boolean =
         isLibraryLoaded && nativeLaunchGame(packagePath, entryScene, characterType)
@@ -133,6 +135,103 @@ object NativeRuntime {
     /** Sine test tone mixed over game audio; false if stream closed. */
     fun playTone(frequencyHz: Float, durationMs: Int, gain: Float): Boolean =
         isLibraryLoaded && nativePlayTone(frequencyHz, durationMs, gain)
+
+    // ---- game session / HUD / voice ----
+
+    /** Engine control button bits for [setControls], mirrored in C++. */
+    const val BTN_JUMP = 1
+    const val BTN_RUN = 2
+    const val BTN_SIT = 4
+    const val BTN_LIE = 8
+    const val BTN_CONTEXT = 16
+
+    /** Quality tiers for [setSettings]: 0 Low, 1 Medium, 2 High, 3 Ultra. */
+    const val QUALITY_LOW = 0
+    const val QUALITY_MEDIUM = 1
+    const val QUALITY_HIGH = 2
+    const val QUALITY_ULTRA = 3
+
+    /**
+     * Engine HUD controls -> native session. Joystick -1..1 (Y up =
+     * forward); camera deltas are normalised drag accumulated until
+     * the next frame tick; [buttons] is a BTN_* bitmask (level state,
+     * native derives press edges + Run/Sit/Lie rules).
+     */
+    fun setControls(
+        joystickX: Float,
+        joystickY: Float,
+        cameraDX: Float,
+        cameraDY: Float,
+        buttons: Int,
+    ) {
+        if (isLibraryLoaded) {
+            nativeSetControls(joystickX, joystickY, cameraDX, cameraDY, buttons)
+        }
+    }
+
+    /** Platform settings (never game-declared) -> native session. */
+    fun setSettings(
+        qualityTier: Int,
+        cameraPercent: Float,
+        sensitivity: Float,
+        follow: Boolean,
+        voiceEnabled: Boolean,
+    ) {
+        if (isLibraryLoaded) {
+            nativeSetSettings(qualityTier, cameraPercent, sensitivity, follow, voiceEnabled)
+        }
+    }
+
+    fun sessionStatus(): String =
+        if (isLibraryLoaded) nativeSessionStatus() else "session: native runtime not bundled"
+
+    /**
+     * Declared HUD elements with host-resolved values as a JSON array
+     * string: [{id,kind,label,anchor,value,max}]. Empty array when no
+     * session or the game declares no HUD.
+     */
+    fun hudJson(): String = if (isLibraryLoaded) nativeHudJson() else "[]"
+
+    /** Game-declared context-action label, or "" when none declared. */
+    fun contextLabel(): String = if (isLibraryLoaded) nativeContextLabel() else ""
+
+    /**
+     * Bundled protected Boy/Girl asset bytes (APK assets, never from
+     * a game package). True when parsed + pose-sampled natively.
+     */
+    fun loadCharacter(bytes: ByteArray): Boolean =
+        isLibraryLoaded && nativeLoadCharacter(bytes)
+
+    /**
+     * Decoded Boy/Girl atlas texture (RGBA8, row-major) from the
+     * bundled boy/girl-rigged.webp. Without it the character renders
+     * with a neutral fallback atlas and native status says so.
+     */
+    fun loadCharacterTexture(rgba: ByteArray, width: Int, height: Int): Boolean =
+        isLibraryLoaded && nativeLoadCharacterTexture(rgba, width, height)
+
+    /**
+     * Join proximity voice for exactly this game+lobby. Fails closed
+     * without mic permission or a bundled media transport (none yet):
+     * false means voice is NOT live, whatever the HUD shows.
+     */
+    fun voiceJoin(gameId: String, lobbyId: String, micPermission: Boolean): Boolean =
+        isLibraryLoaded && nativeVoiceJoin(gameId, lobbyId, micPermission)
+
+    fun voiceLeave() {
+        if (isLibraryLoaded) nativeVoiceLeave()
+    }
+
+    /** True only when joined and the mute state was applied. */
+    fun voiceSetMuted(muted: Boolean): Boolean =
+        isLibraryLoaded && nativeVoiceSetMuted(muted)
+
+    fun voiceSetSpeakerMuted(muted: Boolean) {
+        if (isLibraryLoaded) nativeVoiceSetSpeakerMuted(muted)
+    }
+
+    fun voiceStatus(): String =
+        if (isLibraryLoaded) nativeVoiceStatus() else "voice: native runtime not bundled"
 
     // ---- lifecycle ----
 
@@ -210,6 +309,62 @@ object NativeRuntime {
 
     @JvmStatic
     private external fun nativePlayTone(frequencyHz: Float, durationMs: Int, gain: Float): Boolean
+
+    @JvmStatic
+    private external fun nativeSetControls(
+        joystickX: Float,
+        joystickY: Float,
+        cameraDX: Float,
+        cameraDY: Float,
+        buttons: Int,
+    )
+
+    @JvmStatic
+    private external fun nativeSetSettings(
+        qualityTier: Int,
+        cameraPercent: Float,
+        sensitivity: Float,
+        follow: Boolean,
+        voiceEnabled: Boolean,
+    )
+
+    @JvmStatic
+    private external fun nativeSessionStatus(): String
+
+    @JvmStatic
+    private external fun nativeHudJson(): String
+
+    @JvmStatic
+    private external fun nativeContextLabel(): String
+
+    @JvmStatic
+    private external fun nativeLoadCharacter(bytes: ByteArray): Boolean
+
+    @JvmStatic
+    private external fun nativeLoadCharacterTexture(
+        rgba: ByteArray,
+        width: Int,
+        height: Int,
+    ): Boolean
+
+    @JvmStatic
+    private external fun nativeVoiceJoin(
+        gameId: String,
+        lobbyId: String,
+        micPermission: Boolean,
+    ): Boolean
+
+    @JvmStatic
+    private external fun nativeVoiceLeave()
+
+    @JvmStatic
+    private external fun nativeVoiceSetMuted(muted: Boolean): Boolean
+
+    @JvmStatic
+    private external fun nativeVoiceSetSpeakerMuted(muted: Boolean)
+
+    @JvmStatic
+    private external fun nativeVoiceStatus(): String
 
     @JvmStatic
     private external fun nativeOnPause()
