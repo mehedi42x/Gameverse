@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "../audio_ring.hpp"
+#include "../crash_capture.hpp"
 #include "../host_math.hpp"
 #include "../input_state.hpp"
 #include "../shaders.hpp"
@@ -217,6 +218,50 @@ int main() {
                      sizeof(kSkinnedVertexSpirv) / sizeof(std::uint32_t),
                      34, 0),
         "skinned vert descriptor set 0");
+
+  // MatrixStride (MemberDecorate decoration 7) must be the column
+  // stride 16 in every module; 64 inflated the bones block past its
+  // descriptor range (Mali launch crash audit, 2026-12-17).
+  auto matrix_strides_ok = [](const std::uint32_t* words,
+                              std::size_t count) {
+    bool seen = false;
+    for (std::size_t i = 5; i < count;) {
+      std::size_t wc = words[i] >> 16;
+      if ((words[i] & 0xFFFFu) == 72 && wc == 5 && words[i + 3] == 7) {
+        seen = true;
+        if (words[i + 4] != 16) return false;
+      }
+      i += wc;
+    }
+    return seen;
+  };
+  check(matrix_strides_ok(kMvpVertexSpirv,
+                          sizeof(kMvpVertexSpirv) / sizeof(std::uint32_t)),
+        "mvp vert MatrixStride 16");
+  check(matrix_strides_ok(kSceneVertexSpirv,
+                          sizeof(kSceneVertexSpirv) / sizeof(std::uint32_t)),
+        "scene vert MatrixStride 16");
+  check(matrix_strides_ok(kSkinnedVertexSpirv,
+                          sizeof(kSkinnedVertexSpirv) /
+                              sizeof(std::uint32_t)),
+        "skinned vert MatrixStride 16 (bones + push)");
+
+  // Modified-UTF-8 sanitizer: emoji (4-byte), NUL and surrogate
+  // encodings must not reach NewStringUTF (ART aborts on them).
+  using gv::host::crash::sanitizeModifiedUtf8;
+  check(sanitizeModifiedUtf8("plain ascii") == "plain ascii",
+        "sanitize ascii passthrough");
+  check(sanitizeModifiedUtf8("caf\xC3\xA9") == "caf\xC3\xA9",
+        "sanitize 2-byte passthrough");
+  check(sanitizeModifiedUtf8("\xE0\xA6\xAC") == "\xE0\xA6\xAC",
+        "sanitize 3-byte passthrough");
+  check(sanitizeModifiedUtf8("a\xF0\x9F\x98\x80" "b").find('\xF0') ==
+            std::string::npos,
+        "sanitize strips 4-byte emoji lead");
+  check(sanitizeModifiedUtf8(std::string("a\0b", 3)) == "a?b",
+        "sanitize embedded NUL");
+  check(sanitizeModifiedUtf8("\xED\xA0\x80") == "???",
+        "sanitize surrogate encoding");
 
   if (failures == 0) std::printf("all host tests passed\n");
   return failures == 0 ? 0 : 1;
