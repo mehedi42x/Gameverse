@@ -27,6 +27,8 @@ ctest --test-dir native/build -R gv_runtime_tests --output-on-failure
 | `gv/runtime/input.hpp` | Opaque controls (key/mouse/gamepad/touch), per-frame pressed/released edges, axis deadzone+smoothing, pointer deltas, named action bindings, binary event serialize/deserialize for replay |
 | `gv/runtime/asset_manager.hpp` | Named byte assets, generational handles, refcounts (+ RAII `AssetRef`), byte budget with LRU eviction of unreferenced assets, sync `acquire` / queued `request`+`pump` loading via `IAssetSource`, stats |
 | `gv/runtime/sandbox_limits.hpp` | `SandboxLimits` with hard ceilings, per-call `SandboxBudget` (fuel, memory, depth guard, host calls, output, deadline), deny-by-default import validation |
+| `gv/runtime/kernel.hpp` + `json.hpp` | Generic runtime kernel: bounded JSON, declared variables/formulas/zones/events/input-actions/quests/instruction execution, host effect queue |
+| `gv/runtime/save.hpp` | Declared-field save: GVSAVE1 + CRC32 + JSON, clamped restore, tamper rejection |
 | `gv/runtime/multiplayer.hpp` | Client state only: session machine, peers+timeouts, sequence/ack-bitfield tracking, RTT/jitter, reconnect backoff, bounded outbound queue, entity snapshot interpolation/extrapolation, `GVMP` packet envelope, loopback transport |
 | `gv/runtime/runtime.hpp` | `Runtime` facade owning all subsystems, stepped on the fixed-step clock (sandbox reset → physics → animation → multiplayer → audio → asset pump) |
 

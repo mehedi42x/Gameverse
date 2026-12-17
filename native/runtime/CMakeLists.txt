@@ -9,6 +9,8 @@ add_library(gv_runtime
   src/input.cpp
   src/asset_manager.cpp
   src/multiplayer.cpp
+  src/kernel.cpp
+  src/save.cpp
   src/runtime.cpp
 )
 add_library(gv::runtime ALIAS gv_runtime)
@@ -29,4 +31,7 @@ if(GV_RUNTIME_TESTS)
     target_compile_options(gv_runtime_tests PRIVATE -Wall -Wextra -Wpedantic)
   endif()
   add_test(NAME gv_runtime_tests COMMAND gv_runtime_tests)
+  add_executable(gv_kernel_save_tests tests/kernel_save_test.cpp)
+  target_link_libraries(gv_kernel_save_tests PRIVATE gv_runtime)
+  add_test(NAME gv_kernel_save_tests COMMAND gv_kernel_save_tests)
 endif()
