@@ -24,11 +24,26 @@
     "timerSec": 0,
     "winCondition": "open-ended"
   },
-  "eggsteal": {
-    "currencyName": "Egg Coins",
-    "startingCoins": 100,
-    "zones": 4,
-    "nests": 26,
-    "guards": 14
+  "runtime": {
+    "version": 1,
+    "capabilities": [
+      "ai",
+      "inventory",
+      "economy",
+      "multiplayer",
+      "save",
+      "terrain-streaming"
+    ]
+  },
+  "systems": {
+    "carryQuest": {
+      "legacySaveKey": "egg",
+      "currencyName": "Egg Coins",
+      "startingCoins": 100,
+      "zones": 4,
+      "sources": 26,
+      "agents": 14,
+      "variants": 5
+    }
   }
 }
