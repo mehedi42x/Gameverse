@@ -199,12 +199,26 @@ def check(words, label):
     bound = words[3]
     i = 5
     seen_entry = False
+    matrix_types = set()
     while i < len(words):
         wc = words[i] >> 16
         opcode = words[i] & 0xFFFF
         assert wc >= 1 and i + wc <= len(words), (label, i, wc)
+        operands = words[i + 1:i + wc]
         if opcode == OP["EntryPoint"]:
             seen_entry = True
+        if opcode == OP["TypeMatrix"]:
+            matrix_types.add(operands[0])
+        # GLSLShared(8)/GLSLPacked(9)/CPacked(10) decorations are not
+        # valid in Vulkan SPIR-V (ColMajor is 5, RowMajor is 4).
+        if opcode == OP["Decorate"]:
+            assert operands[1] not in (8, 9, 10), (label, i, operands)
+        if opcode == OP["MemberDecorate"]:
+            assert operands[2] not in (8, 9, 10), (label, i, operands)
+        # OpFAdd/OpFSub/OpFMul result type must be scalar/vector,
+        # never a matrix type.
+        if opcode in (OP["FAdd"], OP["FSub"], OP["FMul"]):
+            assert operands[0] not in matrix_types, (label, i, operands)
         i += wc
     assert i == len(words), label
     assert seen_entry, label
@@ -245,7 +259,8 @@ class Builder:
 
 # Storage classes / decorations beyond the MVP set.
 STORAGE_UNIFORM_CONSTANT, STORAGE_UNIFORM = 0, 2
-DEC_ARRAY_STRIDE, DEC_MATRIX_STRIDE, DEC_COL_MAJOR = 6, 7, 9
+# SPIR-V Decoration enum: ColMajor=5 (9 is GLSLPacked, invalid in Vulkan).
+DEC_ARRAY_STRIDE, DEC_MATRIX_STRIDE, DEC_COL_MAJOR = 6, 7, 5
 DEC_BINDING, DEC_DESCRIPTOR_SET = 33, 34
 
 
@@ -477,7 +492,12 @@ def build_skinned_vertex():
         return r
     joints = load(uvec4, in_joints)
     weights = load(vec4, in_weights)
-    skin = None
+    # OpFAdd is only valid on scalar/vector types in SPIR-V, so the
+    # weighted bone sum accumulates per matrix column (vec4) and is
+    # reassembled with CompositeConstruct -- exactly what glslang
+    # emits for GLSL mat4 + mat4. (Matrix FAdd is invalid SPIR-V and
+    # can crash strict drivers, e.g. Mali, at pipeline creation.)
+    skin_cols = None
     for k in range(4):
         joint = extract(u32, joints, k)
         weight = extract(flt, weights, k)
@@ -486,12 +506,18 @@ def build_skinned_vertex():
         bone = load(mat4, bone_ptr)
         scaled = b.id()
         b.emit("MatrixTimesScalar", mat4, scaled, bone, weight)
-        if skin is None:
-            skin = scaled
+        cols = [extract(vec4, scaled, c) for c in range(4)]
+        if skin_cols is None:
+            skin_cols = cols
         else:
-            acc = b.id()
-            b.emit("FAdd", mat4, acc, skin, scaled)
-            skin = acc
+            acc_cols = []
+            for c in range(4):
+                acc = b.id()
+                b.emit("FAdd", vec4, acc, skin_cols[c], cols[c])
+                acc_cols.append(acc)
+            skin_cols = acc_cols
+    skin = b.id()
+    b.emit("CompositeConstruct", mat4, skin, *skin_cols)
     def pc_member(member, ptr_ty):
         r = b.id()
         b.emit("AccessChain", ptr_ty, r, pc, [c0, c1, c2, c3][member])
