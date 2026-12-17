@@ -6,6 +6,13 @@
     <!-- Proximity voice (lobby) will need this; not requested until voice lands. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Vulkan is preferred, not required: without it the native host
+         reports unavailable and draws its honest CPU fallback. -->
+    <uses-feature
+        android:name="android.hardware.vulkan.level"
+        android:version="1"
+        android:required="false" />
+
     <application
         android:allowBackup="false"
         android:label="@string/app_name"
@@ -30,5 +37,15 @@
                 <data android:scheme="gameverse" android:host="game" />
             </intent-filter>
         </activity>
+
+        <!-- Landscape gameplay host (native Vulkan surface). Opened
+             only from inside the app after a verified download or
+             from Settings > Open native host test. -->
+        <activity
+            android:name=".game.GameActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.GameVerse" />
     </application>
 </manifest>
