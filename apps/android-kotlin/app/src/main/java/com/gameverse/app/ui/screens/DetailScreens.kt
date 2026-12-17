@@ -52,6 +52,7 @@ import com.gameverse.app.ui.AppState
 import com.gameverse.app.ui.Destination
 import com.gameverse.app.ui.components.AssetImage
 import com.gameverse.app.ui.components.GameChips
+import com.gameverse.app.ui.components.GameHeroArt
 import com.gameverse.app.ui.components.GameThumb
 import com.gameverse.app.ui.components.GvButton
 import com.gameverse.app.ui.components.GvCard
@@ -64,7 +65,6 @@ import com.gameverse.app.ui.components.GvSwitch
 import com.gameverse.app.ui.components.GvTextField
 import com.gameverse.app.ui.components.GvTopBar
 import com.gameverse.app.ui.components.LogoImage
-import com.gameverse.app.ui.components.RemoteImage
 import com.gameverse.app.ui.components.SectionTitle
 import com.gameverse.app.ui.components.gameGradient
 import com.gameverse.app.ui.theme.GvColors
@@ -211,11 +211,9 @@ fun GameDetailsScreen(state: AppState, game: Game) {
                         .border(1.5.dp, GvColors.Line, RoundedCornerShape(24.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (!game.thumbnailUrl.isNullOrBlank()) {
-                        RemoteImage(game.thumbnailUrl, game.title, Modifier.fillMaxSize())
-                    } else {
-                        GvIcon("controller", size = 74.dp)
-                    }
+                    // Thumbnail when published, else bundled fallback
+                    // art + game icon — never a blank gradient.
+                    GameHeroArt(game, Modifier.fillMaxSize())
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -418,12 +416,7 @@ fun GameDetailsScreen(state: AppState, game: Game) {
                         contentAlignment = Alignment.Center,
                     ) {
                         when {
-                            index == 0 && !game.thumbnailUrl.isNullOrBlank() ->
-                                RemoteImage(
-                                    game.thumbnailUrl,
-                                    "${game.title} screenshot",
-                                    Modifier.fillMaxSize(),
-                                )
+                            index == 0 -> GameHeroArt(game, Modifier.fillMaxSize())
                             index == 1 ->
                                 AssetImage(
                                     "welcome.webp",
