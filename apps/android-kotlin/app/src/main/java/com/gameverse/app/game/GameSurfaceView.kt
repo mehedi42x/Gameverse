@@ -25,6 +25,16 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
     var onSurfaceReady: (() -> Unit)? = null
     var onSurfaceGone: (() -> Unit)? = null
 
+    /**
+     * Camera drag from touches starting on the right half (the left
+     * half belongs to the engine joystick/buttons): normalised
+     * dx/dy deltas for the native session camera.
+     */
+    var onCameraDrag: ((Float, Float) -> Unit)? = null
+    private var cameraPointerId = -1
+    private var cameraLastX = 0f
+    private var cameraLastY = 0f
+
     @Volatile
     var surfaceAlive: Boolean = false
         private set
@@ -66,15 +76,42 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             MotionEvent.ACTION_CANCEL -> {
                 val index = event.actionIndex
                 forwardTouch(event, index, action, width, height)
+                trackCameraPointer(event, index, action)
             }
             MotionEvent.ACTION_MOVE -> {
                 for (index in 0 until event.pointerCount) {
                     forwardTouch(event, index, action, width, height)
+                    if (event.getPointerId(index) == cameraPointerId) {
+                        onCameraDrag?.invoke(
+                            (event.getX(index) - cameraLastX) / width,
+                            (event.getY(index) - cameraLastY) / height,
+                        )
+                        cameraLastX = event.getX(index)
+                        cameraLastY = event.getY(index)
+                    }
                 }
             }
             else -> return super.onTouchEvent(event)
         }
         return true
+    }
+
+    private fun trackCameraPointer(event: MotionEvent, index: Int, action: Int) {
+        when (action) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (cameraPointerId == -1 && event.getX(index) > width * 0.45f) {
+                    cameraPointerId = event.getPointerId(index)
+                    cameraLastX = event.getX(index)
+                    cameraLastY = event.getY(index)
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                if (event.getPointerId(index) == cameraPointerId) {
+                    cameraPointerId = -1
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> cameraPointerId = -1
+        }
     }
 
     private fun forwardTouch(
