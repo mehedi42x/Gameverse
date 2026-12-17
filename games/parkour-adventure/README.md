@@ -1,8 +1,8 @@
 # Parkour Adventure
 
 Mehedi's new parkour game (2026-12-17), replacing Sky Parkour.
-Spec: `docs/PARKOUR_ADVENTURE_SPEC.md`. Super colourful low-poly
-floating islands, third-person, protected Boy/Girl, engine controls.
+Spec: `docs/PARKOUR_ADVENTURE_SPEC.md`. Premium mineral low-poly
+floating islands (v1.1 redesign: docs/PARKOUR_V11_REDESIGN.md), third-person, protected Boy/Girl, engine controls.
 
 ## Course
 
@@ -31,27 +31,25 @@ Check: `node scripts/check-parkour-adventure.mjs`.
 
 ## Numbers (generator-measured, phone-unverified)
 
-- 1,068 platforms, 1,882 objects, 1,135 landing surfaces,
-  10 checkpoints, 270 coins, 82 kill hazards, scene ~430 KB.
+- v1.1: 1,802 platforms, 1,944 objects, 1,162 landing surfaces,
+  10 checkpoints, 260 coins, 102 kill hazards, scene ~515 KB.
 - Every transition validated against runtime physics (walk 4.2,
   sprint 6, gravity 18, jump 6.57): worst walk jump 80% of max,
-  111 sprint-required jumps (later stages), worst sprint jump 77%.
-- Duration model (per-surface traversal + obstacle waits + 18%
-  hesitation): ~30.6 min clean typical run, ~2.8–3.4 min/stage;
-  first run with deaths ~37 min. Estimate only — Mehedi's phone
-  run is the real measure.
+  284 sprint-required jumps (hard from stage 1), worst sprint 76%.
+- Duration model: ~33.1 min clean run, first run ~40.4 min.
+  Estimate only — Mehedi's phone run is the real measure.
 - Death (lava/spike/crush/hammer/fall) respawns at the last
   checkpoint with brief invulnerability; checkpoints never reset.
   Normal jump only; sprint, sit/crouch and climb supported.
 
 ## Publish (developer account — no inbuilt game)
 
-Not built into the APK. Deploy `scene.json` as version `1.0.0` of a
+Not built into the APK. Deploy `scene.json` as version `1.1.0` of a
 new game titled **Parkour Adventure** (category `obby`,
 maxPlayers 20) from Mehedi's developer account, publish, set
 thumbnail (`thumbnail.webp` via game asset + PATCH thumbnailUrl),
 enable its own coin (e.g. "Adventure Coin", 1 GV = 100) if wanted.
-Requires APK stamp `2026-12-17 parkour-adventure` (new generic
+Requires APK stamp `2026-12-17 parkour-v11` (new generic
 runtime mechanics) and the updated `gameverse-api` validator
 (new object types/logic) deployed first. Only after the new game is
 published and verified: delete Sky Parkour
