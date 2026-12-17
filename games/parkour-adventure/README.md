@@ -44,12 +44,12 @@ Check: `node scripts/check-parkour-adventure.mjs`.
 
 ## Publish (developer account — no inbuilt game)
 
-Not built into the APK. Deploy `scene.json` as version `1.1.0` of a
+Not built into the APK. Deploy `scene.json` as version `1.1.1` of a
 new game titled **Parkour Adventure** (category `obby`,
 maxPlayers 20) from Mehedi's developer account, publish, set
 thumbnail (`thumbnail.webp` via game asset + PATCH thumbnailUrl),
 enable its own coin (e.g. "Adventure Coin", 1 GV = 100) if wanted.
-Requires APK stamp `2026-12-17 parkour-v11` (new generic
+Requires APK stamp `2026-12-17 parkour-v12` (new generic
 runtime mechanics) and the updated `gameverse-api` validator
 (new object types/logic) deployed first. Only after the new game is
 published and verified: delete Sky Parkour
