@@ -6,7 +6,7 @@ const scene = JSON.parse(readFileSync(
   new URL("../games/parkour-adventure/scene.json", import.meta.url), "utf8"));
 const assert = (c, m) => { if (!c) throw new Error(m); };
 
-assert(html.includes('"2026-12-17 parkour-v13"'), "build stamp");
+assert(html.includes('"2026-12-17 button-glow"'), "build stamp");
 assert(scene.format === "3d" && scene.version === 4, "scene v4");
 assert(scene.platforms.length >= 900 && scene.platforms.length <= 5000,
   "platform count " + scene.platforms.length);

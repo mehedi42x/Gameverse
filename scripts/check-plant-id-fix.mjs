@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const html = readFileSync(new URL("../apps/android/www/index.html", import.meta.url), "utf8");
 const scene = JSON.parse(readFileSync(new URL("../games/farmverse/scene.json", import.meta.url), "utf8"));
 const assert = (c, m) => { if (!c) throw new Error(m); };
-assert(html.includes('GV_BUILD = "2026-12-17 parkour-v13"'), "stamp");
+assert(html.includes('GV_BUILD = "2026-12-17 button-glow"'), "stamp");
 assert(scene.interactions.interactables[0].idField === "localId", "scene idField");
 // Run shipped generic engine: hit id is local, not world.
 const code = html.split("/*interactions-start*/")[1].split("/*interactions-end*/")[0];
