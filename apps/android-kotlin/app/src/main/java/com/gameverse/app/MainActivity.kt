@@ -60,6 +60,10 @@ class MainActivity : ComponentActivity() {
                 .setTitle("Last launch crashed")
                 .setMessage(reason)
                 .setPositiveButton("OK", null)
+                .setNeutralButton("Copy") { _, _ ->
+                    val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("GameVerse crash", reason))
+                }
                 .show()
         }
     }
