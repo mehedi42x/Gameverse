@@ -1,0 +1,20 @@
+name: Slim main repo
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  slim:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git tag monorepo-final || true
+          git push origin monorepo-final || true
+          git rm -r --quiet apps backend database native engine audit benchmarks tests || true
+          git add -A
+          git commit -m "Slim main repo: split repos are main source" || true
+          git push
