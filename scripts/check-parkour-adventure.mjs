@@ -163,3 +163,39 @@ const kv = api.gvKnockbackVelocity(
 assert(Math.hypot(kv[0], kv[2]) > 13 && kv[1] > 6 && Math.abs(kv[2]) > 5,
   "spinner throws tangentially: " + kv);
 console.log("parkour v1.2 knockback guards OK: knockbacks", knockbacks.length);
+
+// v1.2.1 timed-plate wave direction: engine ph=(t+phase)%period,
+// solid while ph<on, so a plate turns ON at t=(-phase) mod period.
+// Consecutive cycle-box runs are built entry->exit along the path;
+// turn-on times must step FORWARD by period/n plate to plate, or
+// the appear wave runs backwards (far plate first, player stranded
+// — Mehedi's stage-1 report 2026-12-17).
+const timedRuns = [];
+let run = [];
+scene.objects.forEach((o, i) => {
+  if (o.cycle && o.type === "box") {
+    if (run.length && i !== run[run.length - 1].i + 1) {
+      timedRuns.push(run); run = [];
+    }
+    run.push({ i, ...o });
+  }
+});
+if (run.length) timedRuns.push(run);
+assert(timedRuns.length >= 10, "timed plate sequences " + timedRuns.length);
+let timedPlates = 0;
+for (const g of timedRuns) {
+  timedPlates += g.length;
+  const period = g[0].cycle.period, step = period / g.length;
+  const turnOn = g.map((o) =>
+    (((-o.cycle.phase) % period) + period) % period);
+  for (let k = 1; k < g.length; k++) {
+    let d = (turnOn[k] - turnOn[k - 1]) % period;
+    if (d < 0) d += period;
+    assert(Math.abs(d - step) < 0.02,
+      "timed wave forward: run@" + g[0].i + " plate " + k +
+      " turn-on delta " + d.toFixed(2) + " != step " + step.toFixed(2) +
+      " (wave reversed?)");
+  }
+}
+console.log("parkour v1.2.1 timed-wave guards OK:",
+  timedRuns.length, "sequences,", timedPlates, "plates forward");

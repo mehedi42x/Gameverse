@@ -311,7 +311,14 @@ function mDisappear(n, crumble = false) {
         color2: st.accent2, texture: st.tex, solid: true,
         ...(crumble ? { crumble: true }
           : { cycle: { period: r2(period), on: r2(period * 0.5),
-              phase: r2(i * period / n) } }) });
+              /* Engine: ph=(t+phase)%period, solid while ph<on, so a
+                 plate turns ON at t=(-phase) mod period — bigger phase
+                 = earlier. Phase must DECREASE along the player's
+                 entry->exit path or the appear wave runs backwards
+                 (far plate first). phase=(period - i*period/n)%period
+                 makes plate i turn on at t=i*period/n: one by one,
+                 forward, in the direction the player travels. */
+              phase: r2((period - i * period / n) % period) } }) });
     surface(x, z, top, size, size, crumble ? "crumble" : "timed",
       { wait: crumble ? 0.25 : 0.8 });
   }
