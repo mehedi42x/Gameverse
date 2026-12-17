@@ -445,6 +445,7 @@ struct DrawBoxItem {
   Color color;
   float rotY = 0;
   bool platform = false;
+  std::string texture;  // declared texture name (opaque to the app)
 };
 struct DrawList {
   std::vector<DrawBoxItem> boxes;  // nearest-first (streaming order)
@@ -481,7 +482,8 @@ class GameSession {
     }
     camera_ = OrbitCamera{};
     camera_.target = headTarget();
-    pose_ = Pose::Idle;
+    pose_ = prevPose_ = Pose::Idle;
+    poseTime_ = 0;
     autoRun_ = false;
     sitting_ = lying_ = false;
     prev_ = ControlState{};
@@ -491,6 +493,22 @@ class GameSession {
     return true;
   }
   void stop() { started_ = false; }
+  // Host/kernel-requested teleport (declared instruction effect).
+  // Position is clamped to declared world bounds; velocity cleared.
+  void teleport(Vec3 pos) {
+    if (!started_ || !pos.isFinite()) return;
+    character_.pos = pos.sanitized(bounds::kMaxCoord);
+    if (package_.scene.hasBounds) {
+      character_.pos.x = bounds::clampFinite(
+          character_.pos.x, package_.scene.minX, package_.scene.maxX,
+          character_.pos.x);
+      character_.pos.z = bounds::clampFinite(
+          character_.pos.z, package_.scene.minZ, package_.scene.maxZ,
+          character_.pos.z);
+    }
+    character_.vel = {};
+    character_.grounded = false;
+  }
   bool started() const { return started_; }
   CharacterKind characterKind() const { return kind_; }
   const PackageScene& package() const { return package_; }
@@ -500,6 +518,12 @@ class GameSession {
   bool grounded() const { return character_.grounded; }
   float facingYaw() const { return facingYaw_; }
   Pose pose() const { return pose_; }
+  Pose prevPose() const { return prevPose_; }
+  // 0..1 crossfade into pose() (renderer pose sampling).
+  float poseBlend() const {
+    return std::min(1.f, float(poseTime_ / 0.18));
+  }
+  double poseTime() const { return poseTime_; }
   bool autoRun() const { return autoRun_; }
   bool sitting() const { return sitting_; }
   bool lying() const { return lying_; }
@@ -642,13 +666,15 @@ class GameSession {
     }
 
     const float speed = std::hypot(character_.vel.x, character_.vel.z);
-    pose_ = !character_.grounded
+    Pose nextPose = !character_.grounded
                 ? Pose::Jump  // airborne: only the jump pose shows
                 : sitting_ ? Pose::Sit
                 : lying_ ? (speed > 0.2f ? Pose::Crawl : Pose::Lie)
                 : speed > 5.f ? Pose::Run
                 : speed > 0.2f ? Pose::Walk
                                : Pose::Idle;
+    if (nextPose != pose_) { prevPose_ = pose_; pose_ = nextPose; poseTime_ = 0; }
+    else poseTime_ += dt;
 
     // Camera target: snap by default; gradual follow only if the
     // player enabled it in settings (owner rule: default OFF).
@@ -683,7 +709,7 @@ class GameSession {
         return;
       }
       out.boxes.push_back(DrawBoxItem{o.pos, o.size, o.color, o.rotY,
-                                      platform});
+                                      platform, o.texture});
     };
     for (const auto& p : package_.scene.platforms) consider(p, true);
     for (const auto& o : package_.scene.objects) consider(o, false);
@@ -721,6 +747,11 @@ class GameSession {
     if (path == "player.speed")
       return std::hypot(character_.vel.x, character_.vel.z);
     if (path == "player.alive") return 1;
+    // Kernel-supplied player stats (health/stamina) ride in vars.
+    if (path.rfind("player.", 0) == 0) {
+      auto it = vars.find(path);
+      return it == vars.end() ? 0 : it->second;
+    }
     if (path.rfind("vars.", 0) == 0) {
       auto it = vars.find(path.substr(5));
       return it == vars.end() ? 0 : it->second;
@@ -761,6 +792,8 @@ class GameSession {
   bool follow_ = false;
   float facingYaw_ = 0;
   Pose pose_ = Pose::Idle;
+  Pose prevPose_ = Pose::Idle;
+  double poseTime_ = 0;
   bool autoRun_ = false, sitting_ = false, lying_ = false;
   ControlState prev_{};
   std::vector<std::string> fired_;
