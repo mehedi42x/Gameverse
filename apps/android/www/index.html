@@ -691,7 +691,7 @@ setTimeout(function(){
 
 /* Build stamp: shown in Settings so the owner can verify the phone
    really installed the new APK (versionCode also bumps per CI run). */
-var GV_BUILD = "2026-12-17 parkour-v11";
+var GV_BUILD = "2026-12-17 parkour-v12";
 window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
@@ -10059,15 +10059,13 @@ function sceneCacheKey(){
    has no static chunks yet. */
 var _staticBuildJob = null;
 function buildStaticCache(){
-  /* ONE merged static mesh per scene: every static platform/object/
-     finish gate is generated ONCE into a single typed array, uploaded
-     ONCE to a single GPU buffer, and the JS copy is then freed (GPU
-     holds the only copy -- RAM does not fill with duplicates). After
-     that, per frame only the camera matrix changes; nothing reloads
-     or rebuilds. Geometry is sorted into spatial ranges inside the
-     one buffer so off-screen ranges can be culled; when (nearly) the
-     whole map is in view it draws as a single draw call. Build is
-     chunked ~8 ms/frame so entering a game never ANRs. */
+  /* Static geometry is merged ONCE per spatial cell into its own GPU
+     buffer. There is deliberately NO whole-scene float cap: the old
+     single 3,000,000-float buffer filled from the far (most-negative)
+     cells first on Parkour v1.1, so 158 ranges -- including every
+     spawn range -- were silently dropped and no object was visible.
+     Per-cell buffers keep full quality, frustum/distance culling, and
+     the ~8 ms/frame build budget; only visible cells draw. */
   if (!gl || !scene) return null;
   var key = sceneCacheKey();
   if (staticCache && staticCache.scene === scene
@@ -10076,10 +10074,14 @@ function buildStaticCache(){
   if (!job || job.scene !== scene || job.key !== key) {
     if (staticCache) { // free previous scene's GPU buffers
       if (staticCache.buf) gl.deleteBuffer(staticCache.buf);
+      (staticCache.ranges || []).forEach(function(r){
+        if (r.buf) gl.deleteBuffer(r.buf); });
       (staticCache.groups || []).forEach(function(g){
         if (g.buf) gl.deleteBuffer(g.buf); });
       staticCache = null;
     }
+    if (job && job.ranges) job.ranges.forEach(function(r){
+      if (r.buf) gl.deleteBuffer(r.buf); }); // abandoned mid-build job
     disposeGeoBuffers();
     job = _staticBuildJob = {
       scene:scene, key:key, phase:0, idx:0, items:null, ranges:[],
@@ -10087,12 +10089,27 @@ function buildStaticCache(){
       groups:{}, groupList:[], totalTris:0, t0:gvNowMs(),
       minX:1e9, maxX:-1e9, minY:1e9, maxY:-1e9, minZ:1e9, maxZ:-1e9 };
   }
-  var CELL = 32, STATIC_MAX_FLOATS = 3000000;
+  var CELL = 32; // per-cell buffer; no whole-scene cap (see above)
   var savedData = buildData, savedN = buildN, wasDyn = dynMode;
   buildData = job.data; buildN = job.n; dynMode = false;
   lodScale = 1; // static geometry always built at full detail
   var t0 = gvNowMs();
   function budget(){ return gvNowMs() - t0 >= 8; }
+  function finalizeRange(range){
+    if (!range || range.buf) return;
+    range.buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, range.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, buildData.subarray(0, buildN),
+      gl.STATIC_DRAW);
+    range.count = buildN / 8;
+    range.cx = (range.minX + range.maxX) / 2;
+    range.cy = (range.minY + range.maxY) / 2;
+    range.cz = (range.minZ + range.maxZ) / 2;
+    range.radius = Math.hypot(range.maxX - range.minX,
+      range.maxY - range.minY, range.maxZ - range.minZ) / 2;
+    job.totalTris += range.count / 3;
+    buildN = 0; // reuse the typed array for the next cell
+  }
   var platforms = scene.platforms || [], objs = sceneObjects();
   if (job.phase === 0) { // collect + sort static items by spatial cell
     var items = [];
@@ -10122,8 +10139,17 @@ function buildStaticCache(){
       items[ii].cellX = Math.floor(items[ii].cx / CELL);
       items[ii].cellZ = Math.floor(items[ii].cz / CELL);
     }
+    /* Spawn cells first: finished cells draw progressively while the
+       rest stream in, so the player never stares at an empty world
+       waiting for a huge map's far end to build. */
+    var _scx = Math.floor((scene.spawn ? scene.spawn.x : 0) / CELL);
+    var _scz = Math.floor((scene.spawn ? scene.spawn.z : 0) / CELL);
+    items.forEach(function(it){
+      var dx = it.cellX - _scx, dz = it.cellZ - _scz;
+      it.cellDist = dx * dx + dz * dz; });
     items.sort(function(a, b){
-      return (a.cellX - b.cellX) || (a.cellZ - b.cellZ); });
+      return (a.cellDist - b.cellDist) || (a.cellX - b.cellX)
+        || (a.cellZ - b.cellZ); });
     job.items = items; job.phase = 1; job.idx = 0;
   }
   if (job.phase === 1) { // generate merged geometry, range per cell
@@ -10131,7 +10157,9 @@ function buildStaticCache(){
       var it = job.items[job.idx++];
       var range = job.ranges[job.ranges.length - 1];
       if (!range || range.cellX !== it.cellX || range.cellZ !== it.cellZ) {
-        range = { cellX:it.cellX, cellZ:it.cellZ, start:buildN / 8, count:0,
+        finalizeRange(range); // upload previous cell, reset cursor
+        range = { cellX:it.cellX, cellZ:it.cellZ, start:0, count:0,
+          buf:null,
           minX:1e9, maxX:-1e9, minY:1e9, maxY:-1e9, minZ:1e9, maxZ:-1e9,
           cx:0, cy:0, cz:0, radius:0 };
         job.ranges.push(range);
@@ -10152,20 +10180,17 @@ function buildStaticCache(){
         pushBox(f.x + f.w / 2, f.y + f.h / 2, f.z, 0.35, f.h, 0.35, gold, 0, 0);
         pushBox(f.x, f.y + f.h, f.z, f.w + 0.4, 0.5, 0.4, gold, 0, 0);
       }
-      if (buildN > STATIC_MAX_FLOATS) { // cap: drop this item, stay alive
-        buildN = before; job.truncated = true;
-      } else {
-        range.count += (buildN - before) / 8;
-        if (it.cx - it.hx < range.minX) range.minX = it.cx - it.hx;
-        if (it.cx + it.hx > range.maxX) range.maxX = it.cx + it.hx;
-        if (it.cy - it.hy < range.minY) range.minY = it.cy - it.hy;
-        if (it.cy + it.hy > range.maxY) range.maxY = it.cy + it.hy;
-        if (it.cz - it.hz < range.minZ) range.minZ = it.cz - it.hz;
-        if (it.cz + it.hz > range.maxZ) range.maxZ = it.cz + it.hz;
-      }
+      range.count += (buildN - before) / 8;
+      if (it.cx - it.hx < range.minX) range.minX = it.cx - it.hx;
+      if (it.cx + it.hx > range.maxX) range.maxX = it.cx + it.hx;
+      if (it.cy - it.hy < range.minY) range.minY = it.cy - it.hy;
+      if (it.cy + it.hy > range.maxY) range.maxY = it.cy + it.hy;
+      if (it.cz - it.hz < range.minZ) range.minZ = it.cz - it.hz;
+      if (it.cz + it.hz > range.maxZ) range.maxZ = it.cz + it.hz;
       if (budget()) break;
     }
     if (job.idx >= job.items.length) {
+      finalizeRange(job.ranges[job.ranges.length - 1]);
       job.items = null; job.phase = 2; job.idx = 0;
       for (var ri = 0; ri < job.ranges.length; ri++) {
         var r = job.ranges[ri];
@@ -10213,7 +10238,7 @@ function buildStaticCache(){
       g.data = buildData; g.n = buildN;
       buildData = mainData; buildN = mainN;
       o2._pos = savedPos;
-      if (buildN + g.n > STATIC_MAX_FLOATS) {
+      if (g.n > BUILD_MAX_FLOATS) { // per-group safeguard only
         job.truncated = true; o2._grouped = false;
       } else {
         g.minX = Math.min(g.minX, o2.x - o2.sx);
@@ -10227,13 +10252,10 @@ function buildStaticCache(){
     }
     if (job.idx >= objs.length) job.phase = 3;
   }
-  if (job.phase === 3) { // single upload; JS copies freed afterwards
-    var buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, buildData.subarray(0, buildN),
-      gl.STATIC_DRAW);
-    var count = buildN / 8;
-    job.totalTris = count / 3;
+  if (job.phase === 3) { // cell buffers already uploaded in phase 1
+    var count = 0;
+    for (var ci0 = 0; ci0 < job.ranges.length; ci0++)
+      count += job.ranges[ci0].count;
     for (var gi = 0; gi < job.groupList.length; gi++) {
       var g2 = job.groupList[gi];
       g2.cx = (g2.minX + g2.maxX) / 2; g2.cy = (g2.minY + g2.maxY) / 2;
@@ -10247,7 +10269,7 @@ function buildStaticCache(){
         gl.STATIC_DRAW);
       g2.data = null; // GPU copy only
     }
-    staticCache = { key:key, scene:scene, buf:buf, count:count,
+    staticCache = { key:key, scene:scene, buf:null, count:count,
       ranges:job.ranges, tris:job.totalTris, groups:job.groupList,
       cx:(job.minX + job.maxX) / 2, cy:(job.minY + job.maxY) / 2,
       cz:(job.minZ + job.maxZ) / 2,
@@ -10264,7 +10286,14 @@ function buildStaticCache(){
   }
   job.data = buildData; job.n = buildN;
   buildData = savedData; buildN = savedN; dynMode = wasDyn;
-  return null; // still building; next frame continues
+  /* Progressive draw: cells already uploaded are visible now; the
+     build continues next frame. Groups join once uploaded. */
+  if (!job.partial) job.partial = { key:key, scene:scene, buf:null,
+    count:0, ranges:job.ranges, tris:0, groups:job.groupList,
+    partial:true };
+  job.partial.count = job.totalTris * 3;
+  job.partial.tris = job.totalTris;
+  return job.partial.count ? job.partial : null;
 }
 var _frustum = new Float64Array(24); // reused, no per-frame arrays
 function frustumPlanes(m){ // Gribb-Hartmann from column-major MVP
@@ -11861,16 +11890,13 @@ function drawInner(dt){
     Math.min(1, sky[2] * 0.85 + 0.20));
 
   var calls = 0, tris = 0;
-  // 1) Static merged mesh: ONE GPU buffer built once; only the
-  // camera moves. Spatial ranges inside it are frustum+distance
-  // culled; when nearly everything is visible, one draw call.
+  // 1) Static merged mesh: one GPU buffer per spatial cell, built
+  // once; only the camera moves. Cells are frustum+distance culled.
   var cache = buildStaticCache();
   if (cache && cache.count) {
     var planes = frustumPlanes(mvp), range = drawDist(), drawn = 0;
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(2, 2); // static sits behind dynamic overlays
-    gl.bindBuffer(gl.ARRAY_BUFFER, cache.buf);
-    bindAttribs();
     var ranges = cache.ranges, visCount = 0;
     for (var ci = 0; ci < ranges.length; ci++) {
       var c = ranges[ci];
@@ -11879,22 +11905,20 @@ function drawInner(dt){
         && sphereVisible(planes, c.cx, c.cy, c.cz, c.radius);
       if (c._vis) visCount += c.count;
     }
-    if (visCount >= cache.count * 0.85) {
-      gl.drawArrays(gl.TRIANGLES, 0, cache.count);
-      calls++; tris += cache.count / 3; drawn = 1;
-    } else {
-      for (var cj = 0; cj < ranges.length; cj++) {
-        var rc = ranges[cj];
-        if (!rc._vis || !rc.count) continue;
-        gl.drawArrays(gl.TRIANGLES, rc.start, rc.count);
-        calls++; tris += rc.count / 3; drawn++;
-      }
+    for (var cj = 0; cj < ranges.length; cj++) {
+      var rc = ranges[cj];
+      if (!rc._vis || !rc.count || !rc.buf) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, rc.buf);
+      bindAttribs();
+      gl.drawArrays(gl.TRIANGLES, 0, rc.count);
+      calls++; tris += rc.count / 3; drawn++;
     }
     gl.disable(gl.POLYGON_OFFSET_FILL);
     renderStats.chunksDrawn = drawn;
     var groups = cache.groups || [];
     for (var gi2 = 0; gi2 < groups.length; gi2++) {
       var g = groups[gi2];
+      if (!g.buf || !g.count) continue;
       var _gdx = g.cx - game.x, _gdz = g.cz - game.z, _gr = range + g.radius;
       if (_gdx * _gdx + _gdz * _gdz > _gr * _gr) continue;
       if (!sphereVisible(planes, g.cx, g.cy, g.cz, g.radius)) continue;
