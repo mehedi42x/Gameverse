@@ -184,6 +184,17 @@ Java_com_gameverse_app_nativebridge_NativeRuntime_nativeLaunchGame(
   }
   Host& h = host();
   std::lock_guard<std::mutex> lock(h.mutex);
+  // AppState.playGame registers the launch, then GameActivity.onCreate
+  // re-registers from intent extras (process-death restore). Loading
+  // the same package twice re-parses the scene + rebuilds the mesh on
+  // the UI thread for nothing; skip when it is already the live
+  // session. A different package/character still reloads, and after
+  // onDestroy (session stopped) the same package loads again.
+  if (!path.empty() && h.session.started() && h.package_path == path &&
+      h.entry_scene == scene && h.character == character) {
+    GV_LOGI("launch already loaded: %s", path.c_str());
+    return JNI_TRUE;
+  }
   h.package_path = path;
   h.entry_scene = scene;
   h.character = character;

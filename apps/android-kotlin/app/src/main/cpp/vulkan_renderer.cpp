@@ -1336,7 +1336,10 @@ bool ensureDynamicBuffer(VkDevice device, VkPhysicalDevice physical,
     return false;
   }
   vkBindBufferMemory(device, buf.buffer, buf.memory, 0);
-  r = vkMapMemory(device, buf.memory, 0, size, 0, &buf.mapped);
+  // Map the whole allocation: a later ensure() with a larger size
+  // that still fits buf.capacity reuses this mapping, so the mapped
+  // range must cover the full buffer, not just the first request.
+  r = vkMapMemory(device, buf.memory, 0, VK_WHOLE_SIZE, 0, &buf.mapped);
   if (r != VK_SUCCESS) {
     error = std::string("vkMapMemory(scene): ") + resultName(r);
     return false;
