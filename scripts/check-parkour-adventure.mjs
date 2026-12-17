@@ -6,7 +6,7 @@ const scene = JSON.parse(readFileSync(
   new URL("../games/parkour-adventure/scene.json", import.meta.url), "utf8"));
 const assert = (c, m) => { if (!c) throw new Error(m); };
 
-assert(html.includes('"2026-12-17 parkour-adventure"'), "build stamp");
+assert(html.includes('"2026-12-17 parkour-v11"'), "build stamp");
 assert(scene.format === "3d" && scene.version === 4, "scene v4");
 assert(scene.platforms.length >= 900 && scene.platforms.length <= 5000,
   "platform count " + scene.platforms.length);
@@ -94,7 +94,8 @@ assert(Math.abs(m1.z - m0.z) > 1, "moving platform travels");
 // runtime source guards: carry delta fix, kill/spring/climb wired
 for (const needle of ["hadPos ? pos.x - px", 'action === "kill"',
     'action === "spring"', "scene._climbObjs", "Checkpoint activated!",
-    "_cycleState === 0", "hudProgress"])
+    "_cycleState === 0", "hudProgress", "drawGhostFrame",
+    "ghost frame shows its return spot"])
   assert(html.includes(needle), "runtime wired: " + needle);
 // FarmVerse regression anchors still present
 for (const needle of ["decorstore", "farmApplyLandSlot", "btnSprint",
@@ -108,3 +109,18 @@ console.log("parkour-adventure OK:", JSON.stringify({
   crumbles: crumbles.length, climbs: climbs.length, swings: swings.length,
   movers: movers.length, types,
 }));
+
+// v1.1 redesign guards: no candy checker/balloon, guide rails present
+assert(!scene.objects.some((o) => o.texture === "checker"),
+  "no checker texture (childish)");
+assert(!scene.platforms.some((p) => p.texture === "checker"),
+  "no checker platforms");
+assert(types.balloon === undefined && (types.house || 0) <= 1,
+  "no balloon/house dressing");
+const rails = scene.objects.filter((o) => o.type === "box" && !o.solid
+  && o.sy <= 0.16 && (o.sx > 4 || o.sz > 4));
+assert(rails.length >= 20, "moving-platform guide rails " + rails.length);
+const candy = ["#f472b6", "#86efac", "#a3e635", "#fde047", "#fb7185"];
+assert(!scene.objects.some((o) => candy.includes(o.color)),
+  "no candy pastel object colours");
+console.log("parkour v1.1 guards OK: rails", rails.length);

@@ -26,15 +26,15 @@ def font(sz):
             return ImageFont.truetype(p, sz)
     return ImageFont.load_default()
 
-def render(focus, forward, title, path, W=1280, H=800, scale=13.0, radius=62):
+def render(focus, forward, title, path, W=1280, H=800, scale=17.0, radius=55):
     img = Image.new("RGB", (W, H))
     d = ImageDraw.Draw(img, "RGBA")
     for y in range(H):  # sky gradient
         t = y / H
-        d.line([(0, y), (W, y)], fill=(int(90 + 110 * t), int(170 + 60 * t),
-                                       int(245 - 25 * t)))
+        d.line([(0, y), (W, y)], fill=(int(46 + 120 * t), int(116 + 96 * t),
+                                       int(196 + 40 * t)))
     fx, fz = forward
-    focus = (focus[0] + fx * 16, focus[1], focus[2] + fz * 16)
+    focus = (focus[0] + fx * 11, focus[1], focus[2] + fz * 11)
     rx, rz = fz, -fx  # right vector
     def proj(x, y, z):
         dx, dz = x - focus[0], z - focus[2]
