@@ -37,6 +37,7 @@
 #include <vector>
 
 #include "aaudio_backend.hpp"
+#include "crash_capture.hpp"
 #include "gv/gvchar.hpp"
 #include "gv/gvpkg.hpp"
 #include "gv/runtime/kernel.hpp"
@@ -158,14 +159,27 @@ std::string toString(JNIEnv* env, jstring value) {
   return result;
 }
 
+// Every string handed to ART must be valid modified UTF-8 or
+// NewStringUTF aborts the process; game-declared text flows here.
+jstring newString(JNIEnv* env, const std::string& value) {
+  return env->NewStringUTF(
+      gv::host::crash::sanitizeModifiedUtf8(value).c_str());
+}
+
 }  // namespace
 
 extern "C" {
 
+JNIEXPORT void JNICALL
+Java_com_gameverse_app_nativebridge_NativeRuntime_nativeSetCrashLogPath(
+    JNIEnv* env, jclass, jstring path) {
+  gv::host::crash::setLogPath(toString(env, path));
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_gameverse_app_nativebridge_NativeRuntime_nativeVersion(JNIEnv* env,
                                                                 jclass) {
-  return env->NewStringUTF(
+  return newString(env,
       "gv-native-host 0.4.0 (session + runtime kernel + textured "
       "Vulkan scene + GPU/CPU-skinned character; device test pending)");
 }
@@ -228,6 +242,7 @@ Java_com_gameverse_app_nativebridge_NativeRuntime_nativeLaunchGame(
   }
   gv::session::CharacterKind kind;
   gv::session::parseCharacterKind(character, kind);  // validated above
+  gv::host::crash::breadcrumb("launchGame: loadPackageScene");
   gv::session::PackageScene package =
       gv::session::loadPackageScene(bytes, scene);
   if (!package.ok) {
@@ -249,8 +264,10 @@ Java_com_gameverse_app_nativebridge_NativeRuntime_nativeLaunchGame(
   } else {
     h.kernel_status = "kernel failed: " + kernel_error;
   }
+  gv::host::crash::breadcrumb("launchGame: rebuildSceneMesh");
   rebuildSceneMesh(h);
   refreshCharacterRender(h);
+  gv::host::crash::breadcrumb("launchGame: loaded, opening host");
   GV_LOGI("launch loaded: %s | %s", h.session.statusLine().c_str(),
           h.kernel_status.c_str());
   return JNI_TRUE;
@@ -499,7 +516,7 @@ Java_com_gameverse_app_nativebridge_NativeRuntime_nativeRendererStatus(
   std::string status = h.renderer.status();
   if (h.session.started() && !h.renderer.hasSceneMesh())
     status += " | scene loaded, mesh not built yet";
-  return env->NewStringUTF(status.c_str());
+  return newString(env, status);
 }
 
 // ---- input -------------------------------------------------------------
@@ -542,7 +559,7 @@ Java_com_gameverse_app_nativebridge_NativeRuntime_nativeInputStatus(
                 double(input.touchY()),
                 (unsigned long long)input.touchEvents(), input.buttons(),
                 (unsigned long long)input.keyEvents());
-  return env->NewStringUTF(buffer);
+  return newString(env, buffer);
 }
 
 // ---- audio -------------------------------------------------------------
@@ -574,7 +591,7 @@ Java_com_gameverse_app_nativebridge_NativeRuntime_nativeAudioStatus(
     JNIEnv* env, jclass) {
   Host& h = host();
   std::lock_guard<std::mutex> lock(h.mutex);
-  return env->NewStringUTF(h.audio.status().c_str());
+  return newString(env, h.audio.status());
 }
 
 JNIEXPORT jboolean JNICALL
@@ -642,7 +659,7 @@ Java_com_gameverse_app_nativebridge_NativeRuntime_nativeSessionStatus(
     status += " | " + h.kernel_status + " | " + h.save_status;
     if (!h.last_message.empty()) status += " | msg: " + h.last_message;
   }
-  return env->NewStringUTF(status.c_str());
+  return newString(env, status);
 }
 
 // Declared HUD elements with host-resolved values, as a JSON array
@@ -671,7 +688,7 @@ Java_com_gameverse_app_nativebridge_NativeRuntime_nativeHudJson(JNIEnv* env,
     }
   }
   out += "]";
-  return env->NewStringUTF(out.c_str());
+  return newString(env, out);
 }
 
 // Declared context-action label (game-declared icon/label rule), or
@@ -685,7 +702,7 @@ Java_com_gameverse_app_nativebridge_NativeRuntime_nativeContextLabel(
   if (h.session.started())
     for (const auto& a : h.session.decl().inputActions)
       if (a.control == "context" && !a.label.empty()) label = a.label;
-  return env->NewStringUTF(label.c_str());
+  return newString(env, label);
 }
 
 // Bundled protected character asset bytes (Kotlin reads them from
@@ -797,7 +814,7 @@ Java_com_gameverse_app_nativebridge_NativeRuntime_nativeVoiceStatus(
     JNIEnv* env, jclass) {
   Host& h = host();
   std::lock_guard<std::mutex> lock(h.mutex);
-  return env->NewStringUTF(h.voice.statusLine().c_str());
+  return newString(env, h.voice.statusLine());
 }
 
 }  // extern "C"

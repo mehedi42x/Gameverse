@@ -18,6 +18,7 @@
 #include <map>
 #include <vector>
 
+#include "crash_capture.hpp"
 #include "host_math.hpp"
 #include "input_state.hpp"
 #include "shaders.hpp"
@@ -244,6 +245,7 @@ void VulkanRenderer::destroySwapchainObjects() {
 }
 
 bool VulkanRenderer::attach(ANativeWindow* window) {
+  crash::breadcrumb("renderer attach");
   if (window == nullptr) {
     state_ = State::Error;
     status_detail_ = "attach called with null window";
@@ -716,7 +718,14 @@ bool VulkanRenderer::createSwapchain(std::string& error) {
     swap_info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
   }
   swap_info.preTransform = caps.currentTransform;
-  swap_info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+  // compositeAlpha must be a bit the surface actually supports;
+  // hardcoding OPAQUE is invalid on surfaces without it.
+  swap_info.compositeAlpha =
+      (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)
+          ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
+      : (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR)
+          ? VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR
+          : VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
   swap_info.presentMode = present_mode;
   swap_info.clipped = VK_TRUE;
   swap_info.oldSwapchain = VK_NULL_HANDLE;  // old one destroyed above
@@ -805,7 +814,12 @@ bool VulkanRenderer::createSwapchain(std::string& error) {
   depth_view_info.image = im.depth_image;
   depth_view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
   depth_view_info.format = im.depth_format;
-  depth_view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+  depth_view_info.subresourceRange.aspectMask =
+      VK_IMAGE_ASPECT_DEPTH_BIT |
+      ((im.depth_format == VK_FORMAT_D24_UNORM_S8_UINT ||
+        im.depth_format == VK_FORMAT_D32_SFLOAT_S8_UINT)
+           ? VK_IMAGE_ASPECT_STENCIL_BIT
+           : 0);
   depth_view_info.subresourceRange.levelCount = 1;
   depth_view_info.subresourceRange.layerCount = 1;
   r = vkCreateImageView(im.device, &depth_view_info, nullptr,
@@ -1109,12 +1123,17 @@ int VulkanRenderer::drawFrame(float dt_seconds, InputState& input) {
   }
 
   const std::size_t frame = im.frame_index;
-  vkWaitForFences(im.device, 1, &im.in_flight[frame], VK_TRUE, UINT64_MAX);
+  if (vkWaitForFences(im.device, 1, &im.in_flight[frame], VK_TRUE,
+                      1000000000ull) != VK_SUCCESS) {
+    status_detail_ = "frame fence timeout (GPU hung?)";
+    return kDrawError;
+  }
 
   std::uint32_t image_index = 0;
-  VkResult r = vkAcquireNextImageKHR(im.device, im.swapchain, UINT64_MAX,
+  VkResult r = vkAcquireNextImageKHR(im.device, im.swapchain, 1000000000ull,
                                      im.image_available[frame],
                                      VK_NULL_HANDLE, &image_index);
+  if (r == VK_TIMEOUT) return kDrawNotReady;
   if (r == VK_ERROR_OUT_OF_DATE_KHR) {
     im.swapchain_dirty = true;
     return kDrawNotReady;  // recreated at the top of the next frame
@@ -1439,8 +1458,12 @@ void VulkanRenderer::destroySceneGpuObjects() {
 
 bool VulkanRenderer::createSceneResources(std::string& error) {
   Impl& im = *impl_;
+  // Both pipelines must exist: returning early with only the scene
+  // pipeline (skinned creation failed on a previous frame) made the
+  // draw path bind VK_NULL_HANDLE as the skinned pipeline.
   if (im.scene_gpu != nullptr &&
-      im.scene_gpu->scene_pipeline != VK_NULL_HANDLE)
+      im.scene_gpu->scene_pipeline != VK_NULL_HANDLE &&
+      im.scene_gpu->skinned_pipeline != VK_NULL_HANDLE)
     return true;
   if (im.device == VK_NULL_HANDLE || im.render_pass == VK_NULL_HANDLE) {
     error = "scene resources need device + render pass";
@@ -1464,6 +1487,7 @@ bool VulkanRenderer::createSceneResources(std::string& error) {
     sampler_info.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     sampler_info.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     sampler_info.maxLod = VK_LOD_CLAMP_NONE;
+    sampler_info.maxAnisotropy = 1.0f;  // valid even if anisotropy off
     if (vkCreateSampler(im.device, &sampler_info, nullptr, &sg.sampler) !=
         VK_SUCCESS)
       return fail("vkCreateSampler failed");
@@ -1733,6 +1757,12 @@ bool uploadTexture(const UploadContext& im,
                                       VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
   if (type == UINT32_MAX)
     type = findMemoryType(im.physical, req.memoryTypeBits, 0);
+  if (type == UINT32_MAX) {
+    error = "no memory type for texture image";
+    destroyTexture(im.device, out);
+    destroyDynamicBuffer(im.device, staging);
+    return false;
+  }
   VkMemoryAllocateInfo alloc{};
   alloc.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
   alloc.allocationSize = req.size;
@@ -1926,7 +1956,9 @@ bool VulkanRenderer::uploadSceneMesh(std::string& error) {
 bool VulkanRenderer::uploadCharacter(std::string& error) {
   Impl& im = *impl_;
   auto& sg = *im.scene_gpu;
-  if (sg.atlas_uploaded) {
+  if (sg.atlas.image != VK_NULL_HANDLE || sg.atlas_uploaded) {
+    // Also covers a previous failed attempt that left handles behind;
+    // overwriting them would leak and could alias a live descriptor.
     vkDeviceWaitIdle(im.device);
     destroyTexture(im.device, sg.atlas);
     sg.atlas_uploaded = false;
@@ -2033,15 +2065,22 @@ int VulkanRenderer::drawSceneFrame(const SceneFrame& frame) {
       character_dirty_ = character_set_;
     }
   }
+  if (im.scene_gpu == nullptr ||
+      im.scene_gpu->scene_pipeline == VK_NULL_HANDLE ||
+      im.scene_gpu->skinned_pipeline == VK_NULL_HANDLE)
+    crash::breadcrumb("drawSceneFrame: createSceneResources");
   if (!createSceneResources(error)) {
     status_detail_ = "scene resources: " + error;
     return kDrawError;
   }
   auto& sg = *im.scene_gpu;
+  if (scene_dirty_) crash::breadcrumb("drawSceneFrame: uploadSceneMesh");
   if (scene_dirty_ && !uploadSceneMesh(error)) {
     status_detail_ = "scene upload: " + error;
     return kDrawError;
   }
+  if (character_dirty_ && character_set_)
+    crash::breadcrumb("drawSceneFrame: uploadCharacter");
   if (character_dirty_ && character_set_ && !uploadCharacter(error)) {
     status_detail_ = "character upload: " + error;
     return kDrawError;
@@ -2049,7 +2088,11 @@ int VulkanRenderer::drawSceneFrame(const SceneFrame& frame) {
   character_dirty_ = false;
 
   const std::size_t slot = im.frame_index;
-  vkWaitForFences(im.device, 1, &im.in_flight[slot], VK_TRUE, UINT64_MAX);
+  if (vkWaitForFences(im.device, 1, &im.in_flight[slot], VK_TRUE,
+                      1000000000ull) != VK_SUCCESS) {
+    status_detail_ = "frame fence timeout (GPU hung?)";
+    return kDrawError;
+  }
 
   // Rewrite this slot's dynamic buffers (fence waited: GPU is done
   // with them). Scene mesh re-uploads only when it changed.
@@ -2098,6 +2141,7 @@ int VulkanRenderer::drawSceneFrame(const SceneFrame& frame) {
                 sizeof(float) * render::kMaxGpuJoints * 16);
   }
   bool cpu_skin = draw_character && !gpu_skin &&
+                  sg.atlas.set != VK_NULL_HANDLE &&
                   frame.cpuCharVertices != nullptr &&
                   frame.cpuCharIndices != nullptr &&
                   !frame.cpuCharIndices->empty();
@@ -2125,9 +2169,10 @@ int VulkanRenderer::drawSceneFrame(const SceneFrame& frame) {
   }
 
   std::uint32_t image_index = 0;
-  VkResult r = vkAcquireNextImageKHR(im.device, im.swapchain, UINT64_MAX,
+  VkResult r = vkAcquireNextImageKHR(im.device, im.swapchain, 1000000000ull,
                                      im.image_available[slot],
                                      VK_NULL_HANDLE, &image_index);
+  if (r == VK_TIMEOUT) return kDrawNotReady;
   if (r == VK_ERROR_OUT_OF_DATE_KHR) {
     im.swapchain_dirty = true;
     return kDrawNotReady;
@@ -2286,6 +2331,8 @@ int VulkanRenderer::drawSceneFrame(const SceneFrame& frame) {
     return kDrawError;
   }
   im.frame_index = (slot + 1) % kFramesInFlight;
+  if (presented_frames_ == 0)
+    crash::breadcrumb("drawSceneFrame: first frame presented");
   ++presented_frames_;
   char buf[256];
   std::snprintf(buf, sizeof(buf),
