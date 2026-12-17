@@ -2,6 +2,18 @@ package com.gameverse.app.data.model
 
 import org.json.JSONObject
 
+/**
+ * Nullable string field, or null when absent / JSON null / empty.
+ *
+ * Never use `optString(name).ifEmpty { null }` for nullable backend
+ * fields: Android's org.json coerces a JSON null value to the literal
+ * string "null", so e.g. a manifest with `"signature": null` parsed as
+ * signature="null" and failed the 64-hex format gate with "Package
+ * signature malformed" even though the Ed25519 signature was valid.
+ */
+fun JSONObject.optStringOrNull(name: String): String? =
+    if (!has(name) || isNull(name)) null else optString(name).ifEmpty { null }
+
 /** Result wrapper: backend errors are `{ ok:false, error:"..." }`. */
 sealed interface ApiResult<out T> {
     data class Ok<T>(val value: T) : ApiResult<T>
@@ -30,12 +42,12 @@ data class User(
             id = o.optString("id"),
             username = o.optString("username"),
             email = o.optString("email"),
-            avatarUrl = o.optString("avatarUrl").ifEmpty { null },
+            avatarUrl = o.optStringOrNull("avatarUrl"),
             characterType = o.optString("characterType").takeIf { it == "boy" || it == "girl" } ?: "boy",
             developerEnabled = o.optBoolean("developerEnabled"),
             isAdmin = o.optBoolean("isAdmin"),
-            displayName = o.optString("displayName").ifEmpty { null },
-            bio = o.optString("bio").ifEmpty { null },
+            displayName = o.optStringOrNull("displayName"),
+            bio = o.optStringOrNull("bio"),
         )
     }
 }
@@ -65,11 +77,11 @@ data class Game(
             title = o.optString("title"),
             description = o.optString("description"),
             category = o.optString("category", "adventure"),
-            thumbnailUrl = o.optString("thumbnail_url").ifEmpty { null },
+            thumbnailUrl = o.optStringOrNull("thumbnail_url"),
             status = o.optString("status"),
             maxPlayers = o.optInt("max_players", 1),
             playCount = o.optLong("play_count"),
-            currentVersion = o.optString("current_version").ifEmpty { null },
+            currentVersion = o.optStringOrNull("current_version"),
             offlineSupported = o.optInt("offline_supported", 0) != 0,
             // optDouble() returns NaN for a missing key; never surface NaN.
             ratingAvg = if (!o.has("rating_avg") || o.isNull("rating_avg")) null
@@ -121,10 +133,10 @@ data class PackageManifest(
             minimumRuntimeVersion = o.optString("minimumRuntimeVersion"),
             entryScene = o.optString("entryScene", "scenes/main.scene"),
             packageSize = o.optLong("packageSize"),
-            contentHash = o.optString("contentHash").ifEmpty { null },
-            signature = o.optString("signature").ifEmpty { null },
-            signatureEd25519 = o.optString("signatureEd25519").ifEmpty { null },
-            signaturePublicKeyHex = o.optString("signaturePublicKeyHex").ifEmpty { null },
+            contentHash = o.optStringOrNull("contentHash"),
+            signature = o.optStringOrNull("signature"),
+            signatureEd25519 = o.optStringOrNull("signatureEd25519"),
+            signaturePublicKeyHex = o.optStringOrNull("signaturePublicKeyHex"),
             offlineSupported = o.optBoolean("offlineSupported"),
             downloadUrl = o.optString("downloadUrl"),
             formatVersion = o.optInt("formatVersion", 1),
@@ -146,7 +158,7 @@ data class FriendEntry(
             username = o.optString("username"),
             character = o.optString("character").takeIf { it == "boy" || it == "girl" } ?: "boy",
             online = o.optBoolean("online"),
-            inGameTitle = o.optJSONObject("inGame")?.optString("title")?.ifEmpty { null },
+            inGameTitle = o.optJSONObject("inGame")?.optStringOrNull("title"),
         )
     }
 }
@@ -190,7 +202,7 @@ data class InstalledGame(
             title = o.optString("title"),
             gameStatus = o.optString("gameStatus"),
             version = o.optString("version"),
-            currentVersion = o.optString("currentVersion").ifEmpty { null },
+            currentVersion = o.optStringOrNull("currentVersion"),
             updateAvailable = o.optBoolean("updateAvailable"),
             packageSize = if (o.isNull("packageSize")) null else o.optLong("packageSize"),
         )
