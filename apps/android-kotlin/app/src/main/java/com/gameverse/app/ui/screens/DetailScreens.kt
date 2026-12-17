@@ -268,6 +268,19 @@ fun SettingsScreen(state: AppState) {
             }
         }
         item {
+            SectionTitle("Native host")
+            Text(
+                text = "Vulkan available: ${NativeRuntime.vulkanAvailable()}\n" +
+                    "Renderer: ${NativeRuntime.rendererStatus()}\n" +
+                    "Audio: ${NativeRuntime.audioStatus()}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = { state.openNativeHostTest() }) {
+                Text("Open native host test")
+            }
+        }
+        item {
             SectionTitle("About this build")
             Text(
                 text = "GameVerse Kotlin shell ${AppConfig.APP_VERSION}\n" +
