@@ -530,7 +530,8 @@ export const SCENE_LOGIC_ACTIONS = [
   "none", "collect", "damage", "heal", "win", "lose", "teleport", "message",
   // kill: hazard death -> respawn at last checkpoint.
   // spring: launch pad, amount = launch velocity.
-  "kill", "spring",
+  // knockback: trap throw, amount = throw power.
+  "kill", "spring", "knockback",
 ] as const;
 export const SCENE_WIN_CONDITIONS = ["finish", "collect_all", "reach_score"] as const;
 
