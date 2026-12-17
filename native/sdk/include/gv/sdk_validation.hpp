@@ -143,7 +143,7 @@ inline bool validText(std::string_view s, std::size_t max_bytes = kMaxTextBytes)
   return validUtf8(s);
 }
 
-// Identifiers (quest/item/shop/crop/sound/save-key/event names): a tight
+// Identifiers (quest/item/shop/sound/save-key/event names): a tight
 // charset with no path separators, so an id can never become a path,
 // URL, or query fragment on the host/server side.
 inline bool validId(std::string_view s) {
