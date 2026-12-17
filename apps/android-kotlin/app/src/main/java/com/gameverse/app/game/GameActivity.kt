@@ -783,8 +783,15 @@ class GameActivity : ComponentActivity(), Choreographer.FrameCallback {
         (value * resources.displayMetrics.density).toInt()
 
     private fun hideSystemBars() {
+        // DecorView/insets controller may not exist before setContentView
+        // on some OEM builds (M12 crash); defer until attached.
+        val decor = window.decorView
+        if (decor.windowInsetsController == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            decor.post { hideSystemBars() }
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.let { controller ->
+            decor.windowInsetsController?.let { controller ->
                 controller.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
                 controller.systemBarsBehavior =
                     WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
