@@ -614,7 +614,7 @@ fun SettingsScreen(state: AppState) {
                             icon = null,
                             title = "Dark theme",
                             subtitle = "GameVerse purple dark theme",
-                            trailing = { GvSwitch(true, {}, enabled = false) },
+                            trailing = { GvSwitch(true, enabled = false) {} },
                         )
                         HorizontalDivider(color = Color(0x734A3496))
                         Column(modifier = Modifier.padding(vertical = 12.dp)) {
