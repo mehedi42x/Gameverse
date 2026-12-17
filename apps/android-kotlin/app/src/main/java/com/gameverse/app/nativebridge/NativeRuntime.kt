@@ -51,6 +51,16 @@ object NativeRuntime {
         false
     }
 
+    /**
+     * Arm native crash breadcrumbs + signal handler writing to
+     * [path] (app-private file; see crash_capture.hpp). The next
+     * launch shows the recorded stage/signal instead of a silent
+     * close.
+     */
+    fun setCrashLogPath(path: String) {
+        if (isLibraryLoaded) nativeSetCrashLogPath(path)
+    }
+
     fun version(): String =
         if (isLibraryLoaded) nativeVersion() else "native runtime not bundled"
 
@@ -247,6 +257,9 @@ object NativeRuntime {
     fun onDestroy() {
         if (isLibraryLoaded) nativeOnDestroy()
     }
+
+    @JvmStatic
+    private external fun nativeSetCrashLogPath(path: String)
 
     @JvmStatic
     private external fun nativeVersion(): String
