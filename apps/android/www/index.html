@@ -691,7 +691,7 @@ setTimeout(function(){
 
 /* Build stamp: shown in Settings so the owner can verify the phone
    really installed the new APK (versionCode also bumps per CI run). */
-var GV_BUILD = "2026-12-17 parkour-adventure";
+var GV_BUILD = "2026-12-17 parkour-v11";
 window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
@@ -9811,27 +9811,28 @@ function drawObject(o){
       oCyl(sx*0.44, -sy/2 + 0.34, sz/2 + 0.55, 0.34, 0.34, 0.55, fixedCol("#eab308"));
       break; }
     case "island": {
-      /* Floating island: bright top slab + rim + tapered rock
-         underside. color = top, color2 = underside. Local top at
-         +sy/2 so the scene places it flush under a platform top. */
-      var topC = objCol(o, "#4ade80");
-      var underC = o.color2 ? hexCol(o.color2, 1) : objCol(o, "#4ade80", 0.55);
-      var rimC = o.color2 ? hexCol(o.color2, 1.25) : objCol(o, "#4ade80", 0.8);
+      /* Floating island v1.1: thin top slab, dark rim trim, two
+         tapered rock strata and a pointed tip — layered mineral
+         look instead of one candy cone. color=top, color2=rock. */
+      var topC = objCol(o, "#1f9d63");
+      var underC = o.color2 ? hexCol(o.color2, 1) : objCol(o, "#1f9d63", 0.55);
+      var rimC = o.color2 ? hexCol(o.color2, 0.72) : objCol(o, "#1f9d63", 0.7);
       curTex = o._texId != null ? o._texId : gvTexId(o.texture);
-      oBox(0, sy/2 - 0.16, 0, sx, 0.34, sz, topC);
+      oBox(0, sy/2 - 0.13, 0, sx, 0.28, sz, topC);
       curTex = 0;
-      oBox(0, sy/2 - 0.42, 0, sx*1.02, 0.20, sz*1.02, rimC);
-      oCyl(0, sy/2 - 0.85, 0, sx*0.46, sz*0.46, 0.7, underC, 10);
-      /* inverted tapered cone: apex down */
+      oBox(0, sy/2 - 0.36, 0, sx*1.015, 0.18, sz*1.015, rimC);
+      oCyl(0, sy/2 - 0.72, 0, sx*0.47, sz*0.47, 0.55, underC, 10);
+      oCyl(0, sy/2 - 1.18, 0, sx*0.38, sz*0.38, 0.5,
+        o.color2 ? hexCol(o.color2, 0.85) : underC, 10);
       var segI = lodSeg(10), ttI = trigTable(segI);
       for (var ji = 0; ji < segI; ji++) {
-        triLocal(sx*0.42*ttI.s[ji], sy/2 - 1.18, sz*0.42*ttI.c[ji],
-                 sx*0.42*ttI.s[ji+1], sy/2 - 1.18, sz*0.42*ttI.c[ji+1],
-                 0, -sy/2, 0, underC);
+        triLocal(sx*0.36*ttI.s[ji], sy/2 - 1.42, sz*0.36*ttI.c[ji],
+                 sx*0.36*ttI.s[ji+1], sy/2 - 1.42, sz*0.36*ttI.c[ji+1],
+                 0, -sy/2, 0, rimC);
       }
-      oSph(sx*0.30, sy/2 - 1.05, sz*0.22, sx*0.10, 0.28, sz*0.10,
+      oSph(sx*0.30, sy/2 - 1.05, sz*0.22, sx*0.09, 0.26, sz*0.09,
            underC, 8);
-      oSph(-sx*0.32, sy/2 - 0.95, -sz*0.20, sx*0.09, 0.24, sz*0.09,
+      oSph(-sx*0.32, sy/2 - 0.95, -sz*0.20, sx*0.08, 0.22, sz*0.08,
            rimC, 8);
       break; }
     case "spike": {
@@ -9909,16 +9910,21 @@ function drawObject(o){
         fixedCol("#ffffff"), 10);
       break; }
     case "gate": {
-      main = objCol(o, "#facc15");
-      var accG = o.color2 ? hexCol(o.color2, 1) : fixedCol("#a855f7");
-      oBox(-sx/2 + 0.22, 0, 0, 0.44, sy, sz, main);
-      oBox(sx/2 - 0.22, 0, 0, 0.44, sy, sz, main);
-      oBox(0, sy/2 - 0.28, 0, sx + 0.5, 0.56, sz + 0.15, main);
-      oBox(0, sy/2 - 0.72, 0, sx*0.72, 0.34, sz + 0.22, accG);
-      oSph(-sx/2 + 0.22, sy/2 + 0.18, 0, 0.34, 0.34, 0.34, accG, 10);
-      oSph(sx/2 - 0.22, sy/2 + 0.18, 0, 0.34, 0.34, 0.34, accG, 10);
+      /* Monument gate: segmented stone pillars, capitals, double
+         lintel and a floating crystal keystone. */
+      main = objCol(o, "#c9a227");
+      var accG = o.color2 ? hexCol(o.color2, 1) : fixedCol("#178a52");
+      var darkG = objCol(o, "#c9a227", 0.68);
+      [-1,1].forEach(function(sd){
+        oBox(sd*(sx/2 - 0.24), -sy/2 + 0.22, 0, 0.72, 0.44, sz + 0.3, darkG);
+        oBox(sd*(sx/2 - 0.24), -sy*0.08, 0, 0.5, sy*0.78, sz, main);
+        oBox(sd*(sx/2 - 0.24), sy*0.18, 0, 0.62, 0.2, sz + 0.16, darkG);
+        oBox(sd*(sx/2 - 0.24), sy/2 - 0.42, 0, 0.7, 0.34, sz + 0.24, darkG);
+      });
+      oBox(0, sy/2 - 0.2, 0, sx + 0.55, 0.42, sz + 0.2, main);
+      oBox(0, sy/2 - 0.58, 0, sx*0.78, 0.3, sz + 0.3, accG);
       curTex = 10;
-      oCone(0, sy/2 + 0.35, 0, 0.30, 0.30, 0.85, accG, 6);
+      oCone(0, sy/2 + 0.42, 0, 0.3, 0.3, 0.9, accG, 6);
       curTex = 0;
       break; }
     case "balloon": {
@@ -9982,24 +9988,46 @@ function disposeGeoBuffers(){
     try { gl.deleteBuffer(_geoBufRegistry[i]); } catch(e) {}
   _geoBufRegistry.length = 0;
 }
+function drawGhostFrame(o, pos, warn){
+  /* Timed platform readability: when the block is GONE its glowing
+     edge frame stays, so the player always sees where it will
+     return (never "block missing from the middle"); in the warning
+     phase the frame overlays the solid block instead of blinking
+     it out of existence. Frame only = no collision (cycleState 0
+     is skipped by physics), purely a visual promise. */
+  setCT(pos.x, pos.y, pos.z, pos.rotY, 1, 1, 0);
+  curTex = 10; // emissive
+  var c = warn ? fixedCol("#f43f5e")
+    : (o.color2 ? hexCol(o.color2, 1) : fixedCol("#67e8f9"));
+  var hx = o.sx/2, hz = o.sz/2, hy = o.sy/2, t = 0.09;
+  oBox(0, hy, -hz, o.sx, t, t, c); oBox(0, hy, hz, o.sx, t, t, c);
+  oBox(-hx, hy, 0, t, t, o.sz, c); oBox(hx, hy, 0, t, t, o.sz, c);
+  oBox(0, -hy, -hz, o.sx, t, t, c); oBox(0, -hy, hz, o.sx, t, t, c);
+  oBox(-hx, -hy, 0, t, t, o.sz, c); oBox(hx, -hy, 0, t, t, o.sz, c);
+  [-1,1].forEach(function(a){ [-1,1].forEach(function(b){
+    oBox(a*hx, 0, b*hz, t, o.sy, t, c); }); });
+  curTex = 0;
+}
 function drawObjects(){ // dynamic objects only; static ones are in the merged mesh
   var objs = sceneObjects(), range = drawDist();
   for (var i = 0; i < objs.length; i++) {
     var o = objs[i];
     if (o._collected || o._grouped || isStaticObj(o)) continue;
-    if (o._cycleState === 0) continue; // timed platform is gone
-    if (o._cycleState === 2
-        && Math.floor(game.animClock * 7) % 2 === 0) continue; // warning blink
     var pos = o._pos || gvAnimPos(o, game.animClock);
     var _dx = pos.x - game.x, _dz = pos.z - game.z;
     var _d2 = _dx * _dx + _dz * _dz;
     if (_d2 > range * range) continue;
+    if (o._cycleState === 0) { // gone: ghost frame shows its return spot
+      if (o.solid) drawGhostFrame(o, pos, false);
+      continue;
+    }
     var dist = Math.sqrt(_d2);
     if (o.type === "npc" || o.type === "enemy") {
       npcGeoBuffer(o); _npcDraws.push(o); continue;
     }
     lodScale = lodFor(o, dist); // nearby = maximum detail
     drawObject(o);
+    if (o._cycleState === 2 && o.solid) drawGhostFrame(o, pos, true);
   }
   lodScale = 1; curTex = 0;
 }
