@@ -8,6 +8,7 @@ import com.gameverse.app.data.model.FriendsState
 import com.gameverse.app.data.model.Game
 import com.gameverse.app.data.model.InstalledGame
 import com.gameverse.app.data.model.PackageManifest
+import com.gameverse.app.data.model.optStringOrNull
 import com.gameverse.app.data.model.User
 import com.gameverse.app.data.model.UserSearchResult
 import org.json.JSONArray
@@ -418,9 +419,9 @@ class HttpGameVerseApi(
                 ApiResult.Ok(json)
             } else {
                 ApiResult.Err(
-                    json.optString("error").ifEmpty { "Request failed (HTTP $status)" },
+                    json.optStringOrNull("error") ?: "Request failed (HTTP $status)",
                     status,
-                    json.optString("code").ifEmpty { null },
+                    json.optStringOrNull("code"),
                 )
             }
         } catch (e: Exception) {
