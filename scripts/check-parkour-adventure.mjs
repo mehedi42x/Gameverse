@@ -6,7 +6,7 @@ const scene = JSON.parse(readFileSync(
   new URL("../games/parkour-adventure/scene.json", import.meta.url), "utf8"));
 const assert = (c, m) => { if (!c) throw new Error(m); };
 
-assert(html.includes('"2026-12-17 area-stream"'), "build stamp");
+assert(html.includes('"2026-12-17 parkour-v13"'), "build stamp");
 assert(scene.format === "3d" && scene.version === 4, "scene v4");
 assert(scene.platforms.length >= 900 && scene.platforms.length <= 5000,
   "platform count " + scene.platforms.length);
@@ -42,6 +42,7 @@ for (const t of ["island","spike","hammer","crystal","cloud","ladder",
     "spring","gate","coin","tree"])
   assert(types[t] > 0, "object type present: " + t);
 const kills = scene.objects.filter((o) => o.logic?.onTouch === "kill");
+const knockbacks = scene.objects.filter((o) => o.logic?.onTouch === "knockback");
 const springs = scene.objects.filter((o) => o.logic?.onTouch === "spring");
 const cycles = scene.objects.filter((o) => o.cycle);
 const crumbles = scene.objects.filter((o) => o.crumble);
@@ -49,6 +50,11 @@ const climbs = scene.objects.filter((o) => o.climb);
 const swings = scene.objects.filter((o) => o.animation?.kind === "swing");
 const movers = scene.objects.filter((o) => o.animation?.kind === "move" && o.solid);
 assert(kills.length >= 40, "hazards " + kills.length);
+assert(knockbacks.length >= 60, "knockback traps " + knockbacks.length);
+assert(knockbacks.every((o) => o.logic.amount >= 11 && o.animation),
+  "every knockback trap is animated with throw power");
+assert(!scene.objects.some((o) => o.type === "spike" && o.animation?.kind === "move" && !o.logic),
+  "moving crusher spikes must kill, not pass through");
 assert(springs.length >= 6, "springs " + springs.length);
 assert(cycles.length >= 30, "timed platforms " + cycles.length);
 assert(crumbles.length >= 10, "crumbling " + crumbles.length);
@@ -58,7 +64,7 @@ assert(movers.length >= 15, "moving platforms " + movers.length);
 
 // Pure runtime helpers, extracted from the shipped app.
 const code = html.split("/* GV4-PURE-START */")[1].split("/* GV4-PURE-END */")[0];
-const api = new Function(code + `; return {gvCycleState, gvSpringVy,
+const api = new Function(code + `; return {gvCycleState, gvSpringVy, gvKnockbackVelocity,
   gvClimbVy, gvStageIndex, gvNormObj, gvAnimPos, gvRules};`)();
 // cycle: period 4, on 2.4 -> on, warning, gone, wraps
 assert(api.gvCycleState({ period: 4, on: 2.4, phase: 0 }, 0.5) === 1, "cycle on");
@@ -139,3 +145,21 @@ for (const needle of ["function gvStreamRadii()",
     "gl.bindBuffer(gl.ARRAY_BUFFER, rc.buf)"])
   assert(html.includes(needle), "per-cell chunk fix: " + needle);
 console.log("parkour chunk-cap regression guards OK");
+
+// v1.2 trap knockback + Studio-strip regression: Studio used to drop
+// kill/spring/swing/hammer/spike on publish (pass-through traps).
+const studio = readFileSync(new URL("../apps/website/src/studio.tsx", import.meta.url), "utf8");
+for (const needle of ['"island" | "spike" | "hammer"', '"swing"',
+    '"kill" | "spring" | "knockback"', "cycle?:", "crumble?: boolean",
+    "phase?: number; amplitude?: number"])
+  assert(studio.includes(needle), "studio preserves: " + needle);
+for (const needle of ['action === "knockback"', "gvKnockbackVelocity",
+    "Swept overlap", "_prevPos", "Rotating disc: carry"])
+  assert(html.includes(needle), "trap runtime: " + needle);
+// Spinner throw is tangential+outward, never zero / through-bar.
+const kv = api.gvKnockbackVelocity(
+  { animation: { kind: "spin", speed: 100 } },
+  { x: 0, z: 0 }, { x: 0, z: 0 }, 2, 0, 14, 1 / 60);
+assert(Math.hypot(kv[0], kv[2]) > 13 && kv[1] > 6 && Math.abs(kv[2]) > 5,
+  "spinner throws tangentially: " + kv);
+console.log("parkour v1.2 knockback guards OK: knockbacks", knockbacks.length);

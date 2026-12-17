@@ -40,31 +40,31 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const STAGES = [
   /* v1.1 mature premium palette (no candy pastel / checker):
      deep mineral tones, stone/metal/wood, one luminous accent. */
-  { name: "Green Starter Island", diff: 0.20,
+  { name: "Green Starter Island", diff: 0.38,
     tops: ["#1f9d63", "#178a52", "#27b06e", "#2f9e6e"], under: "#5d4630",
     rim: "#14532d", accent: "#e8b33c", accent2: "#2dd4bf", tex: "grass" },
-  { name: "Floating Sky World", diff: 0.32,
+  { name: "Floating Sky World", diff: 0.48,
     tops: ["#2b7fc1", "#2563eb", "#38a3d1", "#3b82c4"], under: "#475569",
     rim: "#1e3a5f", accent: "#f2c14e", accent2: "#67e8f9", tex: "stone" },
-  { name: "Rotating Machine Island", diff: 0.42,
+  { name: "Rotating Machine Island", diff: 0.56,
     tops: ["#8c3b2e", "#a34a2a", "#7c2d3e", "#96502c"], under: "#292524",
     rim: "#431407", accent: "#f59e0b", accent2: "#38bdf8", tex: "metal" },
-  { name: "Narrow Bridge Valley", diff: 0.50,
+  { name: "Narrow Bridge Valley", diff: 0.63,
     tops: ["#8a5a2b", "#75502e", "#5f7a3a", "#4d6b35"], under: "#44403c",
     rim: "#3f2d18", accent: "#38bdf8", accent2: "#e8b33c", tex: "wood" },
-  { name: "Climbing Mountain", diff: 0.58,
+  { name: "Climbing Mountain", diff: 0.70,
     tops: ["#4d7c4f", "#3e6b45", "#8d8577", "#6f6a5e"], under: "#3f3a33",
     rim: "#2c3a2e", accent: "#e8b33c", accent2: "#fb923c", tex: "stone" },
-  { name: "Spike and Trap Island", diff: 0.68,
+  { name: "Spike and Trap Island", diff: 0.78,
     tops: ["#4c2a72", "#3b1f5e", "#334155", "#5e2445"], under: "#171226",
     rim: "#1e1033", accent: "#f43f5e", accent2: "#f2c14e", tex: "stone" },
-  { name: "Lava Volcano World", diff: 0.76,
+  { name: "Lava Volcano World", diff: 0.92,
     tops: ["#9a3d16", "#83350f", "#57534e", "#44403c"], under: "#1c1917",
     rim: "#2a1206", accent: "#fbbf24", accent2: "#ef4444", tex: "stone" },
   { name: "Extreme Jump World", diff: 0.85,
     tops: ["#6d28a8", "#5b21b6", "#8b2f7d", "#4338a8"], under: "#2e1065",
     rim: "#2a0a4a", accent: "#67e8f9", accent2: "#f2c14e", tex: "stone" },
-  { name: "Advanced Parkour City", diff: 0.93,
+  { name: "Advanced Parkour City", diff: 0.97,
     tops: ["#155e75", "#1d4e89", "#3b2f7a", "#6d2455"], under: "#1e293b",
     rim: "#0f2233", accent: "#f2c14e", accent2: "#2dd4bf", tex: "metal" },
   { name: "Final Extreme Castle", diff: 1.0,
@@ -199,8 +199,8 @@ function dressSide(st, big = false) {
 function mJumps(n, opt = {}) {
   const st = STAGES[stageIdx], d = st.diff;
   for (let i = 0; i < n; i++) {
-    const size = opt.size || between(3.15 - d * 0.85, 4.15 - d * 0.95);
-    const gap = opt.gap || between(1.85 + d * 0.65, 2.45 + d * 0.75);
+    const size = opt.size || between(2.95 - d * 0.75, 3.85 - d * 0.9);
+    const gap = opt.gap || between(2.0 + d * 0.7, 2.6 + d * 0.8);
     const dy = opt.dy !== undefined ? opt.dy : between(-0.62, 0.62) * (0.75 + d * 0.55);
     const lat = opt.lat ? (i % 2 ? opt.lat : -opt.lat) : between(-1.0, 1.0) * (0.45 + d);
     /* Long gap + big rise is the impossible combo: cap rise there. */
@@ -249,14 +249,14 @@ function mBridge(planks, width, broken = false, rails = true) {
 function mMoving(vertical = false, perpMove = false) {
   const st = STAGES[stageIdx];
   const amp = vertical ? between(1.1, 1.6) : between(2.2, 3.0);
-  const size = 3.4;
+  const size = 3.1;
   const gap = vertical ? 1.5 : 2.6;
   const [dx, dz] = dir();
   const step = extent(cur.w, cur.d) + gap + amp + size / 2;
   const x = cur.x + dx * step, z = cur.z + dz * step;
   const top = cur.top + (vertical ? 0.4 : 0);
   const axis = vertical ? "y" : (Math.abs(dx) > Math.abs(dz) ? "x" : "z");
-  const speed = 1.5 + st.diff * 0.9;
+  const speed = 1.85 + st.diff * 1.15;
   obj("box", x, top - 0.3, z, size, 0.6, size,
     { color: st.accent, color2: st.under, texture: st.tex, solid: true,
       animation: { kind: "move", axis, distance: r2(amp),
@@ -289,7 +289,7 @@ function mRotDisc() {
   const top = cur.top + 0.15;
   obj("cylinder", x, top - 0.3, z, 3.8, 0.6, 3.8,
     { color: st.rim, color2: st.accent, texture: st.tex, solid: true,
-      animation: { kind: "spin", speed: 42 + st.diff * 36,
+      animation: { kind: "spin", speed: 58 + st.diff * 48,
         phase: between(0, 4) } });
   obj("cylinder", x, top + 0.55, z, 0.5, 1.1, 0.5,
     { color: st.under, solid: true });
@@ -299,18 +299,18 @@ function mRotDisc() {
 function mDisappear(n, crumble = false) {
   const st = STAGES[stageIdx];
   for (let i = 0; i < n; i++) {
-    const size = 2.85 - st.diff * 0.55;
-    const gap = between(1.8, 2.35 + st.diff * 0.55);
+    const size = 2.65 - st.diff * 0.5;
+    const gap = between(1.95, 2.5 + st.diff * 0.6);
     const [dx, dz] = dir();
     const step = extent(cur.w, cur.d) + gap + size / 2;
     const x = cur.x + dx * step, z = cur.z + dz * step;
     const top = cur.top + between(-0.3, 0.3);
-    const period = 3.9 - st.diff * 0.8;
+    const period = 3.4 - st.diff * 0.9;
     obj("box", x, top - 0.28, z, size, 0.56, size,
       { color: crumble ? pick(st.tops) : st.accent,
         color2: st.accent2, texture: st.tex, solid: true,
         ...(crumble ? { crumble: true }
-          : { cycle: { period: r2(period), on: r2(period * 0.58),
+          : { cycle: { period: r2(period), on: r2(period * 0.5),
               phase: r2(i * period / n) } }) });
     surface(x, z, top, size, size, crumble ? "crumble" : "timed",
       { wait: crumble ? 0.25 : 0.8 });
@@ -320,7 +320,7 @@ function mDisappear(n, crumble = false) {
 function hazardPad(kind) {
   /* Big pad with a timed hazard crossing it; jump over / time it. */
   const st = STAGES[stageIdx];
-  const s = nextPad(1.5, 0, 6.4, 6.4, 0, "hazard", { wait: 0.9 });
+  const s = nextPad(1.6, 0, 5.8, 5.8, 0, "hazard", { wait: 0.9 });
   const [dx, dz] = dir();
   const headingDeg = heading * 180 / Math.PI;
   if (kind === "spinner") {
@@ -328,18 +328,18 @@ function hazardPad(kind) {
       { color: st.under, solid: true });
     obj("box", s.x, s.top + 0.55, s.z, 5.6, 0.5, 0.55,
       { color: "#b91c1c", color2: "#e8b33c", solid: false,
-        animation: { kind: "spin", speed: 55 + st.diff * 45,
+        animation: { kind: "spin", speed: 78 + st.diff * 62,
           phase: between(0, 4) },
-        logic: { onTouch: "kill", message: "Spinning bar!" } });
+        logic: { onTouch: "knockback", amount: Math.round(11 + st.diff * 5), message: "Spinning bar!" } });
   } else if (kind === "hammer") {
     const arm = 3.6;
     obj("hammer", s.x, s.top + arm, s.z, 1.7, 1.5, 1.7,
       { color: "#991b1b", color2: "#e8b33c", rotY: headingDeg,
         solid: false,
         animation: { kind: "swing", distance: arm,
-          speed: 2.6 + st.diff * 1.1, amplitude: 0.92,
+          speed: 3.3 + st.diff * 1.4, amplitude: 0.98,
           phase: between(0, 4) },
-        logic: { onTouch: "kill", message: "Hammer hit!" } });
+        logic: { onTouch: "knockback", amount: Math.round(12 + st.diff * 5), message: "Hammer hit!" } });
     /* support arch over the pad */
     const [px, pz] = perp();
     for (const sd of [-1, 1])
@@ -353,8 +353,8 @@ function hazardPad(kind) {
     obj("sphere", s.x, s.top + 1.0, s.z, 1.7, 1.7, 1.7,
       { color: "#334155", texture: "metal", solid: false,
         animation: { kind: "move", axis, distance: 2.3,
-          speed: 2.4 + st.diff * 1.2, phase: between(0, 4) },
-        logic: { onTouch: "kill", message: "Swinging ball!" } });
+          speed: 3.1 + st.diff * 1.5, phase: between(0, 4) },
+        logic: { onTouch: "knockback", amount: Math.round(11 + st.diff * 5), message: "Swinging ball!" } });
     obj("cone", s.x, s.top + 2.6, s.z, 0.5, 1.2, 0.5,
       { color: "#94a3b8", solid: false });
   } else if (kind === "crusher") {
@@ -362,12 +362,13 @@ function hazardPad(kind) {
       { color: "#475569", color2: "#ef4444", texture: "metal",
         solid: false,
         animation: { kind: "move", axis: "y", distance: 1.55,
-          speed: 2.0 + st.diff * 0.9, phase: between(0, 4) },
+          speed: 2.6 + st.diff * 1.2, phase: between(0, 4) },
         logic: { onTouch: "kill", message: "Crushed!" } });
     obj("spike", s.x, s.top + 1.55, s.z, 3.0, 0.7, 3.0,
       { color: "#e2e8f0", color2: "#334155", solid: false,
         animation: { kind: "move", axis: "y", distance: 1.55,
-          speed: 2.0 + st.diff * 0.9, phase: 0 } });
+          speed: 2.6 + st.diff * 1.2, phase: 0 },
+        logic: { onTouch: "kill", message: "Crushed!" } });
     objects[objects.length - 1].animation.phase =
       objects[objects.length - 2].animation.phase;
   } else if (kind === "spikes") {
@@ -404,7 +405,7 @@ function mSpring() {
     { color: "#f43f5e", solid: false,
       logic: { onTouch: "spring", amount: 11.5 } });
   /* launch target: rise 2.6, gap 4.2 — ballistic-validated */
-  nextPad(4.25, 2.9, 4.2, 4.2, 0, "spring-target", { via: "spring" });
+  nextPad(3.95, 2.75, 3.6, 3.6, 0, "spring-target", { via: "spring" });
   coinArc((s.x + cur.x) / 2, cur.top + 0.6, (s.z + cur.z) / 2, 3);
 }
 function mLadder(height = 4.2) {
@@ -532,7 +533,7 @@ const PLANS = [
    [hazardPad, "hammer"], [mBridge, 8, 1.9, true], [mMoving, true]],
   /* 2 Sky: moving h/v, disappearing, rotating, narrow, timed */
   [[mJumps, 6, { lat: 1.7 }], [mMoving], [mDisappear, 5], [mRotDisc],
-   [mJumps, 6, { size: 2.6 }], [mMoving, true], [hazardPad, "ball"],
+   [mJumps, 6, { size: 2.35 }], [mMoving, true], [hazardPad, "ball"],
    [mBeam, 9], [mJumps, 6], [mMoving]],
   /* 3 Machine: hammers, spinning bars, swinging balls, discs, gates */
   [[mJumps, 5], [hazardPad, "spinner"], [hazardPad, "hammer"],
@@ -556,8 +557,8 @@ const PLANS = [
    [mDisappear, 5, true], [mLavaStones, 8], [mMoving],
    [hazardPad, "hammer"], [mBeam, 10], [mLavaStones, 7]],
   /* 8 Extreme Jump: springs, tiny pads, disappearing, towers */
-  [[mSpring], [mJumps, 6, { size: 2.35, gap: 2.7 }], [mDisappear, 5],
-   [mSpring], [mMoving], [mJumps, 6, { size: 2.2, gap: 2.9 }],
+  [[mSpring], [mJumps, 6, { size: 2.15, gap: 2.9 }], [mDisappear, 5],
+   [mSpring], [mMoving], [mJumps, 6, { size: 2.0, gap: 3.05 }],
    [mRotDisc], [mSpring], [mDisappear, 5], [mStairs, 6, true]],
   /* 9 City: combos, hammer bridge, wall jumps, stairs, spike bridge */
   [[mMoving], [hazardPad, "hammer"], [mJumps, 6, { lat: 1.9 }],
@@ -565,7 +566,7 @@ const PLANS = [
    [mSpring], [mTimedGate], [hazardPad, "spinner"], [hazardPad, "crusher"]],
   /* 10 Castle: giant hammers, lava, moving bridges, spike wheels */
   [[hazardPad, "hammer"], [mLavaStones, 7], [mBridge, 9, 1.7, true],
-   [hazardPad, "spinner"], [mJumps, 6, { size: 2.4, gap: 2.85 }],
+   [hazardPad, "spinner"], [mJumps, 6, { size: 2.2, gap: 3.0 }],
    [mLadder, 5.6], [mDisappear, 5, true], [hazardPad, "crusher"],
    [mSpring], [mBeam, 11]],
 ];

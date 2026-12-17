@@ -152,7 +152,7 @@ for (const needle of ['id="sensRange" min="20" max="300" step="5"',
   "not gated on game.grounded",
   "var _airSteer = !game.grounded && cam.dragging && mag <= 0.05",
   "gvAirSteerVelocity(game.vx, game.vz, cam.yaw, dt)",
-  'GV_BUILD = "2026-12-17 area-stream"'])
+  'GV_BUILD = "2026-12-17 parkour-v13"'])
   assert(html.includes(needle), `cam-sens needle ${needle}`);
 {
   const code = html.split("/*cam-sens-start*/")[1].split("/*cam-sens-end*/")[0];
