@@ -660,8 +660,26 @@ export function normalizeAuditCallback(
     MAX_AUDIT_ARTIFACTS, MAX_AUDIT_TOOLS_JSON_BYTES);
   const verdictRaw = typeof body.verdict === "string"
     ? body.verdict.trim().toUpperCase() : "";
-  const verdict = ["PASS", "FAIL", "INCOMPLETE"].includes(verdictRaw)
+  let verdict = ["PASS", "FAIL", "INCOMPLETE"].includes(verdictRaw)
     ? verdictRaw : null;
+  // The verdict now opens the publish gate, so never trust it blindly:
+  // recompute the ceiling from the same payload. Critical/high findings
+  // force FAIL, skipped/failed tools force at most INCOMPLETE, and a
+  // non-terminal callback carries no verdict at all. A missing verdict
+  // stays null (not a pass).
+  if (status === "running") verdict = null;
+  else if (verdict === "PASS") {
+    const sev = (f: unknown) => isRecord(f)
+      ? String(f.severity ?? "").trim().toLowerCase() : "";
+    const toolStatus = (t: unknown) => isRecord(t)
+      ? String(t.status ?? "").trim().toLowerCase() : "";
+    if (findings.items.some((f) => ["critical", "high"].includes(sev(f)))) {
+      verdict = "FAIL";
+    } else if (tools.items.length === 0 || tools.items.some((t) =>
+      ["skipped", "failed", "failure", "error"].includes(toolStatus(t)))) {
+      verdict = "INCOMPLETE";
+    }
+  }
   return {
     ok: true,
     value: {
@@ -704,6 +722,9 @@ export interface AuditJobRow {
   policy_version?: string | null;
   dispatch_attempts?: number | null;
   dispatch_error_category?: string | null;
+  /** Migration 0022: version this audit was submitted for (publish gate). */
+  version_id?: string | null;
+  version_content_hash?: string | null;
   status: string;
   error: string | null;
   created_at: string;
@@ -718,6 +739,8 @@ export interface AuditReportRow {
   game_id: string;
   developer_id: string;
   status: string;
+  /** Migration 0022; absent/null pre-migration or when not reported. */
+  verdict?: string | null;
   summary: string;
   findings_json: string;
   tools_json: string;
@@ -730,6 +753,7 @@ export interface AuditReportRow {
 export interface AuditJobReportRow extends AuditJobRow {
   report_id: string | null;
   report_status: string | null;
+  verdict?: string | null;
   summary: string | null;
   findings_json: string | null;
   tools_json: string | null;
@@ -755,6 +779,8 @@ export function publicAuditJob(r: AuditJobRow) {
     policyVersion: r.policy_version ?? null,
     dispatchAttempts: r.dispatch_attempts ?? 0,
     dispatchErrorCategory: r.dispatch_error_category ?? null,
+    versionId: r.version_id ?? null,
+    versionContentHash: r.version_content_hash ?? null,
     status: r.status,
     error: r.error,
     createdAt: r.created_at,
@@ -788,6 +814,7 @@ export function publicAuditReport(
     hasReport: r.report_id !== null,
     reportId: r.report_id,
     reportStatus: r.report_status,
+    verdict: r.verdict ?? null,
     summary: r.summary ?? "",
     findings: parseJsonArray(r.findings_json),
     tools: parseJsonArray(r.tools_json),

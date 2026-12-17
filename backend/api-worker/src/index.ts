@@ -123,6 +123,7 @@ import {
   auditorCallbackFingerprint, sanitizeAuditorNonce,
   normalizeAuditorFindingRows, normalizeAuditorToolRows,
   normalizeAuditorArtifactRows, resolveAuditorPolicyVersion,
+  AUDIT_JOB_STATUSES,
   MAX_AUDIT_SUBMIT_BODY_BYTES,
   AUDIT_ARCHIVE_CONTENT_TYPES, type AuditJobRow, type AuditJobReportRow,
   type AuditArchiveFormat,
@@ -372,6 +373,126 @@ export async function recordSecurityEvent(
 /** True when a query failed only because a migration has not run yet. */
 function isMissingTable(e: unknown): boolean {
   return /no such table/i.test(String(e));
+}
+
+// ---------------------------------------------------------------------------
+// Publishing gate (migration 0022): auditor PASS + admin approval.
+// A developer publish request for a never-published version only queues
+// a publish_reviews row, and only when a completed PASS audit is bound
+// to that exact version id + content hash. An admin approve performs
+// the publish. Already published/superseded versions (live before the
+// gate, or approved through it) keep owner republish/rollback.
+// ---------------------------------------------------------------------------
+interface PublishVersionRow {
+  id: string; game_id: string; version: string; status: string;
+  scene_json: string | null; manifest_json: string | null;
+  content_hash?: string | null;
+}
+interface PublishReviewRow {
+  id: string; game_id: string; version_id: string; developer_id: string;
+  audit_job_id: string | null; version_content_hash: string;
+  status: string; decision_note: string | null; requested_at: string;
+  decided_by: string | null; decided_at: string | null;
+  game_title?: string; developer_username?: string;
+  version?: string; version_status?: string;
+  audit_status?: string | null; audit_verdict?: string | null;
+  audit_summary?: string | null;
+}
+function publicPublishReview(r: PublishReviewRow) {
+  return {
+    id: r.id, gameId: r.game_id, gameTitle: r.game_title ?? null,
+    versionId: r.version_id, version: r.version ?? null,
+    versionStatus: r.version_status ?? null,
+    developerId: r.developer_id,
+    developerUsername: r.developer_username ?? null,
+    auditJobId: r.audit_job_id, auditStatus: r.audit_status ?? null,
+    auditVerdict: r.audit_verdict ?? null,
+    auditSummary: r.audit_summary ?? null,
+    versionContentHash: r.version_content_hash,
+    status: r.status, decisionNote: r.decision_note,
+    requestedAt: r.requested_at, decidedBy: r.decided_by,
+    decidedAt: r.decided_at,
+  };
+}
+/** SHA-256 of the exact stored scene bytes (the package content hash). */
+async function versionContentHash(v: PublishVersionRow): Promise<string> {
+  return sha256Hex(v.scene_json ?? "null");
+}
+/**
+ * Latest completed PASS audit bound to this version + hash, else null.
+ * Throws on missing 0022 columns/tables so callers can fail closed.
+ */
+async function findPassingAudit(
+  env: Env, gameId: string, versionId: string, contentHash: string,
+): Promise<{ id: string } | null> {
+  const row = await env.DB.prepare(
+    `SELECT j.id FROM audit_jobs j
+     JOIN audit_reports r ON r.job_id = j.id
+     WHERE j.game_id = ? AND j.version_id = ?
+       AND j.version_content_hash = ?
+       AND j.status = 'completed' AND r.status = 'completed'
+       AND r.verdict = 'PASS'
+     ORDER BY j.created_at DESC, j.id DESC LIMIT 1`,
+  ).bind(gameId, versionId, contentHash).first<{ id: string }>();
+  return row ?? null;
+}
+/** Re-validate a version at request/approve time (tamper checks). */
+async function validateVersionForPublish(
+  env: Env, gameId: string, version: PublishVersionRow,
+): Promise<{ ok: true; assetRefs: ResolvedAssetRef[]; contentHash: string }
+  | { ok: false; status: number; reason: string }> {
+  const contentHash = await versionContentHash(version);
+  if (version.content_hash && version.content_hash !== contentHash) {
+    return { ok: false, status: 409,
+      reason: "Stored version content does not match its content hash; deploy a new version" };
+  }
+  let storedManifest: unknown = null;
+  let storedScene: unknown = null;
+  try {
+    storedManifest = version.manifest_json
+      ? JSON.parse(version.manifest_json) : null;
+    storedScene = version.scene_json ? JSON.parse(version.scene_json) : null;
+  } catch { return { ok: false, status: 400, reason: "Stored scene is corrupted" }; }
+  const sc = storedScene as { clogic?: { source?: unknown; language?: unknown } } | null;
+  if (sc?.clogic?.source) {
+    const lang = sc.clogic.language;
+    const re = lang === "cpp" ? compileCpp(String(sc.clogic.source))
+      : lang === "visual"
+        ? compileVisual(JSON.parse(String(sc.clogic.source)))
+        : compileC(String(sc.clogic.source));
+    if (!re.ok) {
+      return { ok: false, status: 403,
+        reason: "C logic failed security scan; publish blocked" };
+    }
+  }
+  const check = await checkAssetRefs(env, gameId, storedManifest, storedScene);
+  if (!check.ok) return { ok: false, status: check.status, reason: check.reason };
+  return { ok: true, assetRefs: check.resolved, contentHash };
+}
+/** The actual publish flip (admin approve, or grandfathered republish). */
+async function publishVersionNow(
+  env: Env, gameId: string, version: PublishVersionRow,
+  extra: ReturnType<typeof env.DB.prepare>[] = [],
+): Promise<void> {
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE game_versions SET status = 'superseded' WHERE game_id = ? AND status = 'published' AND id != ?",
+    ).bind(gameId, version.id),
+    env.DB.prepare(
+      "UPDATE game_versions SET status = 'published', published_at = datetime('now') WHERE id = ?",
+    ).bind(version.id),
+    env.DB.prepare(
+      `UPDATE games SET status = 'published', current_version_id = ?,
+         max_players = COALESCE(?, max_players),
+         updated_at = datetime('now') WHERE id = ?`,
+    ).bind(version.id,
+      declaredLobbyCapacity(version.scene_json, version.manifest_json),
+      gameId),
+    ...extra,
+  ]);
+  if (version.scene_json) {
+    await putPackageToR2(env, gameId, version.version, version.scene_json);
+  }
 }
 
 /**
@@ -4712,6 +4833,13 @@ export default {
         } }, 201));
       }
 
+      // POST /api/developer/games/:id/publish {versionId}
+      // Publishing gate (0022): a never-published version is NOT
+      // self-published. This queues an admin publish review, and only
+      // when a completed PASS audit is bound to this version + content
+      // hash; an admin approve performs the publish. A version that
+      // was already published/superseded (approved earlier or live
+      // before the gate) republishes directly, hash re-checked.
       const publishMatch = /^\/api\/developer\/games\/([^/]+)\/publish$/.exec(path);
       if (publishMatch && req.method === "POST") {
         const user = await currentUser(req, env);
@@ -4727,62 +4855,122 @@ export default {
           return reply(fail(400, "versionId is required"));
         }
         const version = await env.DB.prepare(
-          "SELECT id, game_id, version, status, scene_json, manifest_json FROM game_versions WHERE id = ?",
-        ).bind(b.versionId).first<{ id: string; game_id: string; version: string;
-          status: string; scene_json: string | null;
-          manifest_json: string | null }>();
+          `SELECT id, game_id, version, status, scene_json, manifest_json,
+                  content_hash FROM game_versions WHERE id = ?`,
+        ).bind(b.versionId).first<PublishVersionRow>();
         if (!version || version.game_id !== game.id) {
           return reply(fail(404, "Version not found for this game"));
         }
         if (version.status === "rejected") return reply(fail(403, "This version was rejected by moderation"));
-        // Re-scan embedded C at publish (defense in depth / tamper check).
-        try { const sc = JSON.parse(version.scene_json ?? "{}");
-          if (sc?.clogic?.source) { const lang = sc.clogic.language;
-            const re = lang === "cpp" ? compileCpp(String(sc.clogic.source))
-              : lang === "visual" ? compileVisual(JSON.parse(String(sc.clogic.source)))
-              : compileC(String(sc.clogic.source));
-            if (!re.ok) return reply(fail(403, "C logic failed security scan; publish blocked")); }
-        } catch { return reply(fail(400, "Stored scene is corrupted")); }
-        // Re-validate asset references at publish (assets may have been
-        // removed since deploy; foreign/unknown refs never publish).
-        let publishRefs: ResolvedAssetRef[] = [];
-        {
-          let storedManifest: unknown = null;
-          let storedScene: unknown = null;
-          try {
-            storedManifest = version.manifest_json
-              ? JSON.parse(version.manifest_json) : null;
-            storedScene = version.scene_json
-              ? JSON.parse(version.scene_json) : null;
-          } catch { return reply(fail(400, "Stored scene is corrupted")); }
-          const check = await checkAssetRefs(
-            env, game.id, storedManifest, storedScene);
-          if (!check.ok) return reply(fail(check.status, check.reason));
-          publishRefs = check.resolved;
+        const valid = await validateVersionForPublish(env, game.id, version);
+        if (!valid.ok) return reply(fail(valid.status, valid.reason));
+        if (version.status === "published" || version.status === "superseded") {
+          await publishVersionNow(env, game.id, version);
+          return reply(json({ ok: true, published: true,
+            game: { id: game.id, status: "published" },
+            version: { id: version.id, version: version.version, status: "published" },
+            assetRefs: valid.assetRefs }));
         }
-        // Owner self-publish for now; admin review/takedown exists separately
-        // (Phase 8) and can still reject versions or take the game down.
-        await env.DB.batch([
-          env.DB.prepare(
-            "UPDATE game_versions SET status = 'superseded' WHERE game_id = ? AND status = 'published' AND id != ?",
-          ).bind(game.id, version.id),
-          env.DB.prepare(
-            "UPDATE game_versions SET status = 'published', published_at = datetime('now') WHERE id = ?",
-          ).bind(version.id),
-          env.DB.prepare(
-            `UPDATE games SET status = 'published', current_version_id = ?,
-               max_players = COALESCE(?, max_players),
-               updated_at = datetime('now') WHERE id = ?`,
-          ).bind(version.id,
-            declaredLobbyCapacity(version.scene_json, version.manifest_json),
-            game.id),
-        ]);
-        if (version.scene_json) {
-          await putPackageToR2(env, game.id, version.version, version.scene_json);
+        // Gate: PASS audit bound to this exact version + hash, then an
+        // admin decision. Missing 0022 = fail closed (503), never a
+        // silent self-publish.
+        let auditJob: { id: string } | null;
+        try {
+          auditJob = await findPassingAudit(
+            env, game.id, version.id, valid.contentHash);
+        } catch (e) {
+          if (isMissingTable(e) || /no such column/i.test(String(e))) {
+            return reply(fail(503,
+              "Publishing gate is not available yet (migration 0022 pending); nothing was published"));
+          }
+          throw e;
         }
-        return reply(json({ ok: true, game: { id: game.id, status: "published" },
-          version: { id: version.id, version: version.version, status: "published" },
-          assetRefs: publishRefs }));
+        if (!auditJob) {
+          return reply(json({ ok: false, published: false,
+            code: "audit_pass_required",
+            error: "A completed PASS source audit bound to this version is required before admin review. Deploy, submit the source for audit with this version selected, then request publish again.",
+            version: { id: version.id, version: version.version,
+              status: version.status } }, 409));
+        }
+        let review: PublishReviewRow | null;
+        try {
+          review = await env.DB.prepare(
+            `SELECT * FROM publish_reviews
+              WHERE version_id = ? AND status = 'pending'
+              ORDER BY requested_at DESC LIMIT 1`,
+          ).bind(version.id).first<PublishReviewRow>();
+          if (!review) {
+            const reviewId = newId();
+            await env.DB.prepare(
+              `INSERT INTO publish_reviews
+                 (id, game_id, version_id, developer_id, audit_job_id,
+                  version_content_hash, status)
+               VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
+            ).bind(reviewId, game.id, version.id, user.id, auditJob.id,
+              valid.contentHash).run();
+            review = await env.DB.prepare(
+              "SELECT * FROM publish_reviews WHERE id = ?",
+            ).bind(reviewId).first<PublishReviewRow>();
+          }
+        } catch (e) {
+          if (isMissingTable(e) || /no such column/i.test(String(e))) {
+            return reply(fail(503,
+              "Publishing gate is not available yet (migration 0022 pending); nothing was published"));
+          }
+          if (/UNIQUE/i.test(String(e))) {
+            review = await env.DB.prepare(
+              `SELECT * FROM publish_reviews
+                WHERE version_id = ? AND status = 'pending' LIMIT 1`,
+            ).bind(version.id).first<PublishReviewRow>();
+          } else throw e;
+        }
+        await auditLog(env, user.id, "developer.publish.request", "game",
+          game.id, `${game.title} v${version.version} audit ${auditJob.id}`)
+          .catch(() => {});
+        return reply(json({ ok: true, published: false,
+          status: "pending_admin_approval",
+          message: "Audit PASS recorded. An admin must approve this version before it is published.",
+          review: review ? publicPublishReview(review) : null,
+          version: { id: version.id, version: version.version,
+            status: version.status },
+          assetRefs: valid.assetRefs }, 202));
+      }
+
+      // GET /api/developer/games/:id/publish-reviews — owner reads own
+      // review queue state incl. admin decision notes.
+      const myReviewsMatch =
+        /^\/api\/developer\/games\/([^/]+)\/publish-reviews$/.exec(path);
+      if (myReviewsMatch && req.method === "GET") {
+        const user = await currentUser(req, env);
+        if (!user) return reply(fail(401, "Not signed in"));
+        const game = await env.DB.prepare("SELECT * FROM games WHERE id = ?")
+          .bind(myReviewsMatch[1]).first<GameRow>();
+        if (!game) return reply(fail(404, "Game not found"));
+        if (game.developer_id !== user.id) {
+          return reply(fail(403, "You can only view publish reviews for your own games"));
+        }
+        try {
+          const { results } = await env.DB.prepare(
+            `SELECT pr.*, g.title AS game_title, v.version AS version,
+                    v.status AS version_status, j.status AS audit_status,
+                    r.verdict AS audit_verdict, r.summary AS audit_summary
+             FROM publish_reviews pr
+             JOIN games g ON g.id = pr.game_id
+             JOIN game_versions v ON v.id = pr.version_id
+             LEFT JOIN audit_jobs j ON j.id = pr.audit_job_id
+             LEFT JOIN audit_reports r ON r.job_id = j.id
+             WHERE pr.game_id = ?
+             ORDER BY pr.requested_at DESC, pr.id DESC LIMIT 50`,
+          ).bind(game.id).all<PublishReviewRow>();
+          return reply(json({ ok: true,
+            reviews: (results ?? []).map(publicPublishReview) }));
+        } catch (e) {
+          if (isMissingTable(e) || /no such column/i.test(String(e))) {
+            return reply(json({ ok: true, reviews: [], unavailable: true,
+              error: "Publishing gate is not available yet (migration 0022 pending)" }));
+          }
+          throw e;
+        }
       }
 
       const sceneMatch = /^\/api\/games\/([^/]+)\/scene$/.exec(path);
@@ -5918,6 +6106,29 @@ export default {
           return reply(fail(400,
             "Send either sourceUrl or archiveBase64, not both"));
         }
+        // Optional version binding (0022 publish gate): the audit only
+        // counts toward publishing when bound to that exact version.
+        let boundVersion: PublishVersionRow | null = null;
+        let boundHash: string | null = null;
+        if (b.versionId !== undefined && b.versionId !== null && b.versionId !== "") {
+          if (typeof b.versionId !== "string") {
+            return reply(fail(400, "versionId must be a string"));
+          }
+          boundVersion = await env.DB.prepare(
+            `SELECT id, game_id, version, status, scene_json,
+                    manifest_json, content_hash
+             FROM game_versions WHERE id = ?`,
+          ).bind(b.versionId).first<PublishVersionRow>();
+          if (!boundVersion || boundVersion.game_id !== game.id) {
+            return reply(fail(404, "Version not found for this game"));
+          }
+          boundHash = await versionContentHash(boundVersion);
+          if (boundVersion.content_hash
+              && boundVersion.content_hash !== boundHash) {
+            return reply(fail(409,
+              "Stored version content does not match its content hash; deploy a new version"));
+          }
+        }
         // Optional Idempotency-Key: a retry returns the original job
         // instead of creating (and re-uploading) a second one.
         // Best-effort pre-0021 (table missing -> no dedupe).
@@ -6021,6 +6232,31 @@ export default {
             ? "Archive audits are not available yet (migration 0021 pending)"
             : "Source audits are not available yet (migration 0020 pending)"));
         }
+        if (boundVersion) {
+          try {
+            await env.DB.prepare(
+              `UPDATE audit_jobs
+                  SET version_id = ?, version_content_hash = ?
+                WHERE id = ?`,
+            ).bind(boundVersion.id, boundHash, jobId).run();
+          } catch (e) {
+            // Binding is the gate input: never dispatch an audit the
+            // developer believes is bound when it is not recorded.
+            try {
+              await env.DB.prepare("DELETE FROM audit_jobs WHERE id = ?")
+                .bind(jobId).run();
+            } catch { /* best-effort */ }
+            if (archiveMeta && env.PACKAGES) {
+              try { await env.PACKAGES.delete(archiveMeta.r2Key); }
+              catch { /* orphan cleanup is best-effort */ }
+            }
+            if (isMissingTable(e) || /no such column/i.test(String(e))) {
+              return reply(fail(503,
+                "Version-bound audits are not available yet (migration 0022 pending); nothing was queued"));
+            }
+            throw e;
+          }
+        }
         if (!archiveMeta) {
           // 0021 tracking columns, best-effort so URL submits keep
           // working pre-0021 (submission_id then falls back to jobId).
@@ -6106,6 +6342,8 @@ export default {
               : "queued_disabled",
             policyVersion, dispatchAttempts: 0,
             dispatchErrorCategory: null,
+            versionId: boundVersion?.id ?? null,
+            versionContentHash: boundHash,
             status: config.enabled
               ? (dispatched ? "dispatched" : "dispatch_failed")
               : "queued_disabled",
@@ -6216,6 +6454,15 @@ export default {
             "Source audits are not available yet (migration 0020 pending)"));
         }
         if (!job) return reply(fail(404, "Audit job not found"));
+        // Terminal jobs are immutable: a late running/failed callback
+        // must never downgrade a completed PASS (or flip a failure)
+        // after the publish gate may have relied on it.
+        if ((job.status === "completed" || job.status === "failed")
+            && report.status !== job.status) {
+          return reply(json({ ok: true, jobId: job.id,
+            status: job.status, ignored: true,
+            authMethod: auth.authMethod }));
+        }
         // Replay / idempotency claims (migration 0021, best-effort
         // pre-migration): same fingerprint or idempotency key with the
         // same body = duplicate no-op 200; nonce/key reused with a
@@ -6288,21 +6535,44 @@ export default {
           || report.status === "failed";
         try {
           // One report row per job; a retried callback upserts in place.
-          await env.DB.prepare(
-            `INSERT INTO audit_reports
-               (id, job_id, game_id, developer_id, status, summary,
-                findings_json, tools_json, report_markdown)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT(job_id) DO UPDATE SET
-               status = excluded.status,
-               summary = excluded.summary,
-               findings_json = excluded.findings_json,
-               tools_json = excluded.tools_json,
-               report_markdown = excluded.report_markdown,
-               updated_at = datetime('now')`,
-          ).bind(newId(), job.id, job.game_id, job.developer_id,
-            report.status, report.summary, report.findingsJson,
-            report.toolsJson, report.reportMarkdown).run();
+          // Verdict (0022) is the publish-gate input; pre-0022 DBs fall
+          // back to the 0020 shape and the gate stays closed there.
+          try {
+            await env.DB.prepare(
+              `INSERT INTO audit_reports
+                 (id, job_id, game_id, developer_id, status, verdict,
+                  summary, findings_json, tools_json, report_markdown)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(job_id) DO UPDATE SET
+                 status = excluded.status,
+                 verdict = excluded.verdict,
+                 summary = excluded.summary,
+                 findings_json = excluded.findings_json,
+                 tools_json = excluded.tools_json,
+                 report_markdown = excluded.report_markdown,
+                 updated_at = datetime('now')`,
+            ).bind(newId(), job.id, job.game_id, job.developer_id,
+              report.status, report.verdict, report.summary,
+              report.findingsJson, report.toolsJson,
+              report.reportMarkdown).run();
+          } catch (e) {
+            if (!/no such column/i.test(String(e))) throw e;
+            await env.DB.prepare(
+              `INSERT INTO audit_reports
+                 (id, job_id, game_id, developer_id, status, summary,
+                  findings_json, tools_json, report_markdown)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(job_id) DO UPDATE SET
+                 status = excluded.status,
+                 summary = excluded.summary,
+                 findings_json = excluded.findings_json,
+                 tools_json = excluded.tools_json,
+                 report_markdown = excluded.report_markdown,
+                 updated_at = datetime('now')`,
+            ).bind(newId(), job.id, job.game_id, job.developer_id,
+              report.status, report.summary, report.findingsJson,
+              report.toolsJson, report.reportMarkdown).run();
+          }
           await env.DB.prepare(
             `UPDATE audit_jobs
                 SET status = ?, error = NULL,
@@ -6414,6 +6684,7 @@ export default {
         const enabled = auditorStatus(env).enabled;
         const selectJoined =
           `SELECT j.*, r.id AS report_id, r.status AS report_status,
+                  r.verdict AS verdict,
                   r.summary AS summary, r.findings_json AS findings_json,
                   r.tools_json AS tools_json,
                   r.report_markdown AS report_markdown,
@@ -6429,9 +6700,9 @@ export default {
               `${selectJoined} WHERE j.game_id = ? AND j.id = ?`,
             ).bind(game.id, jobId).first<AuditJobReportRow>();
           } catch (e) {
-            if (!isMissingTable(e)) throw e;
+            if (!isMissingTable(e) && !/no such column/i.test(String(e))) throw e;
             return reply(fail(503,
-              "Source audits are not available yet (migration 0020 pending)"));
+              "Source audits are not available yet (migration 0020/0022 pending)"));
           }
           if (!row) return reply(fail(404, "Audit job not found"));
           return reply(json({ ok: true, enabled,
@@ -6452,7 +6723,7 @@ export default {
             reports: (results ?? []).map((r) => publicAuditReport(r)),
             limit: page.limit, offset: page.offset }));
         } catch (e) {
-          if (!isMissingTable(e)) throw e;
+          if (!isMissingTable(e) && !/no such column/i.test(String(e))) throw e;
           return reply(json({ ok: true, enabled, reports: [],
             limit: page.limit, offset: page.offset, unavailable: true,
             error: "Source audits are not available yet"
@@ -7582,6 +7853,233 @@ export default {
           await auditLog(env, admin.id, `admin.game.${b.action}`,
             "game", game.id, `${game.title}: ${game.status} -> ${status}`);
           return reply(json({ ok: true, game: { id: game.id, status } }));
+        }
+
+        // ---- Publish gate queue (0022) --------------------------------
+        // GET  /api/admin/publish-reviews?status=pending|approved|rejected
+        // GET  /api/admin/publish-reviews/:id (incl. audit report detail)
+        // POST /api/admin/publish-reviews/:id/approve -> publishes
+        // POST /api/admin/publish-reviews/:id/reject {note}
+        // GET  /api/admin/audit-jobs[/:jobId] — admin report visibility
+        const reviewSelect =
+          `SELECT pr.*, g.title AS game_title,
+                  u.username AS developer_username,
+                  v.version AS version, v.status AS version_status,
+                  j.status AS audit_status, r.verdict AS audit_verdict,
+                  r.summary AS audit_summary
+           FROM publish_reviews pr
+           JOIN games g ON g.id = pr.game_id
+           JOIN users u ON u.id = pr.developer_id
+           JOIN game_versions v ON v.id = pr.version_id
+           LEFT JOIN audit_jobs j ON j.id = pr.audit_job_id
+           LEFT JOIN audit_reports r ON r.job_id = j.id`;
+        if (path === "/api/admin/publish-reviews" && req.method === "GET") {
+          const status = url.searchParams.get("status") ?? "pending";
+          if (!["pending", "approved", "rejected", "all"].includes(status)) {
+            return reply(fail(400, "status filter is invalid"));
+          }
+          try {
+            const { results } = await env.DB.prepare(
+              `${reviewSelect}
+               WHERE (? = 'all' OR pr.status = ?)
+               ORDER BY pr.requested_at ASC, pr.id ASC LIMIT 100`,
+            ).bind(status, status).all<PublishReviewRow>();
+            return reply(json({ ok: true,
+              reviews: (results ?? []).map(publicPublishReview) }));
+          } catch (e) {
+            if (isMissingTable(e) || /no such column/i.test(String(e))) {
+              return reply(json({ ok: true, reviews: [], unavailable: true,
+                error: "Publishing gate is not available yet (migration 0022 pending)" }));
+            }
+            throw e;
+          }
+        }
+        const reviewMatch =
+          /^\/api\/admin\/publish-reviews\/([^/]+)(?:\/(approve|reject))?$/
+            .exec(path);
+        if (reviewMatch && (req.method === "GET" && !reviewMatch[2]
+            || req.method === "POST" && reviewMatch[2])) {
+          let review: PublishReviewRow | null;
+          try {
+            review = await env.DB.prepare(
+              `${reviewSelect} WHERE pr.id = ?`,
+            ).bind(reviewMatch[1]).first<PublishReviewRow>();
+          } catch (e) {
+            if (isMissingTable(e) || /no such column/i.test(String(e))) {
+              return reply(fail(503,
+                "Publishing gate is not available yet (migration 0022 pending)"));
+            }
+            throw e;
+          }
+          if (!review) return reply(fail(404, "Publish review not found"));
+          if (req.method === "GET") {
+            let report: unknown = null;
+            if (review.audit_job_id) {
+              const row = await env.DB.prepare(
+                `SELECT j.*, r.id AS report_id, r.status AS report_status,
+                        r.verdict AS verdict, r.summary AS summary,
+                        r.findings_json AS findings_json,
+                        r.tools_json AS tools_json,
+                        r.report_markdown AS report_markdown,
+                        r.created_at AS report_created_at,
+                        r.updated_at AS report_updated_at
+                 FROM audit_jobs j
+                 LEFT JOIN audit_reports r ON r.job_id = j.id
+                 WHERE j.id = ?`,
+              ).bind(review.audit_job_id).first<AuditJobReportRow>();
+              if (row) report = publicAuditReport(row, { includeMarkdown: true });
+            }
+            return reply(json({ ok: true,
+              review: publicPublishReview(review), report }));
+          }
+          if (review.status !== "pending") {
+            return reply(fail(409,
+              `This review was already ${review.status}`));
+          }
+          const b = await body(req);
+          const note = typeof b.note === "string"
+            ? sanitizeAuditText(b.note, 1000).trim() : "";
+          if (reviewMatch[2] === "reject") {
+            await env.DB.prepare(
+              `UPDATE publish_reviews
+                  SET status = 'rejected', decision_note = ?,
+                      decided_by = ?, decided_at = datetime('now')
+                WHERE id = ? AND status = 'pending'`,
+            ).bind(note || null, admin.id, review.id).run();
+            await auditLog(env, admin.id, "admin.publish.reject", "game",
+              review.game_id,
+              `${review.game_title ?? review.game_id} v${review.version ?? ""}: ${note}`);
+            await createNotification(env, {
+              userId: review.developer_id, actorId: admin.id, type: "system",
+              title: `Publish rejected for ${review.game_title ?? "your game"}`.slice(0, 120),
+              body: (note || "An admin rejected this version for publishing. Open Studio for the audit report and review status.").slice(0, 500),
+              data: { gameId: review.game_id, versionId: review.version_id,
+                reviewId: review.id },
+            });
+            return reply(json({ ok: true,
+              review: { ...publicPublishReview(review),
+                status: "rejected", decisionNote: note || null } }));
+          }
+          // Approve = publish, after re-validating everything the gate
+          // relied on (game/version state, content hash, bound PASS
+          // audit, clogic scan, asset refs). Any drift blocks here.
+          const game = await env.DB.prepare("SELECT * FROM games WHERE id = ?")
+            .bind(review.game_id).first<GameRow>();
+          if (!game) return reply(fail(404, "Game not found"));
+          if (game.status === "taken_down") {
+            return reply(fail(403, "This game was taken down by moderation"));
+          }
+          const version = await env.DB.prepare(
+            `SELECT id, game_id, version, status, scene_json,
+                    manifest_json, content_hash
+             FROM game_versions WHERE id = ?`,
+          ).bind(review.version_id).first<PublishVersionRow>();
+          if (!version || version.game_id !== game.id) {
+            return reply(fail(404, "Version not found for this game"));
+          }
+          if (version.status === "rejected") {
+            return reply(fail(403, "This version was rejected by moderation"));
+          }
+          if (version.status === "published") {
+            return reply(fail(409, "This version is already published"));
+          }
+          const valid = await validateVersionForPublish(env, game.id, version);
+          if (!valid.ok) return reply(fail(valid.status, valid.reason));
+          if (valid.contentHash !== review.version_content_hash) {
+            return reply(fail(409,
+              "Version content changed since the publish request; the developer must re-audit and re-request"));
+          }
+          const auditJob = await findPassingAudit(
+            env, game.id, version.id, valid.contentHash);
+          if (!auditJob || auditJob.id !== review.audit_job_id) {
+            return reply(fail(409,
+              "The bound PASS audit is no longer valid for this version; publish blocked"));
+          }
+          await publishVersionNow(env, game.id, version, [
+            env.DB.prepare(
+              `UPDATE publish_reviews
+                  SET status = 'approved', decision_note = ?,
+                      decided_by = ?, decided_at = datetime('now')
+                WHERE id = ? AND status = 'pending'`,
+            ).bind(note || null, admin.id, review.id),
+          ]);
+          await auditLog(env, admin.id, "admin.publish.approve", "game",
+            game.id,
+            `${game.title} v${version.version} audit ${auditJob.id}`
+            + (admin.id === review.developer_id ? " (self-approval by admin-developer)" : ""));
+          await createNotification(env, {
+            userId: review.developer_id, actorId: admin.id, type: "system",
+            title: `Published: ${game.title} v${version.version}`.slice(0, 120),
+            body: "An admin approved this version and it is now published for players.",
+            data: { gameId: game.id, versionId: version.id,
+              reviewId: review.id },
+          });
+          return reply(json({ ok: true, published: true,
+            game: { id: game.id, status: "published" },
+            version: { id: version.id, version: version.version,
+              status: "published" },
+            review: { ...publicPublishReview(review),
+              status: "approved", decisionNote: note || null },
+            assetRefs: valid.assetRefs }));
+        }
+        if (path === "/api/admin/audit-jobs" && req.method === "GET") {
+          const status = url.searchParams.get("status");
+          if (status !== null && !(AUDIT_JOB_STATUSES as readonly string[])
+              .includes(status)) {
+            return reply(fail(400, "status filter is invalid"));
+          }
+          try {
+            const { results } = await env.DB.prepare(
+              `SELECT j.*, r.id AS report_id, r.status AS report_status,
+                      r.verdict AS verdict, r.summary AS summary,
+                      r.findings_json AS findings_json,
+                      r.tools_json AS tools_json,
+                      r.report_markdown AS report_markdown,
+                      r.created_at AS report_created_at,
+                      r.updated_at AS report_updated_at
+               FROM audit_jobs j
+               LEFT JOIN audit_reports r ON r.job_id = j.id
+               WHERE (? IS NULL OR j.status = ?)
+               ORDER BY j.created_at DESC, j.id DESC LIMIT 100`,
+            ).bind(status, status).all<AuditJobReportRow>();
+            return reply(json({ ok: true, enabled: auditorStatus(env).enabled,
+              jobs: (results ?? []).map((r) => publicAuditReport(r)) }));
+          } catch (e) {
+            if (isMissingTable(e) || /no such column/i.test(String(e))) {
+              return reply(json({ ok: true, jobs: [], unavailable: true,
+                error: "Source audits are not available yet (migration 0020/0022 pending)" }));
+            }
+            throw e;
+          }
+        }
+        const adminAuditJobMatch =
+          /^\/api\/admin\/audit-jobs\/([^/]+)$/.exec(path);
+        if (adminAuditJobMatch && req.method === "GET") {
+          let row: AuditJobReportRow | null;
+          try {
+            row = await env.DB.prepare(
+              `SELECT j.*, r.id AS report_id, r.status AS report_status,
+                      r.verdict AS verdict, r.summary AS summary,
+                      r.findings_json AS findings_json,
+                      r.tools_json AS tools_json,
+                      r.report_markdown AS report_markdown,
+                      r.created_at AS report_created_at,
+                      r.updated_at AS report_updated_at
+               FROM audit_jobs j
+               LEFT JOIN audit_reports r ON r.job_id = j.id
+               WHERE j.id = ?`,
+            ).bind(adminAuditJobMatch[1]).first<AuditJobReportRow>();
+          } catch (e) {
+            if (isMissingTable(e) || /no such column/i.test(String(e))) {
+              return reply(fail(503,
+                "Source audits are not available yet (migration 0020/0022 pending)"));
+            }
+            throw e;
+          }
+          if (!row) return reply(fail(404, "Audit job not found"));
+          return reply(json({ ok: true,
+            job: publicAuditJob(row),
+            report: publicAuditReport(row, { includeMarkdown: true }) }));
         }
 
         if (path === "/api/admin/reports" && req.method === "GET") {
