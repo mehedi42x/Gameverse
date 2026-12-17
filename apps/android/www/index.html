@@ -691,7 +691,7 @@ setTimeout(function(){
 
 /* Build stamp: shown in Settings so the owner can verify the phone
    really installed the new APK (versionCode also bumps per CI run). */
-var GV_BUILD = "2026-12-17 area-stream";
+var GV_BUILD = "2026-12-17 parkour-v13";
 window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
@@ -3605,6 +3605,7 @@ function gvNormObj(o, i){
     distance:Math.max(-100, Math.min(100, gvNum(anim.distance, 0))),
     speed:Math.max(0, Math.min(360, gvNum(anim.speed, 0))),
     phase:gvNum(anim.phase, 0),
+    amplitude:gvNum(anim.amplitude, 0.95),
     _patrol:!!anim._patrol };
   var clampC = function(v){ return Math.max(-20000, Math.min(20000, gvNum(v, 0))); };
   var clampS = function(v, dv){ return Math.max(0.02, Math.min(500, gvNum(v, dv))); };
@@ -3785,6 +3786,32 @@ function gvTeleportDest(target, checkpoints, spawn, objects){
       return { x:gvNum(target.x,0), y:gvNum(target.y,0), z:gvNum(target.z,0) };
   }
   return null; // caller falls back to checkpoint/spawn respawn
+}
+
+/* Trap knockback: direction follows the trap's own motion, so a
+   spinning bar throws the player tangentially (chitke), a swinging
+   hammer / moving ball throws along its travel. Power is the
+   game-declared logic.amount (clamped); up-bounce guarantees the
+   player leaves the pad and usually falls out -> checkpoint. */
+function gvKnockbackVelocity(o, pos, prev, px, pz, power, dt){
+  var p = Math.max(6, Math.min(18, gvNum(power, 11)));
+  var dx = px - pos.x, dz = pz - pos.z, l = Math.hypot(dx, dz);
+  var ux = l > 0.01 ? dx / l : 1, uz = l > 0.01 ? dz / l : 0;
+  var kind = o && o.animation ? String(o.animation.kind || "") : "";
+  var vx = ux, vz = uz;
+  if (kind === "spin") {
+    var dir = gvNum(o.animation.speed, 90) >= 0 ? 1 : -1;
+    /* Tangential throw + outward push: never through the bar. */
+    vx = (-uz * dir) * 0.85 + ux * 0.55;
+    vz = (ux * dir) * 0.85 + uz * 0.55;
+  } else if (prev && dt > 0) {
+    var tvx = (pos.x - prev.x) / dt, tvz = (pos.z - prev.z) / dt;
+    var tl = Math.hypot(tvx, tvz);
+    if (tl > 0.4) { vx = tvx / tl * 0.9 + ux * 0.45;
+      vz = tvz / tl * 0.9 + uz * 0.45; }
+  }
+  var vl = Math.hypot(vx, vz) || 1;
+  return [vx / vl * p, 6.8, vz / vl * p];
 }
 /* GV4-PURE-END */
 /* ===== Farming runtime (scene.farming) =====
@@ -4573,6 +4600,7 @@ function prepareSceneRuntime(){ // (re)build v4 runtime state; safe on restart
       && !_o._animated && !_o.cycle && !_o.crumble && !_o.climb
       && !(_o.logic && (_o.logic.onTouch === "collect"
         || _o.logic.onTouch === "kill"
+        || _o.logic.onTouch === "knockback"
         || _o.logic.onTouch === "spring"));
     _o._texId = gvTexId(_o.texture);
     if (_o.logic) {
@@ -4670,6 +4698,9 @@ function updateObjStates(){ // animated pos/rot + per-frame delta (for carrying)
        code diffed pos against itself, so _delta was always 0 and
        moving platforms never carried the player. */
     var px = o._pos.x, py = o._pos.y, pz = o._pos.z, hadPos = !!o._hadPos;
+    if (!o._prevPos) o._prevPos = { x:px, y:py, z:pz, rotY:o._pos.rotY || 0, swing:0 };
+    o._prevPos.x = px; o._prevPos.y = py; o._prevPos.z = pz;
+    o._prevPos.rotY = o._pos.rotY || 0; o._prevPos.swing = o._pos.swing || 0;
     var pos = gvAnimPosInto(o, clock, o._pos);
     o._hadPos = true;
     if (keeper && game)
@@ -7538,6 +7569,20 @@ function doAction(action, opts, src, obj){
       if (obj) obj._collected = true;
    toast(opts.message || ("Healed! Lives: "+ game.lives));
     } // at full lives the heal object stays for later
+  } else if (action === "knockback") {
+    /* Rotating/swinging trap hit: character is thrown (chitke)
+       along the trap motion; landing back on a pad survives,
+       falling out respawns at the checkpoint via the void rule. */
+    if (game.invuln > 0) return;
+    var _kv = gvKnockbackVelocity(obj, src || { x:game.x - 1, z:game.z },
+      obj && obj._prevPos, game.x, game.z, opts.amount,
+      Math.max(0.001, game._lastDt || 1 / 60));
+    game.vx = _kv[0] * 0.7; game.vz = _kv[2] * 0.7;
+    game.kbX = _kv[0] * 0.55; game.kbZ = _kv[2] * 0.55;
+    game.vy = Math.max(game.vy, _kv[1]);
+    game.grounded = false; game.coyote = 0; game.invuln = 0.9;
+    gvSfx("thud", {});
+    toast(opts.message || "Knocked back!");
   } else if (action === "kill") {
     /* Hazard death (lava/spike/crush/hammer): respawn at last
        checkpoint, count as a fall/death, brief invulnerability. */
@@ -7571,24 +7616,42 @@ function stepObjectLogic(){
     var o = objs[i];
     if (o._collected || !o.logic || o._cycleState === 0) {
       o._inside = false; continue; }
-    if (!o._pos || Math.abs(o._pos.x - game.x) > 6
-        || Math.abs(o._pos.z - game.z) > 6) {
+    var _reach = Math.hypot(o.sx, o.sz) / 2 + P.half + 0.35
+      + (o.animation ? Math.abs(Number(o.animation.distance) || 0) : 0);
+    if (!o._pos || Math.abs(o._pos.x - game.x) > _reach + 2
+        || Math.abs(o._pos.z - game.z) > _reach + 2) {
       o._inside = false; continue;
     }
-    /* Overlap in object-local space: a long spinning bar must kill
-       only where the bar actually is, not in its whole rotated
-       AABB square (unfair deaths at 45 degrees). */
-    var dxl = game.x - o._pos.x, dzl = game.z - o._pos.z;
-    var cy2 = Math.cos(o._pos.rotY), sy2 = Math.sin(o._pos.rotY);
-    var lx = dxl * cy2 - dzl * sy2, lz = dxl * sy2 + dzl * cy2;
-    var touching = Math.abs(lx) < o.sx / 2 + P.half + 0.10
-      && Math.abs(lz) < o.sz / 2 + P.half + 0.10
-      && pMinY - 0.10 < o._pos.y + o.sy / 2
-      && pMaxY + 0.10 > o._pos.y - o.sy / 2;
+    /* Swept overlap in object-local space: sample the trap's path
+       from its previous to current pose so a fast spinning bar /
+       hammer cannot tunnel through the character between frames
+       (low FPS on phone), while still hitting only where the bar
+       actually is, not its whole rotated AABB square. */
+    var _pv = o._prevPos || o._pos;
+    var _tip = Math.hypot(o._pos.x - _pv.x, o._pos.z - _pv.z)
+      + Math.abs((o._pos.rotY || 0) - (_pv.rotY || 0))
+        * Math.hypot(o.sx, o.sz) / 2;
+    var _samples = Math.max(1, Math.min(10, Math.ceil(_tip / 0.12)));
+    var touching = false;
+    for (var _si = 0; _si <= _samples && !touching; _si++) {
+      var _f = _samples ? _si / _samples : 1;
+      var _cx = _pv.x + (o._pos.x - _pv.x) * _f;
+      var _cy = _pv.y + (o._pos.y - _pv.y) * _f;
+      var _cz = _pv.z + (o._pos.z - _pv.z) * _f;
+      var _rot = (_pv.rotY || 0)
+        + ((o._pos.rotY || 0) - (_pv.rotY || 0)) * _f;
+      var dxl = game.x - _cx, dzl = game.z - _cz;
+      var cy2 = Math.cos(_rot), sy2 = Math.sin(_rot);
+      var lx = dxl * cy2 - dzl * sy2, lz = dxl * sy2 + dzl * cy2;
+      touching = Math.abs(lx) < o.sx / 2 + P.half + 0.10
+        && Math.abs(lz) < o.sz / 2 + P.half + 0.10
+        && pMinY - 0.10 < _cy + o.sy / 2
+        && pMaxY + 0.10 > _cy - o.sy / 2;
+    }
     var act = o._act || String(o.logic.onTouch || "none").toLowerCase();
     if (touching && act !== "none"
-        && (act === "damage" || act === "kill" || act === "spring"
-          || !o._inside))
+        && (act === "damage" || act === "kill" || act === "knockback"
+          || act === "spring" || !o._inside))
       doAction(act, o.logic, o._pos, o);
     o._inside = touching;
     if (game.won || game.lost) return;
@@ -8262,7 +8325,7 @@ function step(dt){
      must not allocate an args array 60x/sec just to no-op. */
   if (gvC.program && gvC.program.functions.gv_on_update)
     gvCEvent("gv_on_update", [dt]);
-  game.animClock += dt;
+  game.animClock += dt; game._lastDt = dt;
   game.invuln = Math.max(0, game.invuln - dt);
   game.teleCd = Math.max(0, game.teleCd - dt);
   updateObjStates();
@@ -8270,6 +8333,18 @@ function step(dt){
   if (game.grounded && game.groundObj && !game.groundObj._collected) {
     game.x += game.groundObj._delta.x; game.y += game.groundObj._delta.y;
     game.z += game.groundObj._delta.z;
+    /* Rotating disc: carry the player around its centre by the
+       disc's own rotation this step (no sliding through it). */
+    var _go = game.groundObj;
+    if (_go._animKind === "spin" && _go._prevPos && _go._pos) {
+      var _dr = (_go._pos.rotY || 0) - (_go._prevPos.rotY || 0);
+      if (_dr) {
+        var _ox = game.x - _go._pos.x, _oz = game.z - _go._pos.z;
+        var _c = Math.cos(_dr), _sn = Math.sin(_dr);
+        game.x = _go._pos.x + _ox * _c + _oz * _sn;
+        game.z = _go._pos.z - _ox * _sn + _oz * _c;
+      }
+    }
   }
   var ix = joy.x + (keys.r ? 1 : 0) - (keys.l ? 1 : 0);
   var iy = joy.y + (keys.f ? 1 : 0) - (keys.b ? 1 : 0);
