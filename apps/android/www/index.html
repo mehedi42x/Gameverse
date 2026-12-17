@@ -691,7 +691,7 @@ setTimeout(function(){
 
 /* Build stamp: shown in Settings so the owner can verify the phone
    really installed the new APK (versionCode also bumps per CI run). */
-var GV_BUILD = "2026-12-17 parkour-v12";
+var GV_BUILD = "2026-12-17 area-stream";
 window.__gvBuild = GV_BUILD;
 var API = "https://gameverse-api.vid0.workers.dev";
 var ECONOMY = API; /* single backend: gameverse-api serves economy routes */
@@ -10050,79 +10050,72 @@ function sceneCacheKey(){
     + (scene.platforms ? scene.platforms.length : 0) + ":"
     + (scene.objects ? scene.objects.length : 0);
 }
-/* Chunked static build: the whole scene's geometry used to build
-   in ONE frame on game enter (the classic ANR "wait/close" spike
-   on low-end phones). The job advances ~8 ms per frame through
-   platforms -> objects -> finish -> animated groups -> GPU upload;
-   frames/input stay responsive and the finished cache is identical
-   (full High detail, same chunks). Until it lands, draw() simply
-   has no static chunks yet. */
-var _staticBuildJob = null;
+/* Area streaming (all games, generic engine): static resources are
+   built ONLY for spatial cells within a load radius around the
+   character, nearest first, in ~10 ms slices; every slice is
+   uploaded as its own sub-chunk so it is visible the same frame.
+   Cells beyond the unload radius (load + 64 m hysteresis) have
+   their GPU buffers deleted and rebuild if the player returns.
+   No whole-scene cap, no skipped objects, full detail preserved.
+   The old build-everything job kept the whole 6 km Parkour map in
+   GPU memory and far cells competed with the spawn area. */
+var GV_STREAM_CELL = 32;
+var _staticBuildJob = null; // legacy handle, streaming cache is staticCache
+function gvStreamRadii(){
+  var load = drawDist() + GV_STREAM_CELL;
+  return { load:load, unload:load + 64, near:64 };
+}
 function buildStaticCache(){
-  /* Static geometry is merged ONCE per spatial cell into its own GPU
-     buffer. There is deliberately NO whole-scene float cap: the old
-     single 3,000,000-float buffer filled from the far (most-negative)
-     cells first on Parkour v1.1, so 158 ranges -- including every
-     spawn range -- were silently dropped and no object was visible.
-     Per-cell buffers keep full quality, frustum/distance culling, and
-     the ~8 ms/frame build budget; only visible cells draw. */
   if (!gl || !scene) return null;
   var key = sceneCacheKey();
-  if (staticCache && staticCache.scene === scene
-      && staticCache.key === key) return staticCache;
-  var job = _staticBuildJob;
-  if (!job || job.scene !== scene || job.key !== key) {
-    if (staticCache) { // free previous scene's GPU buffers
-      if (staticCache.buf) gl.deleteBuffer(staticCache.buf);
-      (staticCache.ranges || []).forEach(function(r){
+  var cache = staticCache;
+  if (!cache || cache.scene !== scene || cache.key !== key) {
+    if (cache) {
+      (cache.ranges || []).forEach(function(r){
         if (r.buf) gl.deleteBuffer(r.buf); });
-      (staticCache.groups || []).forEach(function(g){
+      (cache.groups || []).forEach(function(g){
         if (g.buf) gl.deleteBuffer(g.buf); });
-      staticCache = null;
     }
-    if (job && job.ranges) job.ranges.forEach(function(r){
-      if (r.buf) gl.deleteBuffer(r.buf); }); // abandoned mid-build job
     disposeGeoBuffers();
-    job = _staticBuildJob = {
-      scene:scene, key:key, phase:0, idx:0, items:null, ranges:[],
-      data:new Float32Array(1 << 20), n:0, truncated:false,
-      groups:{}, groupList:[], totalTris:0, t0:gvNowMs(),
-      minX:1e9, maxX:-1e9, minY:1e9, maxY:-1e9, minZ:1e9, maxZ:-1e9 };
-  }
-  var CELL = 32; // per-cell buffer; no whole-scene cap (see above)
-  var savedData = buildData, savedN = buildN, wasDyn = dynMode;
-  buildData = job.data; buildN = job.n; dynMode = false;
-  lodScale = 1; // static geometry always built at full detail
-  var t0 = gvNowMs();
-  function budget(){ return gvNowMs() - t0 >= 8; }
-  function finalizeRange(range){
-    if (!range || range.buf) return;
-    range.buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, range.buf);
-    gl.bufferData(gl.ARRAY_BUFFER, buildData.subarray(0, buildN),
-      gl.STATIC_DRAW);
-    range.count = buildN / 8;
-    range.cx = (range.minX + range.maxX) / 2;
-    range.cy = (range.minY + range.maxY) / 2;
-    range.cz = (range.minZ + range.maxZ) / 2;
-    range.radius = Math.hypot(range.maxX - range.minX,
-      range.maxY - range.minY, range.maxZ - range.minZ) / 2;
-    job.totalTris += range.count / 3;
-    buildN = 0; // reuse the typed array for the next cell
-  }
-  var platforms = scene.platforms || [], objs = sceneObjects();
-  if (job.phase === 0) { // collect + sort static items by spatial cell
-    var items = [];
+    cache = staticCache = { key:key, scene:scene, buf:null, count:0,
+      ranges:[], cells:[], groups:[], tris:0, data:new Float32Array(1 << 20),
+      stream:{ loaded:0, building:0, unloaded:0, loadR:0, unloadR:0 },
+      t0:gvNowMs() };
+    _staticBuildJob = null;
+    // Collect item references per cell (CPU refs only; geometry/GPU
+    // buffers exist only inside the load radius).
+    var cellMap = {};
+    function cellFor(cx, cz){
+      var gx = Math.floor(cx / GV_STREAM_CELL);
+      var gz = Math.floor(cz / GV_STREAM_CELL);
+      var k = gx + "," + gz, c = cellMap[k];
+      if (!c) { c = cellMap[k] = { cellX:gx, cellZ:gz, items:[], idx:0,
+        state:0, ranges:[], minX:1e9, maxX:-1e9, minY:1e9, maxY:-1e9,
+        minZ:1e9, maxZ:-1e9, cx:0, cy:0, cz:0, radius:0 };
+        cache.cells.push(c); }
+      return c;
+    }
+    function addItem(it){
+      var c = cellFor(it.cx, it.cz);
+      c.items.push(it);
+      c.minX = Math.min(c.minX, it.cx - it.hx);
+      c.maxX = Math.max(c.maxX, it.cx + it.hx);
+      c.minY = Math.min(c.minY, it.cy - it.hy);
+      c.maxY = Math.max(c.maxY, it.cy + it.hy);
+      c.minZ = Math.min(c.minZ, it.cz - it.hz);
+      c.maxZ = Math.max(c.maxZ, it.cz + it.hz);
+    }
+    var platforms = scene.platforms || [], objs = sceneObjects();
     for (var pi = 0; pi < platforms.length; pi++) {
       var pp = platforms[pi];
-      items.push({ kind:0, ref:pp, cx:pp.x, cz:pp.z,
+      addItem({ kind:0, ref:pp, cx:pp.x, cz:pp.z,
         hx:pp.w / 2, hy:pp.h / 2, hz:pp.d / 2, cy:pp.y + pp.h / 2 });
     }
     for (var oi = 0; oi < objs.length; oi++) {
       var oo = objs[oi];
       if (!isStaticObj(oo)) continue;
       if (!oo._pos) oo._pos = gvAnimPos(oo, 0);
-      items.push({ kind:1, ref:oo, cx:oo.x, cz:oo.z,
+      addItem({ kind:1, ref:oo, cx:oo.x, cz:oo.z,
         hx:(Math.abs(Math.cos(oo.rotY)) * oo.sx
           + Math.abs(Math.sin(oo.rotY)) * oo.sz) / 2 + 0.6,
         hy:oo.sy / 2 + 0.6,
@@ -10132,39 +10125,120 @@ function buildStaticCache(){
     }
     if (scene.finish) {
       var f0 = scene.finish;
-      items.push({ kind:2, ref:f0, cx:f0.x, cz:f0.z,
+      addItem({ kind:2, ref:f0, cx:f0.x, cz:f0.z,
         hx:f0.w / 2 + 0.4, hy:f0.h / 2 + 0.4, hz:0.6, cy:f0.y + f0.h / 2 });
     }
-    for (var ii = 0; ii < items.length; ii++) {
-      items[ii].cellX = Math.floor(items[ii].cx / CELL);
-      items[ii].cellZ = Math.floor(items[ii].cz / CELL);
+    cache.cells.forEach(function(c){
+      c.cx = (c.minX + c.maxX) / 2; c.cy = (c.minY + c.maxY) / 2;
+      c.cz = (c.minZ + c.maxZ) / 2;
+      c.radius = Math.hypot(c.maxX - c.minX, c.maxY - c.minY,
+        c.maxZ - c.minZ) / 2;
+    });
+    // Animated translation groups: membership/bounds only here;
+    // geometry builds when the group enters the load radius, and
+    // members draw dynamically until then (never invisible).
+    var groups = {};
+    for (var gi = 0; gi < objs.length; gi++) {
+      var o2 = objs[gi];
+      o2._grouped = false;
+      if (o2._collected || isStaticObj(o2) || o2.cycle || o2.crumble) continue;
+      var a2 = o2.animation;
+      if (!a2 || o2.type === "npc" || o2.type === "enemy") continue;
+      var kind = o2._animKind || String(a2.kind || "").toLowerCase();
+      if (kind !== "bob" && kind !== "move" && kind !== "bounce") continue;
+      if (o2.logic && o2.logic.onTouch === "collect") continue;
+      var gk = kind + "|" + (a2.axis || "x") + "|" + a2.distance
+        + "|" + a2.speed + "|" + (a2.phase || 0);
+      var g = groups[gk];
+      if (!g) { g = groups[gk] = { members:[], sample:o2, buf:null,
+        count:0, minX:1e9, maxX:-1e9, minY:1e9, maxY:-1e9,
+        minZ:1e9, maxZ:-1e9, cx:0, cy:0, cz:0, radius:0 };
+        cache.groups.push(g); }
+      g.members.push(o2);
+      g.minX = Math.min(g.minX, o2.x - o2.sx);
+      g.maxX = Math.max(g.maxX, o2.x + o2.sx);
+      g.minY = Math.min(g.minY, o2.y - o2.sy);
+      g.maxY = Math.max(g.maxY, o2.y + o2.sy);
+      g.minZ = Math.min(g.minZ, o2.z - o2.sz);
+      g.maxZ = Math.max(g.maxZ, o2.z + o2.sz);
     }
-    /* Spawn cells first: finished cells draw progressively while the
-       rest stream in, so the player never stares at an empty world
-       waiting for a huge map's far end to build. */
-    var _scx = Math.floor((scene.spawn ? scene.spawn.x : 0) / CELL);
-    var _scz = Math.floor((scene.spawn ? scene.spawn.z : 0) / CELL);
-    items.forEach(function(it){
-      var dx = it.cellX - _scx, dz = it.cellZ - _scz;
-      it.cellDist = dx * dx + dz * dz; });
-    items.sort(function(a, b){
-      return (a.cellDist - b.cellDist) || (a.cellX - b.cellX)
-        || (a.cellZ - b.cellZ); });
-    job.items = items; job.phase = 1; job.idx = 0;
+    cache.groups.forEach(function(g){
+      g.cx = (g.minX + g.maxX) / 2; g.cy = (g.minY + g.maxY) / 2;
+      g.cz = (g.minZ + g.maxZ) / 2;
+      g.radius = Math.hypot(g.maxX - g.minX, g.maxY - g.minY,
+        g.maxZ - g.minZ) / 2 + 3;
+    });
   }
-  if (job.phase === 1) { // generate merged geometry, range per cell
-    while (job.idx < job.items.length) {
-      var it = job.items[job.idx++];
-      var range = job.ranges[job.ranges.length - 1];
-      if (!range || range.cellX !== it.cellX || range.cellZ !== it.cellZ) {
-        finalizeRange(range); // upload previous cell, reset cursor
-        range = { cellX:it.cellX, cellZ:it.cellZ, start:0, count:0,
-          buf:null,
-          minX:1e9, maxX:-1e9, minY:1e9, maxY:-1e9, minZ:1e9, maxZ:-1e9,
-          cx:0, cy:0, cz:0, radius:0 };
-        job.ranges.push(range);
-      }
-      var before = buildN;
+  var radii = gvStreamRadii();
+  var px = (typeof game !== "undefined" && game && isFinite(game.x))
+    ? game.x : (scene.spawn ? scene.spawn.x : 0);
+  var pz = (typeof game !== "undefined" && game && isFinite(game.z))
+    ? game.z : (scene.spawn ? scene.spawn.z : 0);
+  cache.stream.loadR = radii.load; cache.stream.unloadR = radii.unload;
+  // Unload far cells/groups: GPU buffers freed, rebuild on return.
+  var dead = 0;
+  for (var ui = 0; ui < cache.cells.length; ui++) {
+    var uc = cache.cells[ui];
+    if (!uc.state) continue;
+    var udx = uc.cx - px, udz = uc.cz - pz;
+    var ur = radii.unload + uc.radius;
+    if (udx * udx + udz * udz <= ur * ur) continue;
+    uc.ranges.forEach(function(r){
+      if (r.buf) gl.deleteBuffer(r.buf);
+      r.buf = null; r.count = 0; r.dead = true; dead++; });
+    uc.ranges.length = 0; uc.idx = 0; uc.state = 0;
+    cache.stream.unloaded++;
+  }
+  if (dead) cache.ranges = cache.ranges.filter(function(r){ return !r.dead; });
+  for (var ug = 0; ug < cache.groups.length; ug++) {
+    var grp = cache.groups[ug];
+    if (!grp.buf) continue;
+    var gdx = grp.cx - px, gdz = grp.cz - pz;
+    var gr = radii.unload + grp.radius;
+    if (gdx * gdx + gdz * gdz <= gr * gr) continue;
+    gl.deleteBuffer(grp.buf); grp.buf = null; grp.count = 0;
+    grp.members.forEach(function(m){ m._grouped = false; });
+  }
+  // Build nearest incomplete cells inside the load radius.
+  var savedData = buildData, savedN = buildN, wasDyn = dynMode;
+  buildData = cache.data; buildN = 0; dynMode = false;
+  lodScale = 1; // streamed geometry always full detail
+  var t0 = gvNowMs();
+  var nearLoaded = cache.ranges.some(function(r){
+    var dx = r.cx - px, dz = r.cz - pz;
+    return r.buf && dx * dx + dz * dz <= radii.near * radii.near; });
+  var budgetMs = nearLoaded ? 10 : 16; // spawn area lands first frame
+  function finalizeSub(cell){
+    if (!buildN) return;
+    var range = { cellX:cell.cellX, cellZ:cell.cellZ, count:buildN / 8,
+      buf:gl.createBuffer(), minX:cell.minX, maxX:cell.maxX,
+      minY:cell.minY, maxY:cell.maxY, minZ:cell.minZ, maxZ:cell.maxZ,
+      cx:cell.cx, cy:cell.cy, cz:cell.cz, radius:cell.radius };
+    gl.bindBuffer(gl.ARRAY_BUFFER, range.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, buildData.subarray(0, buildN),
+      gl.STATIC_DRAW);
+    cell.ranges.push(range); cache.ranges.push(range);
+    buildN = 0;
+  }
+  while (true) {
+    var best = null, bestD = Infinity;
+    for (var ci = 0; ci < cache.cells.length; ci++) {
+      var c = cache.cells[ci];
+      if (c.state === 2) continue;
+      var dx = c.cx - px, dz = c.cz - pz, d2 = dx * dx + dz * dz;
+      var lr = radii.load + c.radius;
+      if (d2 > lr * lr || d2 >= bestD) continue;
+      best = c; bestD = d2;
+    }
+    if (!best) break;
+    // Near area (64 m) always completes so spawn/landing ground is
+    // visible immediately; farther cells respect the frame budget.
+    if (bestD > radii.near * radii.near
+        && gvNowMs() - t0 >= budgetMs) break;
+    if (gvNowMs() - t0 >= 40) break; // hard ANR guard
+    best.state = 1;
+    while (best.idx < best.items.length) {
+      var it = best.items[best.idx++];
       if (it.kind === 0) {
         var p = it.ref;
         curTex = gvTexId(p.texture);
@@ -10180,120 +10254,56 @@ function buildStaticCache(){
         pushBox(f.x + f.w / 2, f.y + f.h / 2, f.z, 0.35, f.h, 0.35, gold, 0, 0);
         pushBox(f.x, f.y + f.h, f.z, f.w + 0.4, 0.5, 0.4, gold, 0, 0);
       }
-      range.count += (buildN - before) / 8;
-      if (it.cx - it.hx < range.minX) range.minX = it.cx - it.hx;
-      if (it.cx + it.hx > range.maxX) range.maxX = it.cx + it.hx;
-      if (it.cy - it.hy < range.minY) range.minY = it.cy - it.hy;
-      if (it.cy + it.hy > range.maxY) range.maxY = it.cy + it.hy;
-      if (it.cz - it.hz < range.minZ) range.minZ = it.cz - it.hz;
-      if (it.cz + it.hz > range.maxZ) range.maxZ = it.cz + it.hz;
-      if (budget()) break;
+      if (buildN >= 262144) finalizeSub(best); // visible sub-chunk
+      if (bestD > radii.near * radii.near
+          && gvNowMs() - t0 >= budgetMs) break;
+      if (gvNowMs() - t0 >= 40) break;
     }
-    if (job.idx >= job.items.length) {
-      finalizeRange(job.ranges[job.ranges.length - 1]);
-      job.items = null; job.phase = 2; job.idx = 0;
-      for (var ri = 0; ri < job.ranges.length; ri++) {
-        var r = job.ranges[ri];
-        r.cx = (r.minX + r.maxX) / 2; r.cy = (r.minY + r.maxY) / 2;
-        r.cz = (r.minZ + r.maxZ) / 2;
-        r.radius = Math.hypot(r.maxX - r.minX, r.maxY - r.minY,
-          r.maxZ - r.minZ) / 2;
-        if (r.minX < job.minX) job.minX = r.minX;
-        if (r.maxX > job.maxX) job.maxX = r.maxX;
-        if (r.minY < job.minY) job.minY = r.minY;
-        if (r.maxY > job.maxY) job.maxY = r.maxY;
-        if (r.minZ < job.minZ) job.minZ = r.minZ;
-        if (r.maxZ > job.maxZ) job.maxZ = r.maxZ;
-      }
-    }
+    finalizeSub(best); // this frame's slice draws immediately
+    if (best.idx >= best.items.length) best.state = 2;
   }
-  /* Translation-only animated objects sharing animation params are
-     merged into ONE cached buffer per group, drawn with a uOffset
-     uniform -- no per-frame regeneration. */
-  if (job.phase === 2 && !budget()) {
-    while (job.idx < objs.length) {
-      var o2 = objs[job.idx++];
-      o2._grouped = false;
-      if (o2._collected || isStaticObj(o2) || o2.cycle || o2.crumble) continue;
-      var a2 = o2.animation;
-      if (!a2 || o2.type === "npc" || o2.type === "enemy") continue;
-      var kind = o2._animKind || String(a2.kind || "").toLowerCase();
-      if (kind !== "bob" && kind !== "move" && kind !== "bounce") continue;
-      if (o2.logic && o2.logic.onTouch === "collect") continue;
-      var gk = kind + "|" + (a2.axis || "x") + "|" + a2.distance
-        + "|" + a2.speed + "|" + (a2.phase || 0); // phase: visual must match collision
-      if (!job.groups[gk]) { job.groups[gk] = {
-        data:new Float32Array(1 << 15), n:0, sample:o2, buf:null,
-        count:0, minX:1e9, maxX:-1e9, minY:1e9, maxY:-1e9,
-        minZ:1e9, maxZ:-1e9 };
-        job.groupList.push(job.groups[gk]); }
-      var g = job.groups[gk];
-      o2._grouped = true;
-      if (!o2._pos) o2._pos = gvAnimPos(o2, 0);
-      var savedPos = o2._pos;
-      o2._pos = { x:o2.x, y:o2.y, z:o2.z, rotY:o2.rotY }; // base pose
-      var mainData = buildData, mainN = buildN;
-      buildData = g.data; buildN = g.n;
-      drawObject(o2);
-      g.data = buildData; g.n = buildN;
-      buildData = mainData; buildN = mainN;
-      o2._pos = savedPos;
-      if (g.n > BUILD_MAX_FLOATS) { // per-group safeguard only
-        job.truncated = true; o2._grouped = false;
-      } else {
-        g.minX = Math.min(g.minX, o2.x - o2.sx);
-        g.maxX = Math.max(g.maxX, o2.x + o2.sx);
-        g.minY = Math.min(g.minY, o2.y - o2.sy);
-        g.maxY = Math.max(g.maxY, o2.y + o2.sy);
-        g.minZ = Math.min(g.minZ, o2.z - o2.sz);
-        g.maxZ = Math.max(g.maxZ, o2.z + o2.sz);
-      }
-      if (budget()) break;
-    }
-    if (job.idx >= objs.length) job.phase = 3;
-  }
-  if (job.phase === 3) { // cell buffers already uploaded in phase 1
-    var count = 0;
-    for (var ci0 = 0; ci0 < job.ranges.length; ci0++)
-      count += job.ranges[ci0].count;
-    for (var gi = 0; gi < job.groupList.length; gi++) {
-      var g2 = job.groupList[gi];
-      g2.cx = (g2.minX + g2.maxX) / 2; g2.cy = (g2.minY + g2.maxY) / 2;
-      g2.cz = (g2.minZ + g2.maxZ) / 2;
-      g2.radius = Math.hypot(g2.maxX - g2.minX, g2.maxY - g2.minY,
-        g2.maxZ - g2.minZ) / 2 + 3;
-      g2.count = g2.n / 8;
-      g2.buf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, g2.buf);
-      gl.bufferData(gl.ARRAY_BUFFER, g2.data.subarray(0, g2.n),
-        gl.STATIC_DRAW);
-      g2.data = null; // GPU copy only
-    }
-    staticCache = { key:key, scene:scene, buf:null, count:count,
-      ranges:job.ranges, tris:job.totalTris, groups:job.groupList,
-      cx:(job.minX + job.maxX) / 2, cy:(job.minY + job.maxY) / 2,
-      cz:(job.minZ + job.maxZ) / 2,
-      radius:Math.hypot(job.maxX - job.minX, job.maxY - job.minY,
-        job.maxZ - job.minZ) / 2 };
-    renderStats.buildMs = Math.round(gvNowMs() - job.t0);
-    renderStats.chunks = job.ranges.length;
-    renderStats.staticTris = job.totalTris;
-    if (job.truncated)
-      setTimeout(function(){ toast("Very large scene \u2014 some objects were skipped so the game can run safely."); }, 600);
-    _staticBuildJob = null;
-    buildData = savedData; buildN = savedN; dynMode = wasDyn;
-    return staticCache;
-  }
-  job.data = buildData; job.n = buildN;
+  cache.data = buildData;
   buildData = savedData; buildN = savedN; dynMode = wasDyn;
-  /* Progressive draw: cells already uploaded are visible now; the
-     build continues next frame. Groups join once uploaded. */
-  if (!job.partial) job.partial = { key:key, scene:scene, buf:null,
-    count:0, ranges:job.ranges, tris:0, groups:job.groupList,
-    partial:true };
-  job.partial.count = job.totalTris * 3;
-  job.partial.tris = job.totalTris;
-  return job.partial.count ? job.partial : null;
+  // Animated groups inside the radius (one per frame at most).
+  for (var gj = 0; gj < cache.groups.length; gj++) {
+    var gg = cache.groups[gj];
+    if (gg.buf) continue;
+    var jdx = gg.cx - px, jdz = gg.cz - pz;
+    var jr = radii.load + gg.radius;
+    if (jdx * jdx + jdz * jdz > jr * jr) continue;
+    var gData = new Float32Array(1 << 15);
+    buildData = gData; buildN = 0; dynMode = false; lodScale = 1;
+    gg.members.forEach(function(m){
+      if (!m._pos) m._pos = gvAnimPos(m, 0);
+      var sp = m._pos;
+      m._pos = { x:m.x, y:m.y, z:m.z, rotY:m.rotY };
+      drawObject(m); m._pos = sp;
+    });
+    if (buildN && buildN <= BUILD_MAX_FLOATS) {
+      gg.buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, gg.buf);
+      gl.bufferData(gl.ARRAY_BUFFER, buildData.subarray(0, buildN),
+        gl.STATIC_DRAW);
+      gg.count = buildN / 8;
+      gg.members.forEach(function(m){ m._grouped = true; });
+    }
+    buildData = savedData; buildN = savedN; dynMode = wasDyn;
+    break;
+  }
+  var loaded = 0, building = 0, tris = 0, count = 0;
+  cache.cells.forEach(function(c){
+    if (c.state === 2) loaded++; else if (c.state === 1) building++; });
+  cache.ranges.forEach(function(r){ count += r.count; });
+  tris = count / 3;
+  cache.count = count; cache.tris = tris;
+  cache.stream.loaded = loaded; cache.stream.building = building;
+  cache.stream.cells = cache.cells.length;
+  cache.stream.ranges = cache.ranges.length;
+  renderStats.chunks = cache.cells.length;
+  renderStats.staticTris = tris;
+  renderStats.buildMs = Math.round(gvNowMs() - t0);
+  window.__gvStream = cache.stream;
+  return count ? cache : null;
 }
 var _frustum = new Float64Array(24); // reused, no per-frame arrays
 function frustumPlanes(m){ // Gribb-Hartmann from column-major MVP
