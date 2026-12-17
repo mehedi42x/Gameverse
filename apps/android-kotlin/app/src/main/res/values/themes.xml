@@ -2,8 +2,8 @@
 <resources>
     <!-- Compose draws everything; this is only the pre-Compose window theme. -->
     <style name="Theme.GameVerse" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0B1020</item>
-        <item name="android:statusBarColor">#0B1020</item>
-        <item name="android:navigationBarColor">#0B1020</item>
+        <item name="android:windowBackground">#0B0620</item>
+        <item name="android:statusBarColor">#0B0620</item>
+        <item name="android:navigationBarColor">#0B0620</item>
     </style>
 </resources>
