@@ -98,6 +98,10 @@ data class PackageManifest(
      * content-hash check for integrity.
      */
     val signature: String? = null,
+    /** Ed25519 signature (128 hex) over lowercase [contentHash] hex. */
+    val signatureEd25519: String? = null,
+    /** Server-advertised raw Ed25519 public key (64 hex); trusted only if pinned. */
+    val signaturePublicKeyHex: String? = null,
     val offlineSupported: Boolean,
     val downloadUrl: String, // relative path, e.g. /api/games/<id>/package/download
     /**
@@ -119,6 +123,8 @@ data class PackageManifest(
             packageSize = o.optLong("packageSize"),
             contentHash = o.optString("contentHash").ifEmpty { null },
             signature = o.optString("signature").ifEmpty { null },
+            signatureEd25519 = o.optString("signatureEd25519").ifEmpty { null },
+            signaturePublicKeyHex = o.optString("signaturePublicKeyHex").ifEmpty { null },
             offlineSupported = o.optBoolean("offlineSupported"),
             downloadUrl = o.optString("downloadUrl"),
             formatVersion = o.optInt("formatVersion", 1),
