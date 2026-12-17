@@ -13,7 +13,7 @@ import org.json.JSONObject
  * hysteresis, proximity volume, mic starts muted, permission first)
  * lives in native gv::session::VoiceSession and is unit-tested
  * headlessly. Signaling/presence go through the existing backend
- * /api/voice/* routes (see [VoiceSignaling]). Media itself is
+ * voice API routes (see [VoiceSignaling]). Media itself is
  * WebRTC peer-to-peer mesh today (STUN only; TURN/SFU is a separate
  * platform increment).
  *
