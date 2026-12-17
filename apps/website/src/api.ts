@@ -117,6 +117,8 @@ export interface ApiAuditReport {
   hasArchive?: boolean;
   sourceKind?: string; source_kind?: string;
   verdict?: string | null; // PASS | FAIL | INCOMPLETE, when reported
+  /** Version this audit was bound to for the publish gate (0022). */
+  versionId?: string | null; versionContentHash?: string | null;
   severityCounts?: Record<string, number> | null;
   severity_counts?: Record<string, number> | null;
   summary?: string | Record<string, unknown> | null;
@@ -147,6 +149,23 @@ export interface ApiAuditSubmitResult {
  *  re-validates decoded size/magic bytes — the client cap is UX only. */
 export interface ApiAuditArchive {
   name: string; size: number; contentType?: string; dataBase64: string;
+}
+/** Admin publish-approval queue row (migration 0022). A developer
+ *  publish request for a new version only queues one of these (after a
+ *  bound PASS audit); an admin approve performs the publish. */
+export interface ApiPublishReview {
+  id: string; gameId: string; gameTitle?: string | null;
+  versionId: string; version?: string | null;
+  versionStatus?: string | null;
+  developerId: string; developerUsername?: string | null;
+  auditJobId?: string | null; auditStatus?: string | null;
+  auditVerdict?: string | null; auditSummary?: string | null;
+  versionContentHash?: string;
+  status: string; // pending | approved | rejected
+  decisionNote?: string | null;
+  requestedAt?: string; decidedBy?: string | null;
+  decidedAt?: string | null;
+  [key: string]: unknown;
 }
 
 async function call<T>(path: string, init: RequestInit = {}, base = API): Promise<T> {
@@ -219,15 +238,18 @@ export const api = {
   // yet: submissions are recorded queued_disabled and nothing is audited.
   auditStatus: () =>
     call<{ enabled?: boolean }>("/api/developer/audit/status"),
-  submitAudit: (gameId: string, sourceUrl: string) =>
+  submitAudit: (gameId: string, sourceUrl: string, versionId?: string) =>
     call<ApiAuditSubmitResult>(
       `/api/developer/games/${encodeURIComponent(gameId)}/audit/submit`,
-      { method: "POST", body: JSON.stringify({ sourceUrl }) }),
-  submitAuditArchive: (gameId: string, archive: ApiAuditArchive) =>
+      { method: "POST", body: JSON.stringify(
+        { sourceUrl, ...(versionId ? { versionId } : {}) }) }),
+  submitAuditArchive: (gameId: string, archive: ApiAuditArchive,
+      versionId?: string) =>
     call<ApiAuditSubmitResult>(
       `/api/developer/games/${encodeURIComponent(gameId)}/audit/submit`,
       { method: "POST", body: JSON.stringify({
-        archiveBase64: archive.dataBase64, archiveName: archive.name }) }),
+        archiveBase64: archive.dataBase64, archiveName: archive.name,
+        ...(versionId ? { versionId } : {}) }) }),
   auditReports: (gameId: string) =>
     call<{ reports?: ApiAuditReport[]; items?: ApiAuditReport[];
       enabled?: boolean; unavailable?: boolean; error?: string }>(
@@ -264,10 +286,20 @@ export const api = {
     call<{ ok: boolean; results: {name:string;ok:boolean;kind?:string;error?:string}[] }>(
       `/api/developer/games/${encodeURIComponent(gameId)}/clogic/assets/validate`,
       { method: "POST", body: JSON.stringify({ assets }) }),
+  // Publish gate (0022): for a never-published version this queues an
+  // admin review (202, published:false) and needs a bound PASS audit
+  // first (409 code audit_pass_required otherwise). Already-published
+  // versions republish directly (published:true).
   publishVersion: (gameId: string, versionId: string) =>
-    call<{ game: { id: string; status: string }; version: ApiVersion }>(
+    call<{ published?: boolean; status?: string; message?: string;
+      review?: ApiPublishReview | null;
+      game?: { id: string; status: string }; version: ApiVersion }>(
       `/api/developer/games/${encodeURIComponent(gameId)}/publish`,
       { method: "POST", body: JSON.stringify({ versionId }) }),
+  publishReviews: (gameId: string) =>
+    call<{ reviews: ApiPublishReview[]; unavailable?: boolean;
+      error?: string }>(
+      `/api/developer/games/${encodeURIComponent(gameId)}/publish-reviews`),
   // Roll the live game back to an earlier published/superseded version.
   // Owner-only on the backend; the app picks the change up via the
   // package manifest endpoint on next update check.
@@ -333,6 +365,27 @@ export const api = {
     call(`/api/admin/reports/${encodeURIComponent(id)}/resolve`,
       { method: "POST", body: "{}" }),
   adminAudit: () => call<{ logs: LooseRow[] }>("/api/admin/audit"),
+  adminPublishReviews: (status = "pending") =>
+    call<{ reviews: ApiPublishReview[]; unavailable?: boolean;
+      error?: string }>(
+      `/api/admin/publish-reviews?status=${encodeURIComponent(status)}`),
+  adminPublishReview: (id: string) =>
+    call<{ review: ApiPublishReview; report?: ApiAuditReport | null }>(
+      `/api/admin/publish-reviews/${encodeURIComponent(id)}`),
+  adminApprovePublish: (id: string, note = "") =>
+    call<{ published: boolean; review: ApiPublishReview }>(
+      `/api/admin/publish-reviews/${encodeURIComponent(id)}/approve`,
+      { method: "POST", body: JSON.stringify({ note }) }),
+  adminRejectPublish: (id: string, note = "") =>
+    call<{ review: ApiPublishReview }>(
+      `/api/admin/publish-reviews/${encodeURIComponent(id)}/reject`,
+      { method: "POST", body: JSON.stringify({ note }) }),
+  adminAuditJobs: () =>
+    call<{ jobs: ApiAuditReport[]; enabled?: boolean;
+      unavailable?: boolean; error?: string }>("/api/admin/audit-jobs"),
+  adminAuditJob: (jobId: string) =>
+    call<{ job: ApiAuditReport; report: ApiAuditReport }>(
+      `/api/admin/audit-jobs/${encodeURIComponent(jobId)}`),
 
   // Security dashboard (Phase 14). Shapes mirror the handlers in
   // backend/api-worker/src/index.ts; `unavailable` lists data sources the

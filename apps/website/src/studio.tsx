@@ -25,7 +25,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, getToken, ApiError, type ApiAsset, type ApiAuditFinding,
-  type ApiAuditReport, type ApiAuditTool, type ApiGame, type ApiUser } from "./api";
+  type ApiAuditReport, type ApiAuditTool, type ApiGame, type ApiUser,
+  type ApiVersion, type ApiPublishReview } from "./api";
 import VisualCanvas, { VISUAL_NODE_TYPES, VISUAL_EVENTS, makeVisualNode,
   parseVisualGraph } from "./visual-canvas";
 import "./studio.css";
@@ -1787,6 +1788,10 @@ function Studio() {
   const [auditNote, setAuditNote] = useState("");
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditSelectedId, setAuditSelectedId] = useState("");
+  // Publish gate: audit must be bound to a deployed version to count.
+  const [auditVersions, setAuditVersions] = useState<ApiVersion[]>([]);
+  const [auditVersionId, setAuditVersionId] = useState("");
+  const [publishReviews, setPublishReviews] = useState<ApiPublishReview[]>([]);
   const auditGameRef = useRef("");
   // Assumed asset endpoint takes base64 JSON, so uploads are capped
   // small on the client; bigger files are reported, never silently sent.
@@ -1882,6 +1887,15 @@ function Studio() {
   const loadAuditReports = useCallback(async (gameIdToLoad: string) => {
     if (!gameIdToLoad) { setAuditReports(null); return; }
     setAuditLoading(true);
+    api.myVersions(gameIdToLoad).then((r) => {
+      if (auditGameRef.current !== gameIdToLoad) return;
+      setAuditVersions(r.versions);
+      setAuditVersionId((prev) => prev && r.versions.some((v) => v.id === prev)
+        ? prev : (r.versions.find((v) => v.status === "in_review")?.id ?? ""));
+    }).catch(() => {});
+    api.publishReviews(gameIdToLoad).then((r) => {
+      if (auditGameRef.current === gameIdToLoad) setPublishReviews(r.reviews);
+    }).catch(() => {});
     try {
       const r = await api.auditReports(gameIdToLoad);
       if (auditGameRef.current !== gameIdToLoad) return; // game switched
@@ -1968,7 +1982,7 @@ function Studio() {
       applyAuditSubmit(await api.submitAuditArchive(game.id, {
         name: auditFile.name, size: auditFile.size,
         contentType: auditFile.type || undefined,
-        dataBase64: fileBytesToBase64(buf) }));
+        dataBase64: fileBytesToBase64(buf) }, auditVersionId || undefined));
       setAuditFile(null);
       if (auditFileRef.current) auditFileRef.current.value = "";
     } catch (e) { auditSubmitError(e, "Archive"); }
@@ -2592,9 +2606,16 @@ function Studio() {
       const r = await api.deployVersion(game.id, version, manifest, out, langMode === "visual"
         ? { language: "visual", graph: JSON.parse(visualGraph) }
         : { language: langMode, source: code });
-      if (publish) await api.publishVersion(game.id, r.version.id);
-      setNotice(publish ? `Version ${version} deployed + published (scene v4)! Players get it in the app.`
-        : `Version ${version} deployed (scene v4, in review). Publish from Developer dashboard.`);
+      let publishNote = "";
+      if (publish) {
+        const pr = await api.publishVersion(game.id, r.version.id);
+        publishNote = pr.published
+          ? " Published — players get it in the app."
+          : " Publish requested — an admin must approve it before players get it.";
+      }
+      setNotice(publish
+        ? `Version ${version} deployed (scene v4).${publishNote}`
+        : `Version ${version} deployed (scene v4, in review). Submit its source for audit below, then request publish — an admin approves before it goes live.`);
       setVersion(nextVersion(version)); loadGames().catch(() => {});
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
@@ -2702,7 +2723,7 @@ function Studio() {
         <label>Version <input className="ver" value={version} onChange={(e) => setVersion(e.target.value)} /></label>
         <button disabled={busy || !game} onClick={() => deploy(false)}>Deploy</button>
         <button className="primary" disabled={busy || !game} onClick={() => deploy(true)}>
-          {busy ? "Working…" : "Deploy + Publish"}</button>
+          {busy ? "Working…" : "Deploy + Request publish"}</button>
       </div>
       {(notice || error || errors.length > 0) && <div className="msgs">
         {notice && <span className="ok">{notice}</span>}
@@ -3021,7 +3042,32 @@ function Studio() {
         <h3>🔍 Source-code audit — {game.title}</h3>
         <p className="muted">Submit a GitHub repository/archive URL, or upload
           a .zip / .tar.gz source archive (10 MB max), and the auditor checks
-          that source. Reports are shown as plain text below.</p>
+          that source. Reports are shown as plain text below. Publishing a
+          new version needs a <b>PASS</b> audit bound to that version, then
+          admin approval — select the deployed version here before submitting.</p>
+        <div className="row auditrow">
+          <label>Version for this audit{" "}
+            <select value={auditVersionId} disabled={auditBusy}
+              aria-label="Deployed version this audit is for"
+              onChange={(e) => setAuditVersionId(e.target.value)}>
+              <option value="">No version (advisory only — cannot publish)</option>
+              {auditVersions.map((v) => (
+                <option key={v.id} value={v.id}>
+                  v{v.version} ({v.status})</option>))}
+            </select></label>
+          {auditVersions.length === 0 &&
+            <span className="muted">Deploy a version first to bind an audit to it.</span>}
+        </div>
+        {publishReviews.length > 0 && (
+          <div>
+            <h4>Publish approvals</h4>
+            {publishReviews.map((r) => (
+              <p key={r.id} className="muted">
+                v{r.version ?? "?"} — <b>{r.status}</b>
+                {r.status === "pending" ? " (waiting for admin approval)" : ""}
+                {r.decisionNote ? ` · Admin note: ${r.decisionNote}` : ""}
+              </p>))}
+          </div>)}
         {auditEnabled === false && (
           <p className="auditdisabled" role="status">⚠ Auditor not configured
             yet — submissions are recorded as <b>queued (disabled)</b> and are
@@ -3078,6 +3124,7 @@ function Studio() {
                 {auditReportDate(r)
                   ? new Date(auditReportDate(r)).toLocaleString() : r.id}
                 {auditReportSource(r) ? ` · ${auditReportSource(r)}` : ""}
+                {r.versionId ? " · bound to a version" : " · advisory (no version)"}
                 {sev ? ` · ${sev.total} finding(s)` : ""}
                 {sev && (sev.counts.critical || sev.counts.high)
                   ? ` · ${sev.counts.critical ?? 0} critical / ${sev.counts.high ?? 0} high`

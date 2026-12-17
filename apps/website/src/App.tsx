@@ -1709,7 +1709,7 @@ function DeployForm({ game, onPublished }: { game: ApiGame; onPublished: () => v
           movement: "platform-controlled", animation: "platform-controlled" },
       };
       const r = await api.deployVersion(game.id, version, manifest, scene);
-      setNotice(`Version ${r.version.version} deployed (${r.version.status}). Publish it to make it playable in the app.`);
+      setNotice(`Version ${r.version.version} deployed (${r.version.status}). Submit its source for audit in Studio, then request publish — an admin approves before it is playable.`);
       await refresh();
     } catch (err) {
       setError(err instanceof SyntaxError
@@ -1719,8 +1719,10 @@ function DeployForm({ game, onPublished }: { game: ApiGame; onPublished: () => v
   const publish = async (v: ApiVersion) => {
     setError(""); setNotice(""); setBusy(true);
     try {
-      await api.publishVersion(game.id, v.id);
-      setNotice(`Version ${v.version} published — players can now play it in the Android app.`);
+      const pr = await api.publishVersion(game.id, v.id);
+      setNotice(pr.published
+        ? `Version ${v.version} published — players can now play it in the Android app.`
+        : `Publish requested for v${v.version} — an admin must approve it before players get it.`);
       await refresh(); onPublished();
     } catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
@@ -1778,7 +1780,7 @@ function DeployForm({ game, onPublished }: { game: ApiGame; onPublished: () => v
                   onClick={() => rollback(v)}>Rollback</button>
               ) : v.status !== "published" && (
                 <button className="btn small" disabled={busy}
-                  onClick={() => publish(v)}>Publish</button>
+                  onClick={() => publish(v)}>Request publish</button>
               )}
             </p>
           ))}

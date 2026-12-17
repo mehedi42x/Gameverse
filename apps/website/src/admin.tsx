@@ -8,6 +8,7 @@ import {
   type ApiAdminStats, type ApiAdminUser, type ApiGame, type ApiUser,
   type AdminOverview, type LooseRow,
   type ApiSecurityEvent, type ApiSecurityRetention, type ApiSecurityRisk,
+  type ApiPublishReview, type ApiAuditReport,
 } from "./api";
 import "./admin.css";
 
@@ -37,11 +38,12 @@ function looseText(row: LooseRow, keys: string[]): string {
     .map(String).join(" · ");
 }
 
-type Section = "dashboard" | "users" | "games" | "reports" | "audit" | "economy" | "security";
+type Section = "dashboard" | "users" | "games" | "reviews" | "reports" | "audit" | "economy" | "security";
 const SECTIONS: Array<{ id: Section; label: string; icon: string }> = [
   { id: "dashboard", label: "Dashboard", icon: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" },
   { id: "users", label: "Users", icon: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8" },
   { id: "games", label: "Games moderation", icon: "M6 12h4M8 10v4M15 13h.01M18 11h.01M17.3 5H6.7a4.7 4.7 0 0 0-4.6 5.6l1 5A3 3 0 0 0 6 18c.8 0 1.5-.3 2-.9L9.4 15h5.2l1.4 2.1c.5.6 1.2.9 2 .9a3 3 0 0 0 2.9-2.4l1-5A4.7 4.7 0 0 0 17.3 5z" },
+  { id: "reviews", label: "Publish approvals", icon: "M9 12l2 2 4-4m5 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" },
   { id: "reports", label: "Reports", icon: "M4 22V4c4-2 8 2 12 0v10c-4 2-8-2-12 0" },
   { id: "audit", label: "Audit log", icon: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" },
   { id: "economy", label: "Economy", icon: "M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" },
@@ -387,6 +389,127 @@ function Reports() {
             )}
           </div>
         ))}
+      </div>
+    </>
+  );
+}
+
+function PublishReviews() {
+  const [reviews, setReviews] = useState<ApiPublishReview[] | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState("");
+  const [showDecided, setShowDecided] = useState(false);
+  const [unavailable, setUnavailable] = useState("");
+  const [detail, setDetail] = useState<Record<string, ApiAuditReport | null>>({});
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const load = useCallback(() => {
+    setLoading(true);
+    api.adminPublishReviews(showDecided ? "all" : "pending")
+      .then((r) => { setReviews(r.reviews); setError("");
+        setUnavailable(r.unavailable ? (r.error ?? "Publish gate unavailable.") : ""); })
+      .catch((e) => setError(errMsg(e, "Publish approvals")))
+      .finally(() => setLoading(false));
+  }, [showDecided]);
+  useEffect(load, [load]);
+  const decide = async (r: ApiPublishReview, action: "approve" | "reject") => {
+    const label = `${r.gameTitle ?? r.gameId} v${r.version ?? ""}`;
+    if (!window.confirm(action === "approve"
+      ? `Approve and publish ${label} for players?`
+      : `Reject ${label}? It stays unpublished.`)) return;
+    setNotice(""); setError(""); setBusyId(r.id);
+    try {
+      if (action === "approve") await api.adminApprovePublish(r.id, notes[r.id] ?? "");
+      else await api.adminRejectPublish(r.id, notes[r.id] ?? "");
+      setNotice(action === "approve"
+        ? `${label} approved and published.` : `${label} rejected.`);
+      load();
+    } catch (e) { setError(errMsg(e, "Publish decision")); }
+    finally { setBusyId(""); }
+  };
+  const toggleDetail = async (r: ApiPublishReview) => {
+    if (r.id in detail) {
+      setDetail((d) => { const next = { ...d }; delete next[r.id]; return next; });
+      return;
+    }
+    try {
+      const d = await api.adminPublishReview(r.id);
+      setDetail((prev) => ({ ...prev, [r.id]: d.report ?? null }));
+    } catch (e) { setError(errMsg(e, "Audit report")); }
+  };
+  return (
+    <>
+      <SectionHead title="Publish approvals"
+        sub="New versions publish only after a bound PASS source audit and your approval here."
+        onRefresh={load} refreshing={loading} />
+      <Notice msg={notice} />
+      {unavailable && <p className="adm-banner error" role="status">{unavailable}</p>}
+      <label className="adm-check">
+        <input type="checkbox" checked={showDecided}
+          onChange={(e) => setShowDecided(e.target.checked)} />
+        Show approved / rejected too
+      </label>
+      {error && <ErrorBox msg={error} onRetry={load} />}
+      {loading && reviews === null && !error && <Loading what="publish approvals" />}
+      {reviews?.length === 0 && !loading && (
+        <Empty>{showDecided ? "No publish reviews." : "No versions waiting for approval."}</Empty>
+      )}
+      <div className="adm-rows">
+        {reviews?.map((r) => {
+          const report = detail[r.id];
+          const findings = Array.isArray(report?.findings) ? report.findings : [];
+          return (
+            <div className="adm-row" key={r.id}>
+              <div className="adm-row-main">
+                <p><strong>{r.gameTitle ?? r.gameId}</strong>
+                  {r.version ? ` v${r.version}` : ""}
+                  <span className={`adm-badge${r.status === "approved" ? " ok" : r.status === "rejected" ? " danger" : ""}`}>
+                    {r.status}</span>
+                  <span className={`adm-badge${r.auditVerdict === "PASS" ? " ok" : " danger"}`}>
+                    audit {r.auditVerdict ?? r.auditStatus ?? "unknown"}</span></p>
+                <p className="adm-muted adm-small">
+                  by {r.developerUsername ?? r.developerId}
+                  {r.requestedAt ? ` · requested ${fmtDateTime(r.requestedAt)}` : ""}
+                  {r.decidedAt ? ` · decided ${fmtDateTime(r.decidedAt)}` : ""}</p>
+                {r.auditSummary && <p className="adm-small adm-prewrap">{r.auditSummary}</p>}
+                {r.decisionNote && <p className="adm-small">Note: {r.decisionNote}</p>}
+                <p className="adm-mono adm-small adm-muted">
+                  review {r.id} · version {r.versionId}
+                  {r.auditJobId ? ` · audit ${r.auditJobId}` : ""}</p>
+                {r.id in detail && (
+                  report ? (
+                    <div className="adm-small">
+                      <p>Verdict: <strong>{report.verdict ?? "—"}</strong>
+                        {" · "}{findings.length} finding(s)</p>
+                      {typeof report.summary === "string" && report.summary &&
+                        <p className="adm-prewrap">{report.summary}</p>}
+                      {report.reportMarkdown &&
+                        <pre className="adm-prewrap">{report.reportMarkdown}</pre>}
+                    </div>
+                  ) : <p className="adm-muted adm-small">No audit report attached.</p>
+                )}
+                {r.status === "pending" && (
+                  <input aria-label={`Decision note for ${r.gameTitle ?? r.gameId}`}
+                    placeholder="Decision note (shown to developer)…"
+                    value={notes[r.id] ?? ""}
+                    onChange={(e) => setNotes((n) => ({ ...n, [r.id]: e.target.value }))} />
+                )}
+              </div>
+              <div>
+                <button className="adm-btn small ghost" onClick={() => toggleDetail(r)}>
+                  {r.id in detail ? "Hide report" : "Audit report"}</button>
+                {r.status === "pending" && (<>
+                  <button className="adm-btn small" disabled={busyId === r.id}
+                    onClick={() => decide(r, "approve")}>
+                    {busyId === r.id ? "Working…" : "Approve + publish"}</button>
+                  <button className="adm-btn small danger" disabled={busyId === r.id}
+                    onClick={() => decide(r, "reject")}>Reject</button>
+                </>)}
+              </div>
+            </div>
+          );
+        })}
       </div>
     </>
   );
@@ -894,6 +1017,7 @@ function AdminApp() {
         {section === "dashboard" && <Dashboard go={go} />}
         {section === "users" && <Users currentUserId={user.id} />}
         {section === "games" && <Games />}
+        {section === "reviews" && <PublishReviews />}
         {section === "reports" && <Reports />}
         {section === "audit" && <Audit />}
         {section === "economy" && <Economy />}
