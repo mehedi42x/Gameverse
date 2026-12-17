@@ -10,7 +10,7 @@ for(const id of ["joyBase","farmInteractBtn","btnSprint","btnLie","btnJump","btn
   assert(html.includes(`id="${id}"`),id);
 assert(!html.includes('viewBox="0 0 64 64"'),"old pictogram svg removed");
 assert(html.includes("grid-template-columns:64px 64px")&&html.includes("width:96px;height:96px"),"sizes preserved");
-assert(html.includes('GV_BUILD = "2026-12-17 parkour-v11"'),"stamp");
+assert(html.includes('GV_BUILD = "2026-12-17 parkour-v12"'),"stamp");
 console.log("plant-id-fix: reference artwork wired, sizes preserved");
 
 assert(!html.includes("action-fist"),"fist removed");assert(html.includes("mix-blend-mode:screen"),"glass transparent");

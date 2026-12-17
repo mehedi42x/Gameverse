@@ -6,7 +6,7 @@ const scene = JSON.parse(readFileSync(
   new URL("../games/parkour-adventure/scene.json", import.meta.url), "utf8"));
 const assert = (c, m) => { if (!c) throw new Error(m); };
 
-assert(html.includes('"2026-12-17 parkour-v11"'), "build stamp");
+assert(html.includes('"2026-12-17 parkour-v12"'), "build stamp");
 assert(scene.format === "3d" && scene.version === 4, "scene v4");
 assert(scene.platforms.length >= 900 && scene.platforms.length <= 5000,
   "platform count " + scene.platforms.length);
@@ -124,3 +124,18 @@ const candy = ["#f472b6", "#86efac", "#a3e635", "#fde047", "#fb7185"];
 assert(!scene.objects.some((o) => candy.includes(o.color)),
   "no candy pastel object colours");
 console.log("parkour v1.1 guards OK: rails", rails.length);
+
+// v1.1.1 invisible-object regression: the old whole-scene
+// 3,000,000-float cap filled from far cells first (staticTris was
+// exactly 125,000, 158/272 ranges zero incl. all spawn ranges,
+// chunksDrawn 0). Per-cell buffers + spawn-first progressive draw
+// must stay; no whole-scene cap may come back.
+assert(!html.includes("STATIC_MAX_FLOATS"),
+  "no whole-scene static cap (objects skipped)");
+for (const needle of ["function finalizeRange(range)",
+    "range.buf = gl.createBuffer()",
+    "it.cellDist = dx * dx + dz * dz",
+    "Progressive draw: cells already uploaded",
+    "gl.bindBuffer(gl.ARRAY_BUFFER, rc.buf)"])
+  assert(html.includes(needle), "per-cell chunk fix: " + needle);
+console.log("parkour chunk-cap regression guards OK");
