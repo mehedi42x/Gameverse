@@ -8,6 +8,6 @@ package com.gameverse.app.core
  */
 object AppConfig {
     const val API_BASE_URL = "https://gameverse-api.vid0.workers.dev"
-    const val APP_VERSION = "0.1.0-phase7"
+    const val APP_VERSION = "0.2.0-phase7-vulkan-host"
     const val DEEP_LINK_SCHEME = "gameverse"
 }
