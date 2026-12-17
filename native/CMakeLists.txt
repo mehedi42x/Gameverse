@@ -27,6 +27,8 @@ if(GV_GLES3)
   target_compile_definitions(gv_engine PUBLIC GV_HAS_GLES3)
   target_link_libraries(gv_engine PUBLIC GLESv2)
 endif()
+# Generic runtime modules (gv::runtime, no game concepts): runtime/
+add_subdirectory(runtime)
 # Reference host for SDK examples/tests (production host = engine+sandbox).
 add_library(gv_sdk_host examples/host_stub.cpp)
 target_include_directories(gv_sdk_host PUBLIC sdk/include)
@@ -49,6 +51,11 @@ add_test(NAME gv_gltf_audio_tests COMMAND gv_gltf_audio_tests)
 add_executable(gv_wasm_skinning_tests tests/wasm_skinning_test.cpp)
 target_link_libraries(gv_wasm_skinning_tests gv_engine)
 add_test(NAME gv_wasm_skinning_tests COMMAND gv_wasm_skinning_tests)
+# Native .gvpkg v2 reader + cloud download policy (header-only).
+# Optional argv: a real converted package to parse/verify.
+add_executable(gv_gvpkg_tests tests/gvpkg_test.cpp)
+target_link_libraries(gv_gvpkg_tests gv_engine)
+add_test(NAME gv_gvpkg_tests COMMAND gv_gvpkg_tests)
 foreach(example farming quest_npc parkour_rules)
   add_executable(gv_example_${example} examples/${example}.cpp)
   target_compile_definitions(gv_example_${example} PRIVATE GV_EXAMPLE_MAIN)
