@@ -45,8 +45,11 @@ Check: `node scripts/check-parkour-adventure.mjs`.
 
 ## Publish (developer account — no inbuilt game)
 
-Not built into the APK. Deploy `scene.json` as version `1.2.0` of a
-new game titled **Parkour Adventure** (category `obby`,
+Not built into the APK. Deploy `scene.json` as version `1.2.1`
+(v1.2.1: timed-plate appear wave fixed to run entry->exit, forward
+in the player's travel direction; scene-only, no new APK needed —
+docs/PARKOUR_TIMED_WAVE_DIRECTION.md) of the game titled
+**Parkour Adventure** (category `obby`,
 maxPlayers 20) from Mehedi's developer account, publish, set
 thumbnail (`thumbnail.webp` via game asset + PATCH thumbnailUrl),
 enable its own coin (e.g. "Adventure Coin", 1 GV = 100) if wanted.
