@@ -14,7 +14,7 @@ jobs:
           git config user.email github-actions@github.com
           git tag monorepo-final || true
           git push origin monorepo-final || true
-          git rm -r --quiet apps backend database native engine audit benchmarks tests || true
+          git rm -r --quiet --ignore-unmatch apps backend database native engine audit benchmarks tests || true
           git add -A
           git commit -m "Slim main repo: split repos are main source" || true
           git push
