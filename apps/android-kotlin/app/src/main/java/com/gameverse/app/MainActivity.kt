@@ -4,7 +4,9 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import android.app.AlertDialog
 import com.gameverse.app.core.AppConfig
+import com.gameverse.app.core.CrashCapture
 import com.gameverse.app.data.auth.KeyStoreTokenStore
 import com.gameverse.app.data.download.HttpGameDownloadManager
 import com.gameverse.app.data.remote.HttpGameVerseApi
@@ -30,6 +32,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Read the previous run's crash record before arming the
+        // capture for this run (arming/breadcrumbs reuse the file).
+        val lastCrash = CrashCapture.consumeLastCrash(this)
+        CrashCapture.install(this)
         state = AppState(
             api = HttpGameVerseApi(),
             tokenStore = KeyStoreTokenStore(applicationContext),
@@ -46,6 +52,15 @@ class MainActivity : ComponentActivity() {
             GameVerseTheme {
                 GameVerseApp(state)
             }
+        }
+        // If the previous run crashed (Java or native), show the
+        // recorded reason instead of pretending nothing happened.
+        lastCrash?.let { reason ->
+            AlertDialog.Builder(this)
+                .setTitle("Last launch crashed")
+                .setMessage(reason)
+                .setPositiveButton("OK", null)
+                .show()
         }
     }
 
