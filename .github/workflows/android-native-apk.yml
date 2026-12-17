@@ -81,6 +81,13 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # Default is "tools platform-tools"; Google removed the legacy
+          # "tools" package from the SDK repository, so sdkmanager now
+          # fails with "Failed to find package 'tools'". Keep only
+          # platform-tools here; the next step installs the exact
+          # platform/build-tools/NDK/CMake this build targets.
+          packages: platform-tools
 
       - name: Install platform, NDK (pinned) and CMake
         run: |
