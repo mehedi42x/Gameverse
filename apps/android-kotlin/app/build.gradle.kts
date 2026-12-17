@@ -7,6 +7,9 @@ plugins {
 android {
     namespace = "com.gameverse.app"
     compileSdk = 35
+    // Pinned so local Studio, CI (.github/workflows/android-native-apk.yml)
+    // and the CMake/Vulkan build all use the same NDK.
+    ndkVersion = "26.1.10909125"
 
     defaultConfig {
         // Distinct applicationId suffix while this is a scaffold, so it can
@@ -15,15 +18,18 @@ android {
         applicationId = "com.gameverse.app.kotlin"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-phase7"
+        versionCode = 2
+        versionName = "0.2.0-phase7-vulkan-host"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
         externalNativeBuild {
             cmake {
-                cppFlags += "-std=c++20"
+                cppFlags += listOf("-std=c++20", "-Wall", "-Wextra")
+                // Static libc++: C++20 std::span/string/vector without
+                // shipping a separate libc++_shared.so per ABI.
+                arguments += "-DANDROID_STL=c++_static"
             }
         }
     }
