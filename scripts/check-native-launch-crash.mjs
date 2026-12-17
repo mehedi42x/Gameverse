@@ -84,5 +84,67 @@ check(
   jni.includes("launch already loaded") && jni.includes("h.session.started()"),
 );
 
+// --- 2026-12-17 second audit: still crashing after the SPIR-V fix ---
+// 5. Bones UBO MatrixStride was 64 (whole mat4) instead of column
+//    stride 16: shader block exceeded the 4096 B descriptor range.
+// 6. Push-constant matrix members lacked ColMajor/MatrixStride.
+// 7. createSceneResources returned early with only the scene
+//    pipeline, so a failed skinned pipeline was bound as null.
+// 8. NewStringUTF received unsanitized game-declared text (ART
+//    aborts on non-modified-UTF-8).
+// 9. No crash capture: silent close, no reason shown.
+for (const [name, words] of Object.entries(modules)) {
+  let badStride = false;
+  for (let i = 5; i < words.length;) {
+    const wc = words[i] >> 16;
+    const op = words[i] & 0xffff;
+    const ops = words.slice(i + 1, i + wc);
+    if (op === OP.MemberDecorate && ops[2] === 7 && ops[3] !== 16)
+      badStride = true;
+    i += wc;
+  }
+  check(`${name}: MatrixStride is 16 (column stride)`, !badStride);
+}
+check("generator bones MatrixStride 16",
+  gen.includes("DEC_MATRIX_STRIDE, 16") &&
+  !gen.includes("DEC_MATRIX_STRIDE, 64"));
+
+const renderer = read(
+  "apps/android-kotlin/app/src/main/cpp/vulkan_renderer.cpp",
+);
+check("scene resources require both pipelines",
+  renderer.includes("skinned_pipeline != VK_NULL_HANDLE") &&
+  renderer.includes("Both pipelines must exist"));
+check("cpu skin guards atlas descriptor set",
+  renderer.includes("sg.atlas.set != VK_NULL_HANDLE"));
+check("compositeAlpha from surface caps",
+  renderer.includes("supportedCompositeAlpha"));
+check("no UINT64_MAX fence/acquire waits",
+  !renderer.includes("UINT64_MAX"));
+check("renderer breadcrumbs at launch stages",
+  renderer.includes("crash::breadcrumb"));
+
+check("JNI strings sanitized for modified UTF-8",
+  jni.includes("sanitizeModifiedUtf8") &&
+  (jni.match(/env->NewStringUTF/g) || []).length === 1);
+check("native crash log path JNI present",
+  jni.includes("nativeSetCrashLogPath"));
+
+const crashKt = read(
+  "apps/android-kotlin/app/src/main/java/com/gameverse/app/core/CrashCapture.kt",
+);
+check("Kotlin crash capture writes last_crash.txt",
+  crashKt.includes("last_crash.txt") &&
+  crashKt.includes("setDefaultUncaughtExceptionHandler"));
+const mainKt = read(
+  "apps/android-kotlin/app/src/main/java/com/gameverse/app/MainActivity.kt",
+);
+check("next launch shows recorded crash reason",
+  mainKt.includes("consumeLastCrash") &&
+  mainKt.includes("Last launch crashed"));
+check("GameActivity shows DRAW_ERROR reason in-app",
+  activity.includes("DRAW_ERROR") && activity.includes("showError") &&
+  activity.includes("Game could not start"));
+
 console.log(failures === 0 ? "\nALL PASS" : `\n${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);
