@@ -113,6 +113,11 @@ def build_vertex():
     w += inst("Decorate", 15, DEC_BUILTIN, BUILTIN_POSITION)
     w += inst("Decorate", 6, DEC_BLOCK)
     w += inst("MemberDecorate", 6, 0, DEC_OFFSET, 0)
+    # Matrix members of a Block struct must carry ColMajor +
+    # MatrixStride (column stride = 16 B for vec4 columns); glslang
+    # always emits both, strict drivers may reject the module without.
+    w += inst("MemberDecorate", 6, 0, 5)        # ColMajor
+    w += inst("MemberDecorate", 6, 0, 7, 16)    # MatrixStride
     w += inst("MemberDecorate", 6, 1, DEC_OFFSET, 64)
     # Types and constants.
     w += inst("TypeVoid", 1)
@@ -215,6 +220,11 @@ def check(words, label):
             assert operands[1] not in (8, 9, 10), (label, i, operands)
         if opcode == OP["MemberDecorate"]:
             assert operands[2] not in (8, 9, 10), (label, i, operands)
+            # MatrixStride (7) is column stride: 16 for vec4 columns.
+            # 64 (whole mat4) inflates the block past its descriptor
+            # range and can crash strict drivers at pipeline creation.
+            if operands[2] == 7:
+                assert operands[3] == 16, (label, i, operands)
         # OpFAdd/OpFSub/OpFMul result type must be scalar/vector,
         # never a matrix type.
         if opcode in (OP["FAdd"], OP["FSub"], OP["FMul"]):
@@ -308,6 +318,8 @@ def build_scene_vertex():
     b.emit("Decorate", pc_struct, DEC_BLOCK)
     for member, off in enumerate([0, 64, 80, 96]):
         b.emit("MemberDecorate", pc_struct, member, DEC_OFFSET, off)
+    b.emit("MemberDecorate", pc_struct, 0, DEC_COL_MAJOR)
+    b.emit("MemberDecorate", pc_struct, 0, DEC_MATRIX_STRIDE, 16)
 
     b.emit("TypeVoid", void)
     b.emit("TypeBool", bool_t)
@@ -432,11 +444,18 @@ def build_skinned_vertex():
     b.emit("Decorate", bones_arr, DEC_ARRAY_STRIDE, 64)
     b.emit("Decorate", bones_struct, DEC_BLOCK)
     b.emit("MemberDecorate", bones_struct, 0, DEC_OFFSET, 0)
-    b.emit("MemberDecorate", bones_struct, 0, DEC_MATRIX_STRIDE, 64)
+    # MatrixStride is the stride between matrix COLUMNS (16 B for
+    # vec4 columns), not the whole mat4. 64 made the shader-side
+    # bones block 63*64+3*64+16 bytes -- larger than the 4096 B
+    # descriptor range -- which strict drivers (Mali) can crash on
+    # at pipeline creation. ArrayStride (64) is the per-element one.
+    b.emit("MemberDecorate", bones_struct, 0, DEC_MATRIX_STRIDE, 16)
     b.emit("MemberDecorate", bones_struct, 0, DEC_COL_MAJOR)
     b.emit("Decorate", pc_struct, DEC_BLOCK)
     for member, off in enumerate([0, 64, 80, 96]):
         b.emit("MemberDecorate", pc_struct, member, DEC_OFFSET, off)
+    b.emit("MemberDecorate", pc_struct, 0, DEC_COL_MAJOR)
+    b.emit("MemberDecorate", pc_struct, 0, DEC_MATRIX_STRIDE, 16)
 
     b.emit("TypeVoid", void)
     b.emit("TypeFloat", flt, 32)
