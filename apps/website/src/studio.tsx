@@ -22,21 +22,26 @@ import VisualCanvas, { VISUAL_NODE_TYPES, VISUAL_EVENTS, makeVisualNode,
 import "./studio.css";
 
 /* ---------------------------------------------------------------- types */
-interface Platform { x: number; y: number; z: number; w: number; d: number; h: number; color?: string }
+interface Platform { x: number; y: number; z: number; w: number; d: number; h: number; color?: string; texture?: string }
 interface Point { x: number; y: number; z: number }
 type ObjType = "box" | "sphere" | "cylinder" | "cone" | "tree" | "house" | "rock"
   | "coin" | "star" | "npc" | "enemy" | "door" | "sign"
-  | "plot" | "shop" | "market" | "barn";
+  | "plot" | "shop" | "market" | "barn"
+  | "island" | "spike" | "hammer" | "crystal" | "cloud" | "ladder"
+  | "spring" | "gate" | "balloon";
 type Texture = "none" | "grass" | "brick" | "wood" | "stone" | "metal" | "water" | "lava" | "checker";
-type AnimKind = "none" | "spin" | "bob" | "move" | "bounce";
+type AnimKind = "none" | "spin" | "bob" | "move" | "bounce" | "swing";
 type Axis = "x" | "y" | "z";
-type OnTouch = "none" | "collect" | "damage" | "heal" | "win" | "lose" | "teleport" | "message";
+type OnTouch = "none" | "collect" | "damage" | "heal" | "win" | "lose" | "teleport" | "message" | "kill" | "spring" | "knockback";
 type WinCondition = "finish" | "collect_all" | "reach_score";
 interface SceneObject {
   id: string; type: ObjType; x: number; y: number; z: number;
   sx: number; sy: number; sz: number; rotY: number; color: string;
-  texture: Texture; solid: boolean;
-  animation: { kind: AnimKind; axis: Axis; distance: number; speed: number };
+  texture: Texture; solid: boolean; color2?: string;
+  cycle?: { period: number; on: number; phase?: number };
+  crumble?: boolean; climb?: boolean;
+  animation: { kind: AnimKind; axis: Axis; distance: number; speed: number;
+    phase?: number; amplitude?: number };
   logic: { onTouch: OnTouch; amount: number; message: string; target: string }; // target = destination object id (teleport)
 }
 interface Trigger { x: number; y: number; z: number; r: number; action: OnTouch; message: string }
@@ -68,6 +73,7 @@ interface Scene {
   rules: { winCondition: WinCondition; lives: number; timerSec: number; scoreTarget: number };
   farming?: FarmingConfig;
   interactions?: Interactions;
+  stages?: unknown; bounds?: unknown; name?: string;
 }
 /** Game-declared focus/action definitions: the app is a generic
  *  engine and reads interactables/radius/priority/state rules here. */
@@ -86,12 +92,14 @@ type Sel = { kind: "platform" | "checkpoint" | "spawn" | "finish" | "object" | "
 const OBJECT_TYPES: ObjType[] = ["box", "sphere", "cylinder", "cone", "tree", "house", "rock",
   "coin", "star", "npc", "enemy", "door", "sign", "plot", "shop", "market", "barn"];
 const TEXTURES: Texture[] = ["none", "grass", "brick", "wood", "stone", "metal", "water", "lava", "checker"];
-const ANIM_KINDS: AnimKind[] = ["none", "spin", "bob", "move", "bounce"];
-const ON_TOUCH: OnTouch[] = ["none", "collect", "damage", "heal", "win", "lose", "teleport", "message"];
+const ANIM_KINDS: AnimKind[] = ["none", "spin", "bob", "move", "bounce", "swing"];
+const ON_TOUCH: OnTouch[] = ["none", "collect", "damage", "heal", "win", "lose", "teleport", "message", "kill", "spring", "knockback"];
 const TRIGGER_ACTIONS: OnTouch[] = ON_TOUCH;
 const ICONS: Record<ObjType, string> = { box: "📦", sphere: "🔮", cylinder: "🛢️", cone: "🔺",
   tree: "🌲", house: "🏠", rock: "🪨", coin: "🪙", star: "⭐", npc: "🧑", enemy: "👾",
-  door: "🚪", sign: "🪧", plot: "🌱", shop: "🏪", market: "🧺", barn: "🐄" };
+  door: "🚪", sign: "🪧", plot: "🌱", shop: "🏪", market: "🧺", barn: "🐄",
+  island: "🏝️", spike: "🔺", hammer: "🔨", crystal: "💎", cloud: "☁️",
+  ladder: "🪜", spring: "🌀", gate: "⛩️", balloon: "🎈" };
 
 let uidCounter = 0;
 const uid = () => `obj-${Date.now().toString(36)}-${(++uidCounter).toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -123,6 +131,24 @@ const OBJECT_DEFAULTS: Record<ObjType, ObjDefault> = {
               animation: anim("none"), logic: logic("message", 0, "Welcome!") },
   plot:     { sx: 4, sy: 0.4, sz: 4, color: "#7c4a21", texture: "wood", solid: false,
               animation: anim("none"), logic: logic("none") },
+  island:   { sx: 4, sy: 2.6, sz: 4, color: "#2f9e6e", texture: "grass", solid: false,
+              animation: anim("none"), logic: logic("none") },
+  spike:    { sx: 2, sy: 0.8, sz: 2, color: "#e2e8f0", texture: "metal", solid: false,
+              animation: anim("none"), logic: logic("kill", 0, "Spikes!") },
+  hammer:   { sx: 1.7, sy: 1.5, sz: 1.7, color: "#991b1b", texture: "metal", solid: false,
+              animation: anim("swing", "z", 3.6, 3), logic: logic("knockback", 12, "Hammer hit!") },
+  crystal:  { sx: 0.8, sy: 1.6, sz: 0.8, color: "#2dd4bf", texture: "none", solid: false,
+              animation: anim("bob", "y", 0.25, 0.8), logic: logic("none") },
+  cloud:    { sx: 3, sy: 1, sz: 2, color: "#eaf4fc", texture: "none", solid: false,
+              animation: anim("move", "x", 2.2, 0.5), logic: logic("none") },
+  ladder:   { sx: 1.2, sy: 4, sz: 0.4, color: "#8a5a2b", texture: "wood", solid: false,
+              animation: anim("none"), logic: logic("none") },
+  spring:   { sx: 1.4, sy: 0.5, sz: 1.4, color: "#f59e0b", texture: "metal", solid: false,
+              animation: anim("none"), logic: logic("spring", 11) },
+  gate:     { sx: 4, sy: 4, sz: 0.6, color: "#c9a227", texture: "none", solid: false,
+              animation: anim("none"), logic: logic("none") },
+  balloon:  { sx: 1.6, sy: 2.4, sz: 1.6, color: "#ef4444", texture: "none", solid: false,
+              animation: anim("bob", "y", 0.4, 0.6), logic: logic("none") },
   shop:     { sx: 6, sy: 5, sz: 5, color: "#f59e0b", texture: "wood", solid: true,
               animation: anim("none"), logic: logic("none") },
   market:   { sx: 6, sy: 4, sz: 5, color: "#16a34a", texture: "wood", solid: true,
@@ -436,7 +462,8 @@ function normalize(raw: unknown): Scene | null {
     const p = (v ?? {}) as Record<string, unknown>;
     return { x: num(p.x), y: num(p.y), z: num(p.z), w: Math.max(0.1, num(p.w, 4)),
       d: Math.max(0.1, num(p.d, 4)), h: Math.max(0.1, num(p.h, 1)),
-      color: typeof p.color === "string" ? p.color : undefined };
+      color: typeof p.color === "string" ? p.color : undefined,
+      texture: typeof p.texture === "string" ? p.texture : undefined };
   };
   const seenIds = new Set<string>();
   const obj = (v: unknown): SceneObject => {
@@ -448,14 +475,24 @@ function normalize(raw: unknown): Scene | null {
     let id = typeof p.id === "string" && p.id ? p.id : uid();
     if (seenIds.has(id)) id = uid();
     seenIds.add(id);
+    const cy = (p.cycle ?? null) as Record<string, unknown> | null;
     return { id, type, x: num(p.x), y: num(p.y), z: num(p.z),
       sx: Math.max(0.05, num(p.sx, d.sx)), sy: Math.max(0.05, num(p.sy, d.sy)),
       sz: Math.max(0.05, num(p.sz, d.sz)), rotY: num(p.rotY),
-      color: hex(p.color, d.color), texture: oneOf(p.texture, TEXTURES, d.texture),
+      color: hex(p.color, d.color),
+      ...(typeof p.color2 === "string" ? { color2: hex(p.color2, d.color) } : {}),
+      texture: oneOf(p.texture, TEXTURES, d.texture),
       solid: typeof p.solid === "boolean" ? p.solid : d.solid,
+      ...(cy && typeof cy === "object" ? { cycle: {
+        period: num(cy.period, 4), on: num(cy.on, 2),
+        ...(typeof cy.phase === "number" ? { phase: cy.phase } : {}) } } : {}),
+      ...(p.crumble === true ? { crumble: true } : {}),
+      ...(p.climb === true || type === "ladder" ? { climb: true } : {}),
       animation: { kind: oneOf(a.kind, ANIM_KINDS, d.animation.kind),
         axis: oneOf(a.axis, ["x", "y", "z"] as const, d.animation.axis),
-        distance: num(a.distance, d.animation.distance), speed: num(a.speed, d.animation.speed) },
+        distance: num(a.distance, d.animation.distance), speed: num(a.speed, d.animation.speed),
+        ...(typeof a.phase === "number" ? { phase: a.phase } : {}),
+        ...(typeof a.amplitude === "number" ? { amplitude: a.amplitude } : {}) },
       logic: { onTouch: oneOf(l.onTouch, ON_TOUCH, d.logic.onTouch),
         amount: num(l.amount, d.logic.amount),
         message: typeof l.message === "string" ? l.message : d.logic.message,
@@ -486,7 +523,10 @@ function normalize(raw: unknown): Scene | null {
       timerSec: Math.max(0, num(rulesRaw.timerSec, 0)),
       scoreTarget: Math.max(0, num(rulesRaw.scoreTarget, 100)) },
     farming: normalizeFarming(o.farming),
-    interactions: normalizeInteractions(o.interactions) };
+    interactions: normalizeInteractions(o.interactions),
+    ...(Array.isArray(o.stages) ? { stages: o.stages } : {}),
+    ...(o.bounds && typeof o.bounds === "object" ? { bounds: o.bounds } : {}),
+    ...(typeof o.name === "string" ? { name: o.name } : {}) };
 }
 const rawVersion = (raw: unknown): number | null =>
   raw && typeof raw === "object" && typeof (raw as Record<string, unknown>).version === "number"
