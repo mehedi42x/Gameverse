@@ -9,14 +9,15 @@ import com.gameverse.app.data.auth.KeyStoreTokenStore
 import com.gameverse.app.data.download.HttpGameDownloadManager
 import com.gameverse.app.data.remote.HttpGameVerseApi
 import com.gameverse.app.data.settings.SharedPrefsSettingsStore
+import com.gameverse.app.game.GameActivity
 import com.gameverse.app.nativebridge.NativeRuntime
 import com.gameverse.app.ui.AppState
 import com.gameverse.app.ui.GameVerseApp
 import com.gameverse.app.ui.theme.GameVerseTheme
 
 /**
- * Portrait app shell (gameplay goes landscape inside the native runtime
- * when it lands). Manual wiring for this increment — no DI framework.
+ * Portrait app shell; gameplay opens landscape in GameActivity
+ * (native Vulkan host). Manual wiring for this increment — no DI framework.
  *
  * Lifecycle: AppState.start() loads the stored session + catalog;
  * onPause/onResume forward to the native runtime bridge; onDestroy
@@ -35,6 +36,11 @@ class MainActivity : ComponentActivity() {
             downloads = HttpGameDownloadManager(applicationContext),
             settingsStore = SharedPrefsSettingsStore(applicationContext),
         )
+        state.onLaunchGame = { packagePath, entryScene, character, title ->
+            startActivity(
+                GameActivity.intent(this, packagePath, entryScene, character, title),
+            )
+        }
         state.start(deepLinkGameId(intent))
         setContent {
             GameVerseTheme {
@@ -65,7 +71,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        NativeRuntime.onDestroy()
+        // Native host teardown is owned by GameActivity (it holds the
+        // surface/audio); destroying it here would kill a running game
+        // if the shell activity is recreated underneath it.
         if (::state.isInitialized) state.close()
         super.onDestroy()
     }
