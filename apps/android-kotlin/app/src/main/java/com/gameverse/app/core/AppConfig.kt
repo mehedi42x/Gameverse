@@ -18,6 +18,6 @@ object AppConfig {
      * with [REQUIRE_PACKAGE_SIGNATURE] true, downloads fail closed rather
      * than trusting a server-advertised key. Never put a private key here.
      */
-    val PINNED_PACKAGE_PUBLIC_KEYS_HEX: Set<String> = emptySet()
+    val PINNED_PACKAGE_PUBLIC_KEYS_HEX: Set<String> = setOf("d26e5f0a74b6807405be16b385252c5d78fedf5fbb6bc9d562fc2c8a8934365e")
     const val REQUIRE_PACKAGE_SIGNATURE = true
 }
