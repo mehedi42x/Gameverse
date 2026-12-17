@@ -32,6 +32,18 @@ class KeyStoreTokenStore(context: Context) : TokenStore {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     override fun save(token: String) {
+        // Keystore can fail on some devices (invalidated key, OEM
+        // keystore bug). Persisting the session must never crash
+        // sign-in: the in-memory session still works for this run,
+        // the user just signs in again next launch.
+        try {
+            saveEncrypted(token)
+        } catch (e: Exception) {
+            clear()
+        }
+    }
+
+    private fun saveEncrypted(token: String) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         val ciphertext = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
