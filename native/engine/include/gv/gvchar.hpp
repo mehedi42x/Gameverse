@@ -13,9 +13,9 @@
 // in the supplied assets), exactly as shipped.
 //
 // This layer proves the native character input path headlessly
-// (parse, sample, blend, CPU-skin bounds). GPU skinning/texture
-// upload belongs to the renderer increment; nothing here claims the
-// character is drawn yet.
+// (parse, sample, blend, CPU-skin bounds). Mesh extraction +
+// CPU/GPU skinning live in gv/scene_render.hpp; the Vulkan renderer
+// uploads and draws it (device verification still required).
 #include "gv/bounds.hpp"
 #include "gv/math.hpp"
 #include "gv/session.hpp"
@@ -126,7 +126,8 @@ class GvChar {
       auto it = out.sections_.find(name);
       return it != out.sections_.end() && it->second.second >= minBytes;
     };
-    if (!need("pos", out.verts * 12) || !need("joints", out.verts * 4) ||
+    if (!need("pos", out.verts * 12) || !need("nrm", out.verts * 3) ||
+        !need("uv", out.verts * 4) || !need("joints", out.verts * 4) ||
         !need("weights", out.verts * 4) || !need("idx", out.tris * 6) ||
         !need("ibm", out.joints * 64))
       return fail("gvchar required section missing/short");
@@ -253,6 +254,15 @@ class GvChar {
       maxOut.z = std::max(maxOut.z, acc.z);
     }
     return true;
+  }
+
+  // Raw section bytes (renderer extraction: pos/nrm/uv/joints/
+  // weights/idx). Empty span for an absent section.
+  std::span<const std::uint8_t> sectionBytes(const char* name) const {
+    auto it = sections_.find(name);
+    if (it == sections_.end()) return {};
+    return std::span<const std::uint8_t>(bytes_.data() + it->second.first,
+                                         it->second.second);
   }
 
  private:

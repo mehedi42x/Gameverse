@@ -56,6 +56,21 @@ add_test(NAME gv_wasm_skinning_tests COMMAND gv_wasm_skinning_tests)
 add_executable(gv_gvpkg_tests tests/gvpkg_test.cpp)
 target_link_libraries(gv_gvpkg_tests gv_engine)
 add_test(NAME gv_gvpkg_tests COMMAND gv_gvpkg_tests)
+# Native host session: package scene loading, protected character,
+# HUD/voice wiring, .gvchar pose sampling (header-only, gv/session.hpp).
+# Real scene/character files can be passed as argv for cross-checks.
+add_executable(gv_session_tests tests/session_test.cpp)
+target_link_libraries(gv_session_tests gv_engine)
+add_test(NAME gv_session_tests COMMAND gv_session_tests)
+# Native room client: replication + chat policy (gv/room_client.hpp).
+add_executable(gv_room_client_tests tests/room_client_test.cpp)
+target_link_libraries(gv_room_client_tests gv_engine)
+add_test(NAME gv_room_client_tests COMMAND gv_room_client_tests)
+# Textured scene mesh + CPU/GPU skinned character abstraction.
+# Optional argv: real boy/girl .gvchar files.
+add_executable(gv_scene_render_tests tests/scene_render_test.cpp)
+target_link_libraries(gv_scene_render_tests gv_engine)
+add_test(NAME gv_scene_render_tests COMMAND gv_scene_render_tests)
 foreach(example farming quest_npc parkour_rules)
   add_executable(gv_example_${example} examples/${example}.cpp)
   target_compile_definitions(gv_example_${example} PRIVATE GV_EXAMPLE_MAIN)

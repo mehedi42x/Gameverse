@@ -186,7 +186,7 @@ int main(int argc, char** argv) {
   {
     FakeTransport transport; transport.body = container;
     FakeStore store;
-    gv::cloud::CloudPackageClient client(transport, store, hash);
+    gv::cloud::CloudPackageClient client(transport, store, hash, {gv::cloud::SignaturePolicy::Optional, {}, nullptr});
     const auto r = client.ensureInstalled(manifest, nullptr, noCancel);
     assert(r.ok && r.state == gv::cloud::DownloadState::Installed);
     const auto again = client.ensureInstalled(manifest, nullptr, noCancel);
@@ -197,7 +197,7 @@ int main(int argc, char** argv) {
     FakeTransport transport; transport.body = container;
     FakeStore store;
     store.partials["demo@1.0.0"].assign(container.begin(), container.begin() + 100);
-    gv::cloud::CloudPackageClient client(transport, store, hash);
+    gv::cloud::CloudPackageClient client(transport, store, hash, {gv::cloud::SignaturePolicy::Optional, {}, nullptr});
     assert(client.ensureInstalled(manifest, nullptr, noCancel).ok);
   }
   {
@@ -205,7 +205,7 @@ int main(int argc, char** argv) {
     transport.forceRangeStart = 0;  // lies about resume offset
     FakeStore store;
     store.partials["demo@1.0.0"].assign(container.begin(), container.begin() + 100);
-    gv::cloud::CloudPackageClient client(transport, store, hash);
+    gv::cloud::CloudPackageClient client(transport, store, hash, {gv::cloud::SignaturePolicy::Optional, {}, nullptr});
     const auto r = client.ensureInstalled(manifest, nullptr, noCancel);
     assert(!r.ok && store.partials.count("demo@1.0.0") == 0);
   }
@@ -213,11 +213,49 @@ int main(int argc, char** argv) {
     auto noHash = manifest; noHash.contentHashHex.clear();
     FakeTransport transport; transport.body = container;
     FakeStore store;
-    gv::cloud::CloudPackageClient client(transport, store, hash);
+    gv::cloud::CloudPackageClient client(transport, store, hash, {gv::cloud::SignaturePolicy::Optional, {}, nullptr});
     assert(!client.ensureInstalled(noHash, nullptr, noCancel).ok);
     auto badHash = manifest; badHash.contentHashHex = std::string(64, '0');
     assert(!client.ensureInstalled(badHash, nullptr, noCancel).ok);
     assert(!store.cur.has_value());
+  }
+
+  {
+    struct FakeVerifier : gv::cloud::ISignatureVerifier {
+      bool verifyEd25519(const std::string&, const std::string& hashHex,
+                         const std::string& sigHex) override {
+        return sigHex == std::string(128, 'a') && hashHex.size() == 64;
+      }
+    } verifier;
+    const std::string key(64, 'b');
+    auto signedManifest = manifest;
+    signedManifest.signatureEd25519Hex = std::string(128, 'a');
+    signedManifest.signaturePublicKeyHex = key;
+    std::string sigError;
+    // Required + pinned + valid verifier passes; unsigned/unpinned/tampered fail.
+    assert(gv::cloud::verifyManifestSignature(
+        signedManifest, {gv::cloud::SignaturePolicy::Required, {key}, &verifier}, sigError));
+    assert(!gv::cloud::verifyManifestSignature(
+        manifest, {gv::cloud::SignaturePolicy::Required, {key}, &verifier}, sigError));
+    assert(!gv::cloud::verifyManifestSignature(
+        signedManifest, {gv::cloud::SignaturePolicy::Required, {}, &verifier}, sigError));
+    auto tamperedSig = signedManifest;
+    tamperedSig.signatureEd25519Hex = std::string(128, 'c');
+    assert(!gv::cloud::verifyManifestSignature(
+        tamperedSig, {gv::cloud::SignaturePolicy::Required, {key}, &verifier}, sigError));
+    FakeTransport transport; transport.body = container;
+    FakeStore store;
+    gv::cloud::CloudPackageClient client(
+        transport, store, hash,
+        {gv::cloud::SignaturePolicy::Required, {key}, &verifier});
+    assert(client.ensureInstalled(signedManifest, nullptr, noCancel).ok);
+    FakeTransport transport2; transport2.body = container;
+    FakeStore store2;
+    gv::cloud::CloudPackageClient unsignedClient(
+        transport2, store2, hash,
+        {gv::cloud::SignaturePolicy::Required, {key}, &verifier});
+    assert(!unsignedClient.ensureInstalled(manifest, nullptr, noCancel).ok);
+    assert(!store2.cur.has_value());
   }
 
   if (argc > 1) {
