@@ -28,6 +28,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import com.gameverse.app.core.CrashCapture
 import com.gameverse.app.data.settings.AppSettings
 import com.gameverse.app.data.settings.GraphicsQuality
 import com.gameverse.app.data.settings.SharedPrefsSettingsStore
@@ -64,6 +65,8 @@ class GameActivity : ComponentActivity(), Choreographer.FrameCallback {
     private lateinit var statusView: TextView
     private lateinit var hudLayer: FrameLayout
     private lateinit var chatPanel: LinearLayout
+    private lateinit var errorPanel: LinearLayout
+    private lateinit var errorText: TextView
     private lateinit var settingsPanel: LinearLayout
     private lateinit var contextButton: Button
     private var title: String = "GameVerse"
@@ -86,6 +89,7 @@ class GameActivity : ComponentActivity(), Choreographer.FrameCallback {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashCapture.install(this)
         title = intent.getStringExtra(EXTRA_TITLE)?.ifEmpty { null } ?: "GameVerse"
         character = intent.getStringExtra(EXTRA_CHARACTER) ?: "boy"
         gameId = intent.getStringExtra(EXTRA_GAME_ID) ?: ""
@@ -120,6 +124,13 @@ class GameActivity : ComponentActivity(), Choreographer.FrameCallback {
         hudLayer = FrameLayout(this)
         chatPanel = buildChatPanel()
         settingsPanel = buildSettingsPanel()
+        errorText = panelText("")
+        errorPanel = panel().apply {
+            visibility = View.GONE
+            addView(panelTitle("Game could not start"))
+            addView(errorText)
+            addView(overlayButton("Leave game") { finish() })
+        }
         contextButton = overlayButton(NativeRuntime.contextLabel().ifEmpty { "Use" }) {}
         contextButton.visibility =
             if (NativeRuntime.contextLabel().isEmpty()) View.GONE else View.VISIBLE
@@ -199,6 +210,12 @@ class GameActivity : ComponentActivity(), Choreographer.FrameCallback {
                     .apply { setMargins(dp(12), dp(68), dp(12), dp(12)) },
             )
             addView(
+                errorPanel,
+                FrameLayout.LayoutParams(dp(340), FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER)
+                    .apply { setMargins(dp(12), dp(12), dp(12), dp(12)) },
+            )
+            addView(
                 settingsPanel,
                 FrameLayout.LayoutParams(dp(280), FrameLayout.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP or Gravity.END)
@@ -270,7 +287,16 @@ class GameActivity : ComponentActivity(), Choreographer.FrameCallback {
         camDY = 0f
 
         if (surfaceView.surfaceAlive) {
-            when (NativeRuntime.renderFrame(dt)) {
+            val drawResult = try {
+                NativeRuntime.renderFrame(dt)
+            } catch (e: Throwable) {
+                // A Java-side failure in the frame loop must show its
+                // reason in-app, not close the app silently.
+                running = false
+                showError("Frame error: ${e.message ?: e.javaClass.simpleName}")
+                return
+            }
+            when (drawResult) {
                 // CPU fallback only when Vulkan itself is unavailable.
                 // On DRAW_ERROR the swapchain still owns the surface;
                 // lockCanvas() would fight the Vulkan consumer (and can
@@ -283,7 +309,17 @@ class GameActivity : ComponentActivity(), Choreographer.FrameCallback {
                         surfaceView.drawFallback(title, NativeRuntime.rendererStatus())
                     }
                 }
-                else -> Unit // presented, or not ready yet (surface settling)
+                NativeRuntime.DRAW_ERROR -> {
+                    // Swapchain owns the surface, so no lockCanvas;
+                    // show the native reason in the HUD instead.
+                    showError(NativeRuntime.rendererStatus())
+                }
+                NativeRuntime.DRAW_OK -> {
+                    if (errorPanel.visibility == View.VISIBLE) {
+                        errorPanel.visibility = View.GONE
+                    }
+                }
+                else -> Unit // not ready yet (surface settling)
             }
         }
 
@@ -305,6 +341,11 @@ class GameActivity : ComponentActivity(), Choreographer.FrameCallback {
             if (label.isNotEmpty()) contextButton.text = label
         }
         Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    private fun showError(reason: String) {
+        if (errorText.text.toString() != reason) errorText.text = reason
+        errorPanel.visibility = View.VISIBLE
     }
 
     // ---- declared HUD (game slots at anchors; engine owns layout) ----
