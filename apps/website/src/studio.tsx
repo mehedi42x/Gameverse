@@ -5,10 +5,19 @@
 // Protected: Boy/Girl model/movement/animation are platform-controlled and
 // cannot be edited here (no speed/jump/gravity controls).
 // Controls are engine-controlled: joystick/jump/camera/chat/settings cannot
-// be changed by developers — Studio offers no control/HUD editing, and
-// scenes/templates contain no controls/hud/input fields.
- // Farming: scene.farming (optional, v4) is preserved on load/save/deploy;
-// the Farm template + plot/shop/market/barn palette types create it.
+// be changed by developers — Studio offers no control editing, and scenes
+// contain no top-level controls/hud/input/buttons/joystick/camera fields.
+// Generic runtime: scene.runtime (optional, version 1) is a declarative
+// game program (capabilities/variables/formulas/player state/entities/
+// prefabs/zones/terrain/inputActions/hud elements/quests/dialogues/
+// economy/events/multiplayer/save) preserved exactly on load/import/
+// save/export/deploy. inputActions bind game logic to engine control
+// events and runtime.hud declares game HUD elements; runtime.player may
+// declare health/stamina/inventory/currencies/tags only.
+// Generic systems: scene.systems.growGrid/carryQuest (optional, v4) are
+// preserved on load/save/export/deploy; legacy scene.farming/eggsteal
+// imports alias to them. The Farm template declares a growGrid system;
+// palette types are generic cell/station/building.
 // Contract: rotY in degrees; object x/y/z is the CENTRE; sky.fog is a
  // visibility distance (0 = no fog); logic.target is a destination object id
  // string (teleport); trigger action uses the logic.onTouch vocabulary;
@@ -26,7 +35,7 @@ interface Platform { x: number; y: number; z: number; w: number; d: number; h: n
 interface Point { x: number; y: number; z: number }
 type ObjType = "box" | "sphere" | "cylinder" | "cone" | "tree" | "house" | "rock"
   | "coin" | "star" | "npc" | "enemy" | "door" | "sign"
-  | "plot" | "shop" | "market" | "barn"
+  | "cell" | "station" | "building"
   | "island" | "spike" | "hammer" | "crystal" | "cloud" | "ladder"
   | "spring" | "gate" | "balloon";
 type Texture = "none" | "grass" | "brick" | "wood" | "stone" | "metal" | "water" | "lava" | "checker";
@@ -40,39 +49,60 @@ interface SceneObject {
   texture: Texture; solid: boolean; color2?: string;
   cycle?: { period: number; on: number; phase?: number };
   crumble?: boolean; climb?: boolean;
+  /** Game-declared presentation/role (generic cell/station/building). */
+  sign?: string; paint?: string; accent?: string; goods?: string[];
+  role?: string; visual?: string;
+  parcel?: number; localId?: string; stationId?: string;
+  stationRole?: string; profile?: unknown;
   animation: { kind: AnimKind; axis: Axis; distance: number; speed: number;
     phase?: number; amplitude?: number };
   logic: { onTouch: OnTouch; amount: number; message: string; target: string }; // target = destination object id (teleport)
 }
 interface Trigger { x: number; y: number; z: number; r: number; action: OnTouch; message: string }
-/** Farming config contract (scene v4, optional). plots/shop/market y is the
- *  ground surface the player stands on; x/z are the interaction centres.
- *  Plot ids match the corresponding "plot" object ids in the template. */
-interface FarmingCrop {
+/** Generic growGrid system contract (scene.systems.growGrid, optional).
+ *  cells x/z are interaction centres, y the ground surface; cell ids match
+ *  the corresponding "cell" object ids in the template. Nested extras
+ *  (shape/premium/tier, station sign/paint/accent/goods/role/visual, ...)
+ *  are game declarations and survive Studio round-trips. */
+interface GrowItemKind {
   id: string; name: string; seedPrice: number; sellPrice: number;
   growthSec: number; yield: number; color: string; unlockLevel: number;
+  [extra: string]: unknown;
 }
-interface FarmingConfig {
-  enabled: boolean; currencyName: string; startingCoins: number;
-  plots: Array<{ id: string; x: number; y: number; z: number;
-    land?: number; localId?: string; locked?: boolean; price?: number;
-      group?: number; groupPrice?: number }>;
-  shop: Point; market: Point; decorStore?: Point;
-  lands?: Array<{ slot: number; x: number; z: number; boardId: string }>;
-  crops: FarmingCrop[];
-  /** Developer-controlled lobby size (1-50); FarmVerse uses 6. */
+interface StationPoint extends Point {
+  id?: string; role?: string; sign?: string; paint?: string;
+  accent?: string; goods?: string[]; visual?: string;
+  [extra: string]: unknown;
+}
+interface GrowGridConfig {
+  enabled: boolean; legacySaveKey?: string;
+  legacyStateKeys?: Record<string, string>; ownerName?: string;
+  labels?: Record<string, unknown>;
+  currencyName: string; startingCoins: number;
+  /** Developer-controlled lobby size (1-50); Farm template uses 6. */
   multiplayer?: { enabled: boolean; maxPlayers: number;
-    lands?: number; plotsPerLand?: number };
-  ownerName?: string;
+    lands?: number; plotsPerLand?: number; [extra: string]: unknown };
+  parcels?: Array<Record<string, unknown>>;
+  cells: Array<{ id: string; x: number; y: number; z: number;
+    land?: number; localId?: string; locked?: boolean; price?: number;
+    group?: number; groupPrice?: number; [extra: string]: unknown }>;
+  stations: Record<string, StationPoint> | StationPoint[];
+  itemKinds: GrowItemKind[];
+}
+interface SceneSystems {
+  growGrid?: GrowGridConfig;
+  carryQuest?: Record<string, unknown>;
 }
 interface Scene {
   format: "3d"; version: 4; spawn: Point; platforms: Platform[];
   checkpoints: Point[]; finish: Platform | null; voidY: number;
   sky: { color: string; fog: number };
   objects: SceneObject[]; triggers: Trigger[];
-  rules: { winCondition: WinCondition; lives: number; timerSec: number; scoreTarget: number };
-  farming?: FarmingConfig;
+  rules: { winCondition: WinCondition; lives: number; timerSec: number;
+    scoreTarget: number; fallRespawn?: string };
+  systems?: SceneSystems;
   interactions?: Interactions;
+  runtime?: SceneRuntime;
   stages?: unknown; bounds?: unknown; name?: string;
 }
 /** Game-declared focus/action definitions: the app is a generic
@@ -87,17 +117,69 @@ interface Interactable extends Partial<InteractionRule> {
 interface Interactions { version: 1;
   focus?: { mode: "nearest"; maxVertical?: number };
   interactables: Interactable[] }
+/** Generic declarative game program (scene.runtime, version 1): the app
+ *  is an OS-like runtime with no genre/rules of its own. Nested
+ *  declarations (entity components, instructions, quests, dialogues,
+ *  economy, ...) are preserved exactly through Studio round-trips;
+ *  validate() flags basic runtime errors and the backend re-validates
+ *  strictly on deploy. */
+type RuntimeInstruction = { op: string; [extra: string]: unknown };
+type RuntimeInputControl = "context" | "jump" | "sit" | "lie" | "run"
+  | "joystick" | "camera";
+type RuntimeInputTrigger = "pressed" | "released" | "held" | "axis";
+type RuntimeHudKind = "text" | "bar" | "chip" | "counter";
+interface SceneRuntime {
+  version: 1; enabled?: boolean;
+  capabilities?: string[];
+  variables?: Record<string, unknown>;
+  formulas?: Record<string, string>;
+  /** Player state only — model/rig/movement/animation/speed/jump/
+   *  gravity are platform-controlled and rejected. */
+  player?: { health?: unknown; stamina?: unknown; inventory?: unknown;
+    currencies?: unknown; tags?: string[]; [extra: string]: unknown };
+  entities?: Array<Record<string, unknown>>;
+  prefabs?: Record<string, unknown>;
+  zones?: Array<Record<string, unknown>>;
+  terrain?: { heightfield?: unknown; streaming?: Record<string, unknown>;
+    [extra: string]: unknown };
+  inputActions?: Array<{ id: string; control: RuntimeInputControl;
+    trigger?: RuntimeInputTrigger; when?: string;
+    do?: RuntimeInstruction[]; label?: string; icon?: string;
+    [extra: string]: unknown }>;
+  hud?: { enabled?: boolean;
+    elements?: Array<{ id: string; kind: RuntimeHudKind; label?: string;
+      value?: unknown; max?: unknown; visibleWhen?: string;
+      anchor?: unknown; [extra: string]: unknown }>;
+    [extra: string]: unknown };
+  quests?: Array<Record<string, unknown>>;
+  dialogues?: Array<Record<string, unknown>>;
+  economy?: { currencies?: unknown; items?: unknown; shops?: unknown;
+    [extra: string]: unknown };
+  events?: Record<string, RuntimeInstruction[]>
+    | Array<{ id: string; on: string; name?: string; once?: boolean;
+        when?: string; zone?: string; do: RuntimeInstruction[];
+        [extra: string]: unknown }>;
+  /** Developer-chosen lobby size (1-50); deploy syncs it. */
+  multiplayer?: { enabled?: boolean; maxPlayers?: number;
+    authority?: string; replicate?: unknown; tickRate?: number;
+    interestRadius?: number; [extra: string]: unknown };
+  save?: { enabled?: boolean; version?: number | string;
+    include?: unknown; [extra: string]: unknown };
+  [extra: string]: unknown;
+}
 type Sel = { kind: "platform" | "checkpoint" | "spawn" | "finish" | "object" | "trigger"; index: number } | null;
 
 const OBJECT_TYPES: ObjType[] = ["box", "sphere", "cylinder", "cone", "tree", "house", "rock",
-  "coin", "star", "npc", "enemy", "door", "sign", "plot", "shop", "market", "barn"];
+  "coin", "star", "npc", "enemy", "door", "sign", "cell", "station", "building",
+  "island", "spike", "hammer", "crystal", "cloud", "ladder", "spring",
+  "gate", "balloon"];
 const TEXTURES: Texture[] = ["none", "grass", "brick", "wood", "stone", "metal", "water", "lava", "checker"];
 const ANIM_KINDS: AnimKind[] = ["none", "spin", "bob", "move", "bounce", "swing"];
 const ON_TOUCH: OnTouch[] = ["none", "collect", "damage", "heal", "win", "lose", "teleport", "message", "kill", "spring", "knockback"];
 const TRIGGER_ACTIONS: OnTouch[] = ON_TOUCH;
 const ICONS: Record<ObjType, string> = { box: "📦", sphere: "🔮", cylinder: "🛢️", cone: "🔺",
   tree: "🌲", house: "🏠", rock: "🪨", coin: "🪙", star: "⭐", npc: "🧑", enemy: "👾",
-  door: "🚪", sign: "🪧", plot: "🌱", shop: "🏪", market: "🧺", barn: "🐄",
+  door: "🚪", sign: "🪧", cell: "🌱", station: "🏪", building: "🏠",
   island: "🏝️", spike: "🔺", hammer: "🔨", crystal: "💎", cloud: "☁️",
   ladder: "🪜", spring: "🌀", gate: "⛩️", balloon: "🎈" };
 
@@ -129,7 +211,7 @@ const OBJECT_DEFAULTS: Record<ObjType, ObjDefault> = {
               animation: anim("none"), logic: logic("teleport", 0, "", "") },
   sign:     { sx: 1.6, sy: 1.8, sz: 0.3, color: "#a16207", texture: "wood", solid: false,
               animation: anim("none"), logic: logic("message", 0, "Welcome!") },
-  plot:     { sx: 4, sy: 0.4, sz: 4, color: "#7c4a21", texture: "wood", solid: false,
+  cell:     { sx: 4, sy: 0.4, sz: 4, color: "#7c4a21", texture: "wood", solid: false,
               animation: anim("none"), logic: logic("none") },
   island:   { sx: 4, sy: 2.6, sz: 4, color: "#2f9e6e", texture: "grass", solid: false,
               animation: anim("none"), logic: logic("none") },
@@ -149,18 +231,34 @@ const OBJECT_DEFAULTS: Record<ObjType, ObjDefault> = {
               animation: anim("none"), logic: logic("none") },
   balloon:  { sx: 1.6, sy: 2.4, sz: 1.6, color: "#ef4444", texture: "none", solid: false,
               animation: anim("bob", "y", 0.4, 0.6), logic: logic("none") },
-  shop:     { sx: 6, sy: 5, sz: 5, color: "#f59e0b", texture: "wood", solid: true,
+  station:  { sx: 6, sy: 5, sz: 5, color: "#f59e0b", texture: "wood", solid: true,
               animation: anim("none"), logic: logic("none") },
-  market:   { sx: 6, sy: 4, sz: 5, color: "#16a34a", texture: "wood", solid: true,
-              animation: anim("none"), logic: logic("none") },
-  barn:     { sx: 8, sy: 6, sz: 7, color: "#b91c1c", texture: "wood", solid: true,
+  building: { sx: 8, sy: 6, sz: 7, color: "#b91c1c", texture: "wood", solid: true,
               animation: anim("none"), logic: logic("none") },
 };
 type ObjOver = Partial<Omit<SceneObject, "animation" | "logic">> & {
   animation?: Partial<SceneObject["animation"]>; logic?: Partial<SceneObject["logic"]> };
 function makeObject(type: ObjType, x: number, y: number, z: number, over: ObjOver = {}): SceneObject {
   const d = OBJECT_DEFAULTS[type];
+  const { sign, paint, accent, goods, role, visual, color2, cycle,
+    crumble, climb, parcel, localId, stationId, stationRole,
+    profile } = over;
   return { id: over.id ?? uid(), type, x, y, z,
+    ...(sign !== undefined ? { sign } : {}),
+    ...(paint !== undefined ? { paint } : {}),
+    ...(accent !== undefined ? { accent } : {}),
+    ...(goods !== undefined ? { goods } : {}),
+    ...(role !== undefined ? { role } : {}),
+    ...(visual !== undefined ? { visual } : {}),
+    ...(color2 !== undefined ? { color2 } : {}),
+    ...(cycle !== undefined ? { cycle } : {}),
+    ...(crumble !== undefined ? { crumble } : {}),
+    ...(climb !== undefined ? { climb } : {}),
+    ...(parcel !== undefined ? { parcel } : {}),
+    ...(localId !== undefined ? { localId } : {}),
+    ...(stationId !== undefined ? { stationId } : {}),
+    ...(stationRole !== undefined ? { stationRole } : {}),
+    ...(profile !== undefined ? { profile } : {}),
     sx: over.sx ?? d.sx, sy: over.sy ?? d.sy, sz: over.sz ?? d.sz,
     rotY: over.rotY ?? 0, color: over.color ?? d.color,
     texture: over.texture ?? d.texture, solid: over.solid ?? d.solid,
@@ -182,8 +280,8 @@ function baseScene(over: Partial<Scene> = {}): Scene {
     rules: { winCondition: "finish", lives: 3, timerSec: 0, scoreTarget: 100, ...rules } };
 }
 
-/* -------------------------------------------------------------- farming */
-const FARM_CROPS: FarmingCrop[] = [
+/* ------------------------------------------- growGrid template (Farm) */
+const FARM_CROPS: GrowItemKind[] = [
   { id: "carrot",     name: "Carrot",     seedPrice: 10,  sellPrice: 18,  growthSec: 180, yield: 3, color: "#f97316", unlockLevel: 1 },
   { id: "potato",     name: "Potato",     seedPrice: 15,  sellPrice: 28,  growthSec: 240, yield: 3, color: "#b45309", unlockLevel: 2 },
   { id: "tomato",     name: "Tomato",     seedPrice: 25,  sellPrice: 48,  growthSec: 300, yield: 4, color: "#dc2626", unlockLevel: 3 },
@@ -195,9 +293,10 @@ const FARM_CROPS: FarmingCrop[] = [
   { id: "sunflower",  name: "Sunflower",  seedPrice: 110, sellPrice: 280, growthSec: 840, yield: 3, color: "#f59e0b", unlockLevel: 9 },
   { id: "watermelon", name: "Watermelon", seedPrice: 150, sellPrice: 400, growthSec: 960, yield: 2, color: "#16a34a", unlockLevel: 10 },
 ];
-/** Farm template: ground, house, trees, 12 plots, shop, market, barn plus
- *  the scene.farming contract the runtime farming/shop/market reads.
- *  Open-ended: no finish gate (validate() exempts farming scenes). */
+/** Farm template: a game declaring the generic growGrid system —
+ *  ground, house, trees, 12 cells, buy/sell stations, building plus
+ *  scene.systems.growGrid. Open-ended: no finish gate (validate()
+ *  exempts enabled-system scenes). */
 function farmScene(): Scene {
   const groundTop = 10; // platform y 8.8 + h 1.2
   const plotPos: Array<{ id: string; x: number; y: number; z: number }> = [];
@@ -215,33 +314,40 @@ function farmScene(): Scene {
     voidY: -20,
     sky: { color: "#7dd3fc", fog: 140 },
     rules: { winCondition: "finish", lives: 99, timerSec: 0, scoreTarget: 100 },
-    farming: { enabled: true, currencyName: "Farm Coins", startingCoins: 500,
-      plots: plotPos, shop, market,
-      crops: FARM_CROPS.map((c) => ({ ...c })) },
+    systems: { growGrid: { enabled: true, legacySaveKey: "farm",
+      labels: { owner: "Mehedi" },
+      currencyName: "Farm Coins", startingCoins: 500,
+      cells: plotPos,
+      stations: { primary: { ...shop, role: "primary", sign: "STORE" },
+        sell: { ...market, role: "sell", sign: "SELL STORE" } },
+      itemKinds: FARM_CROPS.map((c) => ({ ...c })) } },
     interactions: { version: 1, focus: { mode: "nearest", maxVertical: 4.5 },
       interactables: [
-        { id: "farm-plot", kind: "plot", source: "farming.plots",
+        { id: "farm-cell", kind: "cell", source: "systems.growGrid.cells",
           ownLandOnly: true, idField: "localId", radius: 2.8, priority: 0, states: [
-            { when: "locked", action: "farm.unlock", icon: "coin",
+            { when: "locked", action: "system.grow.unlock", icon: "coin",
               label: "Unlock {count} plots for {price}", badge: "{price}" },
-            { when: "empty.server", action: "farm.plant", icon: "sprout", label: "Plant seed" },
-            { when: "empty", action: "farm.prepare", icon: "hoe", label: "Prepare soil" },
-            { when: "prepared", action: "farm.plant", icon: "sprout", label: "Plant seed" },
-            { when: "ready", action: "farm.harvest", icon: "basket", label: "Harvest" },
-            { when: "planted.unwatered.server", action: "farm.water", icon: "watering", label: "Water crop" },
-            { when: "planted.unwatered", action: "farm.water", icon: "watering", label: "Water crop" },
-            { when: "growing", action: "farm.growing", icon: "sprout",
+            { when: "empty.server", action: "system.grow.plant", icon: "sprout", label: "Plant seed" },
+            { when: "empty", action: "system.grow.prepare", icon: "hoe", label: "Prepare soil" },
+            { when: "prepared", action: "system.grow.plant", icon: "sprout", label: "Plant seed" },
+            { when: "ready", action: "system.grow.harvest", icon: "basket", label: "Harvest" },
+            { when: "planted.unwatered.server", action: "system.grow.boost", icon: "watering", label: "Water crop" },
+            { when: "planted.unwatered", action: "system.grow.boost", icon: "watering", label: "Water crop" },
+            { when: "growing", action: "system.grow.inspect", icon: "sprout",
               label: "Growing {pct}%", badge: "{pct}%" } ] },
-        { id: "seed-store", kind: "shop", point: shop, radius: 3.2, priority: 0,
-          action: "farm.openShop", icon: "store", label: "STORE - buy seeds" },
-        { id: "sell-store", kind: "market", point: market, radius: 3.2, priority: 0,
-          action: "farm.openMarket", icon: "basket", label: "SELL STORE - sell crops" } ] },
+        { id: "seed-store", kind: "station", point: shop, radius: 3.2, priority: 0,
+          action: "system.grow.openStation", icon: "store", label: "STORE - buy seeds" },
+        { id: "sell-store", kind: "station", point: market, radius: 3.2, priority: 0,
+          action: "system.grow.openStation", icon: "basket", label: "SELL STORE - sell crops" } ] },
     objects: [
       onGround("house", -14, groundTop, -12, { id: "farm-house" }),
-      onGround("barn", 14, groundTop, -12, { id: "farm-barn" }),
-      onGround("shop", shop.x, groundTop, 12, { id: "farm-shop" }),
-      onGround("market", market.x, groundTop, 12, { id: "farm-market" }),
-      ...plotPos.map((pl) => onGround("plot", pl.x, groundTop, pl.z, { id: pl.id })),
+      onGround("building", 14, groundTop, -12, { id: "farm-barn" }),
+      onGround("station", shop.x, groundTop, 12,
+        { id: "farm-shop", role: "primary", sign: "STORE" }),
+      onGround("station", market.x, groundTop, 12,
+        { id: "farm-market", role: "sell", sign: "SELL STORE",
+          color: "#16a34a" }),
+      ...plotPos.map((pl) => onGround("cell", pl.x, groundTop, pl.z, { id: pl.id })),
       onGround("tree", -19, groundTop, -18), onGround("tree", 19, groundTop, -18),
       onGround("tree", -19, groundTop, 0), onGround("tree", 19, groundTop, 0),
       onGround("tree", -19, groundTop, 18), onGround("tree", 19, groundTop, 18),
@@ -251,8 +357,155 @@ function farmScene(): Scene {
     ],
   });
 }
+/** Runtime template: a generic declarative game program
+ *  (scene.runtime) — entities with components (NPC/enemy/vehicle),
+ *  projectile prefab, terrain + streaming, input actions bound to
+ *  engine control events, HUD elements, quest, dialogue, economy,
+ *  event instructions, multiplayer (developer lobby size) and save.
+ *  The app runs the declarations; it knows no genre or rules. */
+function runtimeScene(): Scene {
+  return baseScene({
+    spawn: { x: 0, y: 11, z: -12 },
+    platforms: [{ x: 0, y: 8.8, z: 0, w: 40, d: 40, h: 1.2, color: "#3f9e4d" }],
+    checkpoints: [{ x: 0, y: 11, z: 0 }],
+    finish: null,
+    voidY: -20,
+    sky: { color: "#7dd3fc", fog: 140 },
+    rules: { winCondition: "collect_all", lives: 3, timerSec: 0, scoreTarget: 100 },
+    objects: [
+      onGround("npc", 2, 10, -4, { id: "guide",
+        logic: { message: "Welcome! Talk to me to start your quest." } }),
+      onGround("enemy", -6, 10, 6, { id: "guard",
+        animation: { kind: "move", axis: "x", distance: 6, speed: 1.2 },
+        logic: { onTouch: "damage", amount: 1 } }),
+      onGround("box", 7, 10, 2, { id: "cart", sx: 2.4, sy: 1.4, sz: 3.6,
+        color: "#b45309", texture: "wood" }),
+      onGround("house", -12, 10, -10, { id: "village-house" }),
+      onGround("tree", 12, 10, -8), onGround("tree", -14, 10, 8),
+      onGround("tree", 14, 10, 12),
+      onGround("sign", 2, 10, -10,
+        { logic: { message: "Runtime template: quest, dialogue, vehicle and projectile are declared in scene.runtime." } }),
+    ],
+    runtime: {
+      version: 1, enabled: true,
+      capabilities: ["entities", "quests", "dialogues", "vehicles",
+        "projectiles", "economy", "multiplayer", "save"],
+      variables: { score: 0, wave: 1, gateOpen: false },
+      formulas: { damage: "10 + wave * 2",
+        lowHealth: "player.health < 25" },
+      player: { health: { current: 100, max: 100, regen: 1 },
+        stamina: 50, inventory: [{ id: "key", count: 1 }],
+        currencies: { coins: 25 }, tags: ["hero"] },
+      entities: [
+        { id: "guide", name: "Guide", tags: ["npc", "quest"],
+          transform: { position: { x: 2, y: 10, z: -4 } },
+          components: {
+            render: { model: "assets/guide.glb" },
+            animation: { clip: "wave", speed: 1.2, loop: true },
+            ai: { mode: "patrol", speed: 2.5, vision: 18 },
+            health: { current: 80, max: 80 },
+            network: { replicate: ["position", "health"],
+              authority: "server" },
+            save: { enabled: true, fields: ["health"] } } },
+        { id: "guard", name: "Guard", tags: ["enemy"],
+          transform: { position: { x: -6, y: 10, z: 6 } },
+          components: {
+            render: { model: "assets/guard.glb" },
+            physics: { solid: true, mass: 70, gravityScale: 1 },
+            ai: { mode: "chase", speed: 3.4, vision: 20 },
+            combat: { damage: 12, range: 2.2, cooldown: 1.1 },
+            animation: { clip: "run", speed: 1.6 },
+            audio: { hit: "assets/hit.ogg" },
+            vfx: { hit: "spark" } } },
+        { id: "cart", name: "Cart", tags: ["vehicle"],
+          transform: { position: { x: 7, y: 10, z: 2 } },
+          components: {
+            render: { model: "assets/cart.glb" },
+            physics: { solid: true, mass: 240 },
+            vehicle: { seats: 4, speed: 14 },
+            animation: { clip: "idle", speed: 0.5 } } },
+      ],
+      prefabs: {
+        arrow: { name: "Arrow", tags: ["projectile"],
+          components: {
+            render: { model: "assets/arrow.glb" },
+            physics: { trigger: true, gravity: -9.8, speed: 28 },
+            combat: { damage: 8 },
+            animation: { clip: "spin", speed: 720 } } },
+      },
+      zones: [{ id: "village", name: "Village", tags: ["safe"],
+        transform: { position: { x: 0, y: 10, z: 0 } }, radius: 24 }],
+      terrain: {
+        heightfield: { width: 3, depth: 3, cellSize: 4,
+          heights: [[0, 0.2, 0], [0.1, 0.4, 0.1], [0, 0.2, 0]] },
+        streaming: { enabled: true, cellSize: 32, loadRadius: 262,
+          unloadRadius: 326, maxCells: 512 } },
+      inputActions: [
+        { id: "interact", control: "context", trigger: "pressed",
+          when: "nearEntity('guide')", label: "Talk", icon: "chat",
+          do: [{ op: "dialogue", dialogue: "guide-talk" },
+            { op: "questStart", quest: "first-steps" }] },
+        { id: "shoot", control: "context", trigger: "pressed",
+          when: "hasItem('bow')", label: "Shoot", icon: "target",
+          do: [{ op: "projectile", prefab: "arrow", speed: 28 }] },
+        { id: "drive", control: "context", trigger: "pressed",
+          when: "nearEntity('cart')", label: "Drive", icon: "cart",
+          do: [{ op: "vehicleEnter", vehicle: "cart" }] },
+        { id: "jump-cheer", control: "jump", trigger: "pressed",
+          do: [{ op: "emit", event: "jumped" },
+            { op: "score", amount: 1 }] },
+        { id: "run-dust", control: "run", trigger: "held",
+          do: [{ op: "vfx", name: "dust" }] },
+      ],
+      hud: { elements: [
+        { id: "health", kind: "bar", label: "Health",
+          value: "player.health", max: 100, anchor: "top-left",
+          visibleWhen: "player.health > 0" },
+        { id: "coins", kind: "counter", label: "Coins",
+          value: "currencies.coins", anchor: "top-right", icon: "coin" },
+        { id: "quest", kind: "chip", label: "First Steps",
+          anchor: "top-center" },
+        { id: "hint", kind: "text", label: "Talk to the guide",
+          anchor: "bottom-center" },
+      ] },
+      quests: [{ id: "first-steps", title: "First Steps",
+        description: "Talk to the guide, then reach the gate.",
+        objectives: [{ id: "talk", label: "Talk to the guide", target: 1 }],
+        rewards: [{ op: "give", item: "potion", count: 1 },
+          { op: "score", amount: 50 }] }],
+      dialogues: [{ id: "guide-talk", title: "Guide", nodes: [
+        { id: "start", speaker: "Guide", text: "Welcome, traveller.",
+          choices: [{ label: "Start quest", next: "accept",
+            do: [{ op: "questAdvance", quest: "first-steps" }] }] },
+        { id: "accept", speaker: "Guide", text: "Good luck out there." },
+      ] }],
+      economy: {
+        currencies: [{ id: "coins", name: "Coins", symbol: "C",
+          starting: 25 }],
+        items: [{ id: "potion", name: "Potion", price: 10 },
+          { id: "key", name: "Key", price: 0 }],
+        shops: [{ id: "village-shop", name: "Village Shop",
+          currency: "coins", items: ["potion"] }] },
+      events: {
+        onStart: [{ op: "message", text: "Welcome!" },
+          { op: "set", path: "variables.wave", value: 1 },
+          { op: "save" }],
+        onUpdate: [{ op: "if", condition: "player.health < 25",
+          then: [{ op: "hud", element: "health" }] }],
+        onQuestComplete: [{ op: "questComplete", quest: "first-steps" },
+          { op: "win" }],
+      },
+      multiplayer: { enabled: true, maxPlayers: 12, authority: "server",
+        replicate: ["entities", "player.health"], tickRate: 20,
+        interestRadius: 120 },
+      save: { enabled: true, version: 1,
+        include: ["player", "variables", "quests", "entities"] },
+    },
+  });
+}
 const TEMPLATES: Record<string, () => Scene> = {
   Farm: farmScene,
+  Runtime: runtimeScene,
   Parkour: () => baseScene({
     platforms: [
       { x: 0, y: 8.8, z: 0, w: 9, d: 9, h: 1.2, color: "#7c3aed" },
@@ -337,7 +590,8 @@ const template = (): Scene => TEMPLATES.Parkour();
 const clone = (s: Scene): Scene => JSON.parse(JSON.stringify(s)) as Scene;
 /** Wire form sent on deploy/export: v4 fields only, finish omitted when absent. */
 const serialize = (s: Scene) => ({ ...s, version: 4 as const, finish: s.finish ?? undefined,
-  farming: s.farming ?? undefined, interactions: s.interactions ?? undefined });
+  systems: s.systems ?? undefined, interactions: s.interactions ?? undefined,
+  runtime: s.runtime ?? undefined });
 const num = (v: unknown, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 const oneOf = <T extends string>(v: unknown, list: readonly T[], d: T): T =>
   (typeof v === "string" && (list as readonly string[]).includes(v) ? v as T : d);
@@ -346,73 +600,396 @@ const hex = (v: unknown, d: string) => (typeof v === "string" && /^#[0-9a-f]{6}$
 /* ------------------------------------------------------- normalize/migrate */
 /** Accepts v3 (no version/objects/triggers/rules/sky) and v4; always returns
  *  a v4 scene with defaults filled. Unknown fields (incl. any controls/hud/
- *  input) are dropped — only contract fields survive, incl. scene.farming. */
-/** Sanitize scene.farming so it survives load -> edit -> save/deploy. */
-function normalizeFarming(raw: unknown): FarmingConfig | undefined {
+ *  input) are dropped — only contract fields survive, incl.
+ *  scene.systems (legacy farming/eggsteal alias into it). */
+/** Generic declarative systems (scene.systems): game concepts are
+ *  declared through growGrid/carryQuest, never as bespoke platform
+ *  fields. Legacy scene.farming/eggsteal imports are aliased to
+ *  systems.growGrid/carryQuest here so load -> edit -> save/export/
+ *  deploy always carries the generic form, declarations preserved
+ *  (incl. flexible nested extras: shape/premium/tier, guardSpeed/
+ *  guardCount, station sign/paint/accent/goods/role/visual). */
+const PROTECTED_DECL_KEYS = new Set([
+  "character", "characters", "playercharacter", "playermodel", "boy", "girl",
+  "model", "rig", "movement", "controller", "charactercontroller", "avatar",
+  "speed", "walkspeed", "runspeed", "sprintspeed", "movespeed",
+  "movementspeed", "playerspeed", "characterspeed", "jump", "jumppower",
+  "jumpheight", "jumpvelocity", "gravity", "gravityscale", "animation",
+  "animations", "animationlibrary", "controls", "control", "hud", "joystick",
+  "buttons", "button", "input", "hudcontrols", "hudlayout", "controlbuttons",
+  "controlscheme", "touchcontrols", "mobilecontrols", "uicontrols",
+  "buttonlayout", "joystickbutton", "jumpbutton", "camerabutton",
+  "cameracontrols", "chatbutton", "settingsbutton", "inputmapping",
+  "inputbindings", "keybindings",
+]);
+/** Deep-sanitize a flexible nested declaration: capped depth/keys/
+ *  arrays/strings, no HTML, protected/control keys dropped. */
+function sanitizeDeclarative(v: unknown, depth = 6,
+    allowDeclKeys = false): unknown {
+  if (v === null || typeof v === "boolean") return v;
+  if (typeof v === "number") return Number.isFinite(v)
+    ? Math.max(-1e9, Math.min(1e9, v)) : 0;
+  if (typeof v === "string") return v.replace(/[<>\u0000-\u001f\u007f]/g, "")
+    .slice(0, 256);
+  if (depth <= 0) return undefined;
+  if (Array.isArray(v)) return v.slice(0, 1000)
+    .map((item) => sanitizeDeclarative(item, depth - 1, allowDeclKeys))
+    .filter((item) => item !== undefined);
+  if (v && typeof v === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(v as Record<string, unknown>)
+      .slice(0, 32)) {
+      if (!/^[A-Za-z][A-Za-z0-9_-]{0,47}$/.test(key)) continue;
+      if (!allowDeclKeys
+        && PROTECTED_DECL_KEYS.has(key.toLowerCase().replace(/[_-]/g, "")))
+        continue;
+      const clean = sanitizeDeclarative(val, depth - 1, allowDeclKeys);
+      if (clean !== undefined) out[key] = clean;
+    }
+    return out;
+  }
+  return undefined;
+}
+/** Sanitized extra fields of a declaration record (known keys handled
+ *  by the caller), so game-declared extras survive Studio round-trips. */
+function declExtras(o: Record<string, unknown>, known: readonly string[]):
+    Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(o)) {
+    if (known.includes(key)) continue;
+    const clean = sanitizeDeclarative({ [key]: val }) as
+      Record<string, unknown>;
+    if (clean[key] !== undefined) out[key] = clean[key];
+  }
+  return out;
+}
+const declLabels = (v: unknown): Record<string, unknown> | undefined => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  // Nested display declarations (station labels, daily tasks, tutorial,
+  // ...) preserved; label names may reuse concept words (input, ...).
+  const out = sanitizeDeclarative(v, 6, true) as Record<string, unknown>;
+  return Object.keys(out).length ? out : undefined;
+};
+const declStateKeys = (v: unknown): Record<string, string> | undefined => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const out: Record<string, string> = {};
+  for (const [key, val] of Object.entries(v as Record<string, unknown>)
+    .slice(0, 32)) {
+    if (/^[A-Za-z][A-Za-z0-9_-]{0,47}$/.test(key) && typeof val === "string"
+      && val) out[key] = val.slice(0, 64);
+  }
+  return Object.keys(out).length ? out : undefined;
+};
+const declSaveKey = (v: unknown): string | undefined =>
+  typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(v)
+    ? v : undefined;
+/** Station point lookup in either stations shape (map or array). */
+function stationPoint(stations: GrowGridConfig["stations"] | undefined,
+    names: string[]): StationPoint | undefined {
+  if (!stations) return undefined;
+  if (Array.isArray(stations)) {
+    return stations.find((s) => names.includes(s.role ?? "")
+      || names.includes(s.id ?? ""));
+  }
+  for (const name of names) if (stations[name]) return stations[name];
+  return undefined;
+}
+
+/** Sanitize systems.growGrid (or legacy scene.farming) so it survives
+ *  load -> edit -> save/export/deploy without stripping declarations. */
+function normalizeGrowGrid(raw: unknown): GrowGridConfig | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const o = raw as Record<string, unknown>;
   const pt = (v: unknown): Point => {
     const q = (v ?? {}) as Record<string, unknown>;
     return { x: num(q.x), y: num(q.y), z: num(q.z) };
   };
-  const seenPlots = new Set<string>();
-  const plots = (Array.isArray(o.plots) ? o.plots : []).map((v, i) => {
+  const station = (v: unknown): StationPoint => {
     const q = (v ?? {}) as Record<string, unknown>;
-    let id = typeof q.id === "string" && q.id ? q.id : `plot-${i + 1}`;
-    if (seenPlots.has(id)) id = `${id}-${i + 1}`;
-    seenPlots.add(id);
-    return { id, ...pt(q),
-      ...(typeof q.land === "number" ? { land: Math.max(0, Math.min(49, Math.round(q.land))) } : {}),
-      ...(typeof q.localId === "string" && q.localId ? { localId: q.localId } : {}),
+    return { ...pt(q),
+      ...declExtras(q, ["x", "y", "z", "id", "role", "sign", "paint",
+        "accent", "goods", "visual"]),
+      ...(typeof q.id === "string" && q.id ? { id: q.id.slice(0, 64) } : {}),
+      ...(typeof q.role === "string" && q.role
+        ? { role: q.role.slice(0, 96) } : {}),
+      ...(typeof q.sign === "string" && q.sign
+        ? { sign: q.sign.slice(0, 96) } : {}),
+      ...(typeof q.paint === "string" && q.paint
+        ? { paint: q.paint.slice(0, 96) } : {}),
+      ...(typeof q.accent === "string" && q.accent
+        ? { accent: q.accent.slice(0, 96) } : {}),
+      ...(Array.isArray(q.goods)
+        ? { goods: q.goods.filter((g): g is string => typeof g === "string")
+            .slice(0, 64).map((g) => g.slice(0, 64)) } : {}),
+      ...(typeof q.visual === "string" && q.visual
+        ? { visual: q.visual.slice(0, 96) } : {}) };
+  };
+  // cells: generic `cells`, legacy alias `plots`.
+  const rawCells = Array.isArray(o.cells) ? o.cells
+    : Array.isArray(o.plots) ? o.plots : [];
+  const seenCells = new Set<string>();
+  const cells = rawCells.slice(0, 1000).map((v, i) => {
+    const q = (v ?? {}) as Record<string, unknown>;
+    let id = typeof q.id === "string" && q.id ? q.id
+      : typeof q.id === "number" ? String(q.id) : `cell-${i + 1}`;
+    if (seenCells.has(id)) id = `${id}-${i + 1}`;
+    seenCells.add(id);
+    const parcel = typeof q.land === "number" ? q.land
+      : typeof q.parcel === "number" ? q.parcel : undefined;
+    return { ...declExtras(q, ["id", "x", "y", "z", "land", "parcel",
+        "localId", "locked", "price", "group", "groupPrice"]),
+      id, ...pt(q),
+      ...(parcel !== undefined
+        ? { land: Math.max(0, Math.min(49, Math.round(parcel))),
+            parcel: Math.max(0, Math.min(49, Math.round(parcel))) } : {}),
+      ...(typeof q.localId === "string" && q.localId
+        ? { localId: q.localId } : {}),
       ...(typeof q.locked === "boolean" ? { locked: q.locked } : {}),
-      ...(typeof q.price === "number" ? { price: Math.max(0, Math.round(q.price)) } : {}),
+      ...(typeof q.price === "number"
+        ? { price: Math.max(0, Math.round(q.price)) } : {}),
       // group/groupPrice MUST survive: stripping them (live v2.9.1)
       // broke one-side group unlock in app + server.
-      ...(typeof q.group === "number" ? { group: Math.max(0, Math.min(20, Math.round(q.group))) } : {}),
-      ...(typeof q.groupPrice === "number" ? { groupPrice: Math.max(0, Math.round(q.groupPrice)) } : {}) };
+      ...(typeof q.group === "number"
+        ? { group: Math.max(0, Math.min(99, Math.round(q.group))) } : {}),
+      ...(typeof q.groupPrice === "number"
+        ? { groupPrice: Math.max(0, Math.round(q.groupPrice)) } : {}) };
   });
-  const seenCrops = new Set<string>();
-  const crops: FarmingCrop[] = [];
-  (Array.isArray(o.crops) ? o.crops : []).forEach((v, i) => {
+  // itemKinds: generic `itemKinds`, legacy alias `crops`.
+  const rawKinds = Array.isArray(o.itemKinds) ? o.itemKinds
+    : Array.isArray(o.crops) ? o.crops : [];
+  const seenKinds = new Set<string>();
+  const itemKinds: GrowItemKind[] = [];
+  rawKinds.slice(0, 50).forEach((v, i) => {
     const q = (v ?? {}) as Record<string, unknown>;
     const name = typeof q.name === "string" && q.name ? q.name
-      : typeof q.id === "string" && q.id ? q.id : `crop-${i + 1}`;
+      : typeof q.id === "string" && q.id ? q.id : `item-${i + 1}`;
     let id = typeof q.id === "string" && q.id ? q.id
       : name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    if (seenCrops.has(id)) id = `${id}-${i + 1}`;
-    seenCrops.add(id);
-    crops.push({ id, name,
-      seedPrice: Math.max(0, Math.round(num(q.seedPrice))),
-      sellPrice: Math.max(0, Math.round(num(q.sellPrice))),
-      growthSec: Math.min(86400, Math.max(1, num(q.growthSec, 60))),
-      yield: Math.min(100, Math.max(1, Math.round(num(q.yield, 1)))),
+    if (seenKinds.has(id)) id = `${id}-${i + 1}`;
+    seenKinds.add(id);
+    itemKinds.push({ ...declExtras(q, ["id", "name", "seedPrice",
+        "inputPrice", "sellPrice", "outputPrice", "growthSec",
+        "durationSec", "yield", "outputYield", "color", "unlockLevel"]),
+      id, name: name.slice(0, 64),
+      seedPrice: Math.max(0, Math.round(num(q.seedPrice ?? q.inputPrice))),
+      ...(q.inputPrice !== undefined
+        ? { inputPrice: Math.max(0, Math.round(num(q.inputPrice))) } : {}),
+      sellPrice: Math.max(0, Math.round(num(q.sellPrice ?? q.outputPrice))),
+      ...(q.outputPrice !== undefined
+        ? { outputPrice: Math.max(0, Math.round(num(q.outputPrice))) } : {}),
+      growthSec: Math.min(604800, Math.max(1,
+        num(q.growthSec ?? q.durationSec, 60))),
+      ...(q.durationSec !== undefined
+        ? { durationSec: Math.min(604800, Math.max(1, num(q.durationSec))) }
+        : {}),
+      yield: Math.min(100, Math.max(1,
+        Math.round(num(q.yield ?? q.outputYield, 1)))),
+      ...(q.outputYield !== undefined
+        ? { outputYield: Math.min(100, Math.max(1,
+            Math.round(num(q.outputYield, 1)))) } : {}),
       color: hex(q.color, "#22c55e"),
-      unlockLevel: Math.min(99, Math.max(1, Math.round(num(q.unlockLevel, 1)))) });
+      unlockLevel: Math.min(99, Math.max(1,
+        Math.round(num(q.unlockLevel, 1)))) });
+  });
+  // stations: generic map/array, legacy shop/market/decorStore points.
+  let stations: GrowGridConfig["stations"];
+  if (Array.isArray(o.stations)) {
+    stations = o.stations.slice(0, 16).map(station);
+  } else if (o.stations && typeof o.stations === "object") {
+    stations = {};
+    for (const [key, val] of Object.entries(
+      o.stations as Record<string, unknown>).slice(0, 16)) {
+      if (/^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(key)) stations[key] = station(val);
+    }
+  } else {
+    stations = {};
+    for (const key of ["shop", "market", "decorStore"] as const) {
+      if (o[key]) stations[key] = station(o[key]);
+    }
+  }
+  // parcels: generic `parcels`, legacy `lands` + plotGroups/groups.
+  const rawParcels = Array.isArray(o.parcels) ? o.parcels : [
+    ...(Array.isArray(o.lands) ? o.lands : []),
+    ...(Array.isArray(o.plotGroups) ? o.plotGroups
+      : Array.isArray(o.groups) ? o.groups : []),
+  ];
+  const parcels = rawParcels.slice(0, 128).map((v, i) => {
+    const q = (v ?? {}) as Record<string, unknown>;
+    if (typeof q.group === "number"
+      && (Array.isArray(q.cellIds) || Array.isArray(q.plotIds))) {
+      const ids = (Array.isArray(q.cellIds) ? q.cellIds : q.plotIds) as unknown[];
+      return { ...declExtras(q, ["group", "price", "cellIds", "plotIds"]),
+        group: Math.max(0, Math.min(99, Math.round(q.group))),
+        price: Math.max(0, Math.round(num(q.price))),
+        cellIds: ids.filter((id) => typeof id === "string"
+          || typeof id === "number").slice(0, 1000) };
+    }
+    return { ...declExtras(q, ["slot", "x", "y", "z", "boardId"]),
+      slot: typeof q.slot === "number" ? Math.round(q.slot) : i,
+      x: num(q.x), ...(typeof q.y === "number" ? { y: num(q.y) } : {}),
+      z: num(q.z),
+      boardId: typeof q.boardId === "string" && q.boardId
+        ? q.boardId.slice(0, 64) : `board-parcel-${i}` };
   });
   const mp = (o.multiplayer ?? null) as Record<string, unknown> | null;
+  const labels = declLabels(o.labels) ?? {};
+  const legacySaveKey = declSaveKey(o.legacySaveKey);
+  const legacyStateKeys = declStateKeys(o.legacyStateKeys);
   return { enabled: typeof o.enabled === "boolean" ? o.enabled : true,
+    ...(legacySaveKey ? { legacySaveKey } : {}),
+    ...(legacyStateKeys ? { legacyStateKeys } : {}),
+    ...(typeof o.ownerName === "string" && o.ownerName
+      ? { ownerName: o.ownerName.slice(0, 64) } : {}),
+    ...(Object.keys(labels).length ? { labels } : {}),
     currencyName: typeof o.currencyName === "string" && o.currencyName.trim()
-      ? o.currencyName.slice(0, 32) : "Farm Coins",
-    startingCoins: Math.min(100000, Math.max(0, Math.round(num(o.startingCoins, 500)))),
-    plots, shop: pt(o.shop), market: pt(o.market),
-    ...(o.decorStore ? { decorStore: pt(o.decorStore) } : {}),
-    ...(Array.isArray(o.lands) ? { lands: o.lands.slice(0, 50).map((v, i) => {
-      const q = (v ?? {}) as Record<string, unknown>;
-      return { slot: typeof q.slot === "number" ? Math.round(q.slot) : i,
-        x: num(q.x), z: num(q.z),
-        boardId: typeof q.boardId === "string" && q.boardId ? q.boardId : `board-land-${i}` };
-    }) } : {}), crops,
+      ? o.currencyName.replace(/[<>\u0000-\u001f\u007f]/g, "").slice(0, 32)
+      : "Coins",
+    startingCoins: Math.min(100000, Math.max(0,
+      Math.round(num(o.startingCoins, 500)))),
     ...(mp ? { multiplayer: {
+      ...declExtras(mp, ["enabled", "maxPlayers", "lands", "parcels",
+        "plotsPerLand", "cellsPerParcel"]),
       enabled: typeof mp.enabled === "boolean" ? mp.enabled : true,
       maxPlayers: Math.max(1, Math.min(50, Math.round(num(mp.maxPlayers, 6)))),
-      ...(typeof mp.lands === "number"
-        ? { lands: Math.max(1, Math.min(50, Math.round(mp.lands))) } : {}),
-      ...(typeof mp.plotsPerLand === "number"
-        ? { plotsPerLand: Math.max(1, Math.min(128, Math.round(mp.plotsPerLand))) } : {}),
+      ...(typeof (mp.lands ?? mp.parcels) === "number"
+        ? { lands: Math.max(1, Math.min(50,
+              Math.round(num(mp.lands ?? mp.parcels)))),
+            parcels: Math.max(1, Math.min(50,
+              Math.round(num(mp.lands ?? mp.parcels)))) } : {}),
+      ...(typeof (mp.plotsPerLand ?? mp.cellsPerParcel) === "number"
+        ? { plotsPerLand: Math.max(1, Math.min(128,
+              Math.round(num(mp.plotsPerLand ?? mp.cellsPerParcel)))),
+            cellsPerParcel: Math.max(1, Math.min(128,
+              Math.round(num(mp.plotsPerLand ?? mp.cellsPerParcel)))) }
+        : {}),
     } } : {}),
-    ...(typeof o.ownerName === "string" && o.ownerName
-      ? { ownerName: o.ownerName.slice(0, 64) } : {}) };
+    ...(parcels.length ? { parcels } : {}),
+    cells, stations, itemKinds };
 }
+
+/** Sanitize systems.carryQuest (or legacy scene.eggsteal) through
+ *  load/import/deploy (strip = broken game). Deep-sanitize caps,
+ *  flexible nested extras preserved. */
+function normalizeCarryQuest(raw: unknown): Record<string, unknown> | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const o = raw as Record<string, unknown>;
+  const pt = (v: unknown) => { const q = (v ?? {}) as Record<string, unknown>;
+    return { x: num(q.x), y: num(q.y), z: num(q.z) }; };
+  const str = (v: unknown, d: string) => typeof v === "string" && v
+    ? v.replace(/[<>\u0000-\u001f\u007f]/g, "").slice(0, 64) : d;
+  const arr = (v: unknown, max: number) => Array.isArray(v) ? v.slice(0, max) : [];
+  const hub = (o.safeZone ?? o.hub ?? {}) as Record<string, unknown>;
+  const reb = (o.reset ?? o.rebirth ?? null) as Record<string, unknown> | null;
+  const labels = declLabels(o.labels);
+  const legacySaveKey = declSaveKey(o.legacySaveKey);
+  const legacyStateKeys = declStateKeys(o.legacyStateKeys);
+  return { enabled: o.enabled !== false,
+    ...(legacySaveKey ? { legacySaveKey } : {}),
+    ...(legacyStateKeys ? { legacyStateKeys } : {}),
+    ...(labels ? { labels } : {}),
+    currencyName: str(o.currencyName, "Coins").slice(0, 32),
+    startingCoins: Math.min(100000, Math.max(0,
+      Math.round(num(o.startingCoins, 100)))),
+    safeZone: { ...declExtras(hub, ["x", "y", "z", "r", "radius"]),
+      ...pt(hub),
+      r: Math.min(200, Math.max(2, num(hub.r ?? hub.radius, 10))) },
+    zones: arr(o.zones, 8).map((v, i) => { const q = (v ?? {}) as Record<string, unknown>;
+      return { ...declExtras(q, ["id", "name", "minZ", "maxZ", "unlockCost",
+          "eggWeights", "variantWeights", "guardSpeed", "guardCount",
+          "agentSpeed", "agentCount"]),
+        id: str(q.id, `zone${i}`), name: str(q.name, "Zone"),
+        minZ: num(q.minZ), maxZ: num(q.maxZ),
+        unlockCost: Math.max(0, Math.round(num(q.unlockCost))),
+        ...(typeof (q.guardSpeed ?? q.agentSpeed) === "number"
+          ? { guardSpeed: Math.min(20, Math.max(0,
+                num(q.guardSpeed ?? q.agentSpeed))),
+              agentSpeed: Math.min(20, Math.max(0,
+                num(q.guardSpeed ?? q.agentSpeed))) } : {}),
+        ...(typeof (q.guardCount ?? q.agentCount) === "number"
+          ? { guardCount: Math.min(32, Math.max(0,
+                Math.round(num(q.guardCount ?? q.agentCount)))),
+              agentCount: Math.min(32, Math.max(0,
+                Math.round(num(q.guardCount ?? q.agentCount)))) } : {}),
+        eggWeights: arr(q.eggWeights ?? q.variantWeights, 8)
+          .map((w) => Math.max(0, num(w))),
+        variantWeights: arr(q.variantWeights ?? q.eggWeights, 8)
+          .map((w) => Math.max(0, num(w))) }; }),
+    sources: arr(o.sources ?? o.nests, 64).map((v, i) => {
+      const q = (v ?? {}) as Record<string, unknown>;
+      return { ...declExtras(q, ["id", "zone", "zoneId", "x", "y", "z"]),
+        id: str(q.id, `source${i}`), zone: str(q.zone ?? q.zoneId, ""),
+        ...pt(q) }; }),
+    agents: arr(o.agents ?? o.guards, 32).map((v, i) => {
+      const q = (v ?? {}) as Record<string, unknown>;
+      return { ...declExtras(q, ["id", "zone", "zoneId", "archetype", "x",
+          "y", "z", "patrol", "pace", "vision", "catchR", "catchRadius"]),
+        id: str(q.id, `a${i}`), zone: str(q.zone ?? q.zoneId, ""),
+        archetype: str(q.archetype, "chaser"), ...pt(q),
+        patrol: arr(q.patrol, 8).map((w) => Array.isArray(w)
+          ? [num(w[0]), num(w[1])] : [num(q.x), num(q.z)]),
+        pace: Math.min(9, Math.max(0.5, num(q.pace, 3.4))),
+        vision: Math.min(60, Math.max(4, num(q.vision, 18))),
+        catchR: Math.min(3, Math.max(0.6,
+          num(q.catchR ?? q.catchRadius, 1.3))) }; }),
+    variants: arr(o.variants ?? o.rarities, 8).map((v, i) => {
+      const q = (v ?? {}) as Record<string, unknown>;
+      return { ...declExtras(q, ["id", "name", "color", "weight",
+          "speedPenalty", "hatchSec", "durationSec", "transformSec",
+          "sellValue", "outputValue", "petIncome", "income", "yieldRate"]),
+        id: str(q.id, `v${i}`), name: str(q.name, "Variant"),
+        color: hex(q.color, "#ffffff"), weight: Math.max(0, num(q.weight, 1)),
+        speedPenalty: Math.min(0.6, Math.max(0, num(q.speedPenalty, 0.1))),
+        hatchSec: Math.min(604800, Math.max(1,
+          num(q.hatchSec ?? q.durationSec ?? q.transformSec, 30))),
+        ...(q.transformSec !== undefined
+          ? { transformSec: Math.min(604800, Math.max(1,
+              num(q.transformSec, 30))) } : {}),
+        sellValue: Math.max(0, Math.round(num(q.sellValue ?? q.outputValue))),
+        petIncome: Math.max(0, num(q.petIncome ?? q.income ?? q.yieldRate, 1)),
+        ...(q.yieldRate !== undefined
+          ? { yieldRate: Math.max(0, num(q.yieldRate)) } : {}) }; }),
+    upgrades: arr(o.upgrades, 8).map((v, i) => {
+      const q = (v ?? {}) as Record<string, unknown>;
+      return { ...declExtras(q, ["id", "name", "baseCost", "growth", "max"]),
+        id: str(q.id, `up${i}`), name: str(q.name, "Upgrade"),
+        baseCost: Math.max(1, Math.round(num(q.baseCost, 100))),
+        growth: Math.max(1, num(q.growth, 1.6)),
+        max: Math.min(50, Math.max(1, Math.round(num(q.max, 10)))) }; }),
+    ...(reb ? { reset: {
+      ...declExtras(reb, ["baseCost", "growth"]),
+      baseCost: Math.max(1, Math.round(num(reb.baseCost, 50000))),
+      growth: Math.max(1, num(reb.growth, 4)) } } : {}) };
+}
+
+/** scene.systems from generic input, filling missing systems from the
+ *  legacy scene.farming/eggsteal aliases (generic wins). */
+function normalizeSystems(rawSystems: unknown, rawFarming: unknown,
+    rawEggsteal: unknown): SceneSystems | undefined {
+  const sys = (rawSystems && typeof rawSystems === "object"
+    ? rawSystems : {}) as Record<string, unknown>;
+  const growGrid = normalizeGrowGrid(sys.growGrid ?? rawFarming);
+  const carryQuest = normalizeCarryQuest(sys.carryQuest ?? rawEggsteal);
+  if (!growGrid && !carryQuest) return undefined;
+  return { ...(growGrid ? { growGrid } : {}),
+    ...(carryQuest ? { carryQuest } : {}) };
+}
+
+const LEGACY_INTERACTION_SOURCES: Record<string, string> = {
+  "farming.plots": "systems.growGrid.cells",
+  "eggsteal.nests": "systems.carryQuest.sources",
+  "eggsteal.guards": "systems.carryQuest.agents",
+};
+const LEGACY_INTERACTION_ACTIONS: Record<string, string> = {
+  "farm.unlock": "system.grow.unlock", "farm.plant": "system.grow.plant",
+  "farm.prepare": "system.grow.prepare", "farm.water": "system.grow.boost",
+  "farm.harvest": "system.grow.harvest", "farm.growing": "system.grow.inspect",
+  "farm.openShop": "system.grow.openStation",
+  "farm.openMarket": "system.grow.openStation",
+  "farm.openDecor": "system.grow.openStation",
+};
+const LEGACY_INTERACTION_KINDS: Record<string, string> = {
+  plot: "cell", shop: "station", market: "station", barn: "building",
+};
 function normalizeInteractions(raw: unknown): Interactions | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const o = raw as Record<string, unknown>;
@@ -420,7 +997,8 @@ function normalizeInteractions(raw: unknown): Interactions | undefined {
     const q = (v ?? {}) as Record<string, unknown>;
     if (typeof q.action !== "string" || typeof q.label !== "string") return null;
     return { ...(typeof q.when === "string" ? { when: q.when.slice(0, 64) } : {}),
-      action: q.action.slice(0, 64), label: q.label.slice(0, 96),
+      action: (LEGACY_INTERACTION_ACTIONS[q.action] ?? q.action).slice(0, 64),
+      label: q.label.slice(0, 96),
       ...(typeof q.icon === "string" ? { icon: q.icon.slice(0, 32) } : {}),
       ...(typeof q.glyph === "string" ? { glyph: q.glyph.slice(0, 4) } : {}),
       ...(typeof q.badge === "string" ? { badge: q.badge.slice(0, 24) } : {}) };
@@ -434,11 +1012,14 @@ function normalizeInteractions(raw: unknown): Interactions | undefined {
       const states = Array.isArray(q.states)
         ? q.states.map(rule).filter((x): x is InteractionRule => !!x) : undefined;
       const base = rule(q);
-      return [{ id: q.id.slice(0, 64), kind: q.kind.slice(0, 32),
+      return [{ id: q.id.slice(0, 64),
+        kind: (LEGACY_INTERACTION_KINDS[q.kind] ?? q.kind).slice(0, 32),
         radius: Math.min(50, Math.max(0.1, num(q.radius, 3))),
         ...(typeof q.priority === "number" ? { priority: q.priority } : {}),
         ...(pt ? { point: { x: num(pt.x), y: num(pt.y), z: num(pt.z) } } : {}),
-        ...(typeof q.source === "string" ? { source: q.source.slice(0, 96) } : {}),
+        ...(typeof q.source === "string"
+          ? { source: (LEGACY_INTERACTION_SOURCES[q.source] ?? q.source)
+              .slice(0, 96) } : {}),
         ...(q.ownLandOnly === true ? { ownLandOnly: true } : {}),
         ...(typeof q.idField === "string" ? { idField: q.idField.slice(0, 32) } : {}),
         ...(states && states.length ? { states } : base ?? {}) }];
@@ -448,6 +1029,288 @@ function normalizeInteractions(raw: unknown): Interactions | undefined {
   return { version: 1, focus: { mode: "nearest",
     maxVertical: Math.min(100, Math.max(0, num(f.maxVertical, 4.5))) },
     interactables: list };
+}
+/** scene.runtime normalize/validate: the declarative program is
+ *  preserved exactly (valid declarations round-trip untouched) with
+ *  only caps + HTML/control-character sanitizing applied, mirroring
+ *  the backend caps. Invalid declarations are kept so validate() can
+ *  flag them instead of silently stripping a developer's program. */
+const RUNTIME_OPS = new Set([
+  "set", "add", "multiply", "clamp", "toggle", "if", "emit", "message",
+  "sound", "vfx", "spawn", "despawn", "teleport", "damage", "heal",
+  "give", "take", "buy", "sell", "questStart", "questAdvance",
+  "questComplete", "dialogue", "vehicleEnter", "vehicleExit",
+  "projectile", "applyForce", "setVelocity", "setComponent",
+  "animation", "hud", "save", "win", "lose", "score", "wait",
+]);
+const RUNTIME_COMPONENTS = new Set([
+  "render", "physics", "health", "ai", "combat", "inventory", "economy",
+  "vehicle", "animation", "audio", "vfx", "network", "save",
+]);
+const RUNTIME_TOP_KEYS = new Set([
+  "version", "enabled", "capabilities", "variables", "formulas",
+  "player", "entities", "prefabs", "zones", "terrain", "inputActions",
+  "hud", "quests", "dialogues", "economy", "events", "multiplayer",
+  "save",
+]);
+const RUNTIME_PLAYER_KEYS = new Set([
+  "health", "stamina", "inventory", "currencies", "tags",
+]);
+const RUNTIME_EXPR_KEYS = new Set([
+  "when", "visiblewhen", "condition", "formula", "expr", "expression",
+]);
+const runtimeKeyNorm = (k: string) => k.toLowerCase().replace(/[_-]/g, "");
+function sanitizeRuntimeValue(v: unknown, path: string[], depth: number,
+    budget: { nodes: number }): unknown {
+  if (--budget.nodes < 0) return undefined;
+  if (v === null || typeof v === "boolean") return v;
+  if (typeof v === "number") return Number.isFinite(v)
+    ? Math.max(-1e9, Math.min(1e9, v)) : 0;
+  if (typeof v === "string") {
+    const key = runtimeKeyNorm(path[path.length - 1] ?? "");
+    // Expression strings (formulas, when/visibleWhen/condition) may
+    // compare with < >; markup and control characters never survive.
+    if (path[1] === "formulas" || RUNTIME_EXPR_KEYS.has(key)) {
+      return v.replace(/[\u0000-\u001f\u007f]/g, "")
+        .replace(/<\s*\/?\s*(script|style|iframe|img|svg|html|body|head|link|meta|object|embed|form|input|button|div|span)\b[^>]*>/gi, "")
+        .slice(0, 512);
+    }
+    return v.replace(/[<>\u0000-\u001f\u007f]/g, "").slice(0, 1024);
+  }
+  if (depth <= 0) return undefined;
+  if (Array.isArray(v)) {
+    const isHeightSamples = path[1] === "terrain"
+      && path.includes("heightfield")
+      && ["heights", "data", "samples"].includes(path[path.length - 1] ?? "");
+    const cap = isHeightSamples ? 65536
+      : path.length === 2 && path[1] === "entities" ? 2000
+      : path.length === 2 && path[1] === "capabilities" ? 64
+      : path.length === 2 && (path[1] === "inputActions"
+          || path[1] === "zones" || path[1] === "quests"
+          || path[1] === "dialogues") ? 256
+      : path.length === 3 && path[1] === "hud" && path[2] === "elements"
+        ? 128
+      : 4096;
+    return v.slice(0, cap)
+      .map((item, i) => sanitizeRuntimeValue(item,
+        [...path, String(i)], depth - 1, budget))
+      .filter((item) => item !== undefined);
+  }
+  if (v && typeof v === "object") {
+    const out: Record<string, unknown> = {};
+    const entries = Object.entries(v as Record<string, unknown>);
+    const cap = path.length === 1 ? RUNTIME_TOP_KEYS.size + 16
+      : path.length === 2 && (path[1] === "variables"
+          || path[1] === "formulas" || path[1] === "prefabs") ? 256
+      : path.length === 2 && path[1] === "events" ? 64
+      : 64;
+    for (const [key, val] of entries.slice(0, cap)) {
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(key)) continue;
+      if (key === "__proto__" || key === "constructor"
+        || key === "prototype") continue;
+      const clean = sanitizeRuntimeValue(val, [...path, key],
+        depth - 1, budget);
+      if (clean !== undefined) out[key] = clean;
+    }
+    return out;
+  }
+  return undefined;
+}
+function normalizeRuntime(raw: unknown): SceneRuntime | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const clean = sanitizeRuntimeValue(raw, ["runtime"], 16,
+    { nodes: 100000 }) as Record<string, unknown>;
+  const rt = clean as SceneRuntime;
+  // Developer lobby size is clamped to the platform range like every
+  // other Studio declaration; valid 1-50 values pass through exactly.
+  if (rt.multiplayer && typeof rt.multiplayer === "object"
+    && typeof rt.multiplayer.maxPlayers === "number") {
+    rt.multiplayer = { ...rt.multiplayer,
+      maxPlayers: Math.max(1, Math.min(50,
+        Math.round(rt.multiplayer.maxPlayers))) };
+  }
+  if (rt.version === undefined) rt.version = 1;
+  return rt;
+}
+/** Basic runtime errors for the Studio error list; the backend
+ *  re-validates strictly (caps, protected scan) on deploy. */
+function validateRuntime(rt: SceneRuntime | undefined): string[] {
+  if (!rt) return [];
+  const e: string[] = [];
+  const rec = (v: unknown): Record<string, unknown> | null =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? v as Record<string, unknown> : null;
+  const idOk = (v: unknown) => typeof v === "string"
+    && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(v);
+  if (rt.version !== 1) e.push("Runtime: version must be 1.");
+  if (rt.enabled !== undefined && typeof rt.enabled !== "boolean")
+    e.push("Runtime: enabled must be a boolean.");
+  for (const key of Object.keys(rt)) {
+    if (!RUNTIME_TOP_KEYS.has(key))
+      e.push(`Runtime: "${key}" is not part of the runtime schema.`);
+  }
+  if (rt.capabilities !== undefined
+    && (!Array.isArray(rt.capabilities)
+      || rt.capabilities.some((c) => !idOk(c))))
+    e.push("Runtime: capabilities must be id strings.");
+  if (rt.formulas !== undefined) {
+    const formulas = rec(rt.formulas);
+    if (!formulas
+      || Object.values(formulas).some((f) => typeof f !== "string" || !f))
+      e.push("Runtime: formulas must map names to expression strings.");
+  }
+  if (rt.player !== undefined) {
+    const player = rec(rt.player);
+    if (!player) e.push("Runtime: player must be an object.");
+    else for (const key of Object.keys(player)) {
+      if (!RUNTIME_PLAYER_KEYS.has(key))
+        e.push(`Runtime: player.${key} is protected — player may declare `
+          + "health/stamina/inventory/currencies/tags only.");
+    }
+  }
+  const checkIds = (list: unknown, label: string, max: number) => {
+    if (list === undefined) return;
+    if (!Array.isArray(list) || list.length > max) {
+      e.push(`Runtime: ${label} must be an array of at most ${max}.`);
+      return;
+    }
+    const seen = new Set<string>();
+    list.forEach((item, i) => {
+      const o = rec(item);
+      if (!o || !idOk(o.id)) {
+        e.push(`Runtime: ${label}[${i}] needs an id.`);
+        return;
+      }
+      if (seen.has(o.id as string))
+        e.push(`Runtime: ${label} id "${o.id as string}" is duplicated.`);
+      seen.add(o.id as string);
+    });
+  };
+  checkIds(rt.entities, "entities", 2000);
+  if (Array.isArray(rt.entities)) {
+    rt.entities.forEach((entity, i) => {
+      const components = rec(rec(entity)?.components);
+      if (rec(entity)?.components !== undefined && !components)
+        e.push(`Runtime: entities[${i}].components must be an object.`);
+      if (components) for (const name of Object.keys(components)) {
+        if (!RUNTIME_COMPONENTS.has(name))
+          e.push(`Runtime: entities[${i}].components.${name} is not a `
+            + "runtime component.");
+      }
+    });
+  }
+  checkIds(rt.zones, "zones", 256);
+  checkIds(rt.quests, "quests", 256);
+  checkIds(rt.dialogues, "dialogues", 256);
+  if (rt.inputActions !== undefined) {
+    checkIds(rt.inputActions, "inputActions", 128);
+    if (Array.isArray(rt.inputActions)) {
+      rt.inputActions.forEach((action, i) => {
+        if (!["context", "jump", "sit", "lie", "run", "joystick",
+          "camera"].includes(action.control))
+          e.push(`Runtime: inputActions[${i}].control must be context, `
+            + "jump, sit, lie, run, joystick or camera.");
+        if (action.trigger !== undefined
+          && !["pressed", "released", "held", "axis"]
+            .includes(action.trigger))
+          e.push(`Runtime: inputActions[${i}].trigger must be pressed, `
+            + "released, held or axis.");
+        for (const key of Object.keys(action)) {
+          if (!["id", "control", "trigger", "when", "do", "label", "icon"]
+            .includes(key))
+            e.push(`Runtime: inputActions[${i}].${key} is not part of `
+              + "the input action schema.");
+        }
+      });
+    }
+  }
+  if (rt.hud !== undefined) {
+    const hud = rec(rt.hud);
+    if (!hud) e.push("Runtime: hud must be an object.");
+    else {
+      checkIds(hud.elements, "hud.elements", 128);
+      if (Array.isArray(hud.elements)) {
+        (hud.elements as Array<Record<string, unknown>>)
+          .forEach((el, i) => {
+            if (!["text", "bar", "chip", "counter"]
+              .includes(el.kind as string))
+              e.push(`Runtime: hud.elements[${i}].kind must be text, bar, `
+                + "chip or counter.");
+          });
+      }
+    }
+  }
+  if (rt.events !== undefined) {
+    if (Array.isArray(rt.events)) {
+      checkIds(rt.events, "events", 256);
+      rt.events.forEach((handler, i) => {
+        if (!idOk(handler.on))
+          e.push(`Runtime: events[${i}].on must be an event name like start.`);
+        if (!Array.isArray(handler.do))
+          e.push(`Runtime: events[${i}].do must be an instruction array.`);
+      });
+    } else {
+      const events = rec(rt.events);
+      if (!events) e.push("Runtime: events must be an object or handler list.");
+      else for (const [name, handler] of Object.entries(events)) {
+        if (!/^on[A-Z][A-Za-z0-9]{0,47}$/.test(name))
+          e.push(`Runtime: events.${name} must be an event name like onStart.`);
+        if (!Array.isArray(handler))
+          e.push(`Runtime: events.${name} must be an instruction array.`);
+      }
+    }
+  }
+  if (rt.multiplayer !== undefined) {
+    const mp = rec(rt.multiplayer);
+    if (!mp) e.push("Runtime: multiplayer must be an object.");
+    else {
+      if (mp.maxPlayers !== undefined
+        && (!Number.isInteger(mp.maxPlayers)
+          || (mp.maxPlayers as number) < 1
+          || (mp.maxPlayers as number) > 50))
+        e.push("Runtime: multiplayer.maxPlayers must be an integer 1-50.");
+      if (mp.tickRate !== undefined
+        && (typeof mp.tickRate !== "number"
+          || mp.tickRate < 1 || mp.tickRate > 120))
+        e.push("Runtime: multiplayer.tickRate must be 1-120.");
+    }
+  }
+  // Every {op, ...} object anywhere must be a known instruction and
+  // must not drive the protected character.
+  const walkOps = (v: unknown, depth: number) => {
+    if (depth <= 0 || !v || typeof v !== "object") return;
+    if (Array.isArray(v)) { v.forEach((item) => walkOps(item, depth - 1)); return; }
+    const o = v as Record<string, unknown>;
+    if (o.op !== undefined) {
+      if (typeof o.op !== "string" || !RUNTIME_OPS.has(o.op))
+        e.push(`Runtime: unknown instruction op "${String(o.op)}".`);
+      const target = typeof (o.target ?? o.entity ?? o.entityId) === "string"
+        ? runtimeKeyNorm(String(o.target ?? o.entity ?? o.entityId)) : "";
+      if (["player", "boy", "girl", "character", "avatar"].includes(target)
+        && ["animation", "setVelocity"].includes(String(o.op)))
+        e.push(`Runtime: ${String(o.op)} cannot target the protected `
+          + "Boy/Girl character.");
+      const path = typeof o.path === "string" ? o.path : "";
+      if (/^(player|boy|girl|character)[._/-](speed|movement|jump|gravity|model|rig|animation|controller)/i
+        .test(path))
+        e.push(`Runtime: instruction path "${path}" is protected.`);
+    }
+    Object.values(o).forEach((item) => walkOps(item, depth - 1));
+  };
+  walkOps(rt, 16);
+  return e;
+}
+/** Developer lobby size declared by the scene itself (runtime program
+ *  first, then growGrid), so Studio's lobby field starts from the
+ *  developer's declaration instead of overwriting it on deploy. */
+function sceneLobbySize(s: Scene): number | null {
+  const fromRuntime = s.runtime?.multiplayer?.maxPlayers;
+  if (typeof fromRuntime === "number" && Number.isInteger(fromRuntime))
+    return Math.max(1, Math.min(50, fromRuntime));
+  const fromGrow = s.systems?.growGrid?.multiplayer?.maxPlayers;
+  if (typeof fromGrow === "number" && Number.isInteger(fromGrow))
+    return Math.max(1, Math.min(50, fromGrow));
+  return null;
 }
 function normalize(raw: unknown): Scene | null {
   if (!raw || typeof raw !== "object") return null;
@@ -468,7 +1331,15 @@ function normalize(raw: unknown): Scene | null {
   const seenIds = new Set<string>();
   const obj = (v: unknown): SceneObject => {
     const p = (v ?? {}) as Record<string, unknown>;
-    const type = oneOf(p.type, OBJECT_TYPES, "box");
+    // Legacy object types alias to generic cell/station/building;
+    // buy/sell role is inferred from shop/market when undeclared.
+    const legacyType = typeof p.type === "string"
+      ? { plot: "cell", shop: "station", market: "station",
+          barn: "building" }[p.type] : undefined;
+    const type = oneOf(legacyType ?? p.type, OBJECT_TYPES, "box");
+    const declStr = (k: string) => typeof p[k] === "string" && p[k]
+      ? (p[k] as string).replace(/[<>\u0000-\u001f\u007f]/g, "").slice(0, 96)
+      : undefined;
     const d = OBJECT_DEFAULTS[type];
     const a = (p.animation ?? {}) as Record<string, unknown>;
     const l = (p.logic ?? {}) as Record<string, unknown>;
@@ -488,6 +1359,23 @@ function normalize(raw: unknown): Scene | null {
         ...(typeof cy.phase === "number" ? { phase: cy.phase } : {}) } } : {}),
       ...(p.crumble === true ? { crumble: true } : {}),
       ...(p.climb === true || type === "ladder" ? { climb: true } : {}),
+      ...(declStr("sign") ? { sign: declStr("sign") } : {}),
+      ...(declStr("paint") ? { paint: declStr("paint") } : {}),
+      ...(declStr("accent") ? { accent: declStr("accent") } : {}),
+      ...(Array.isArray(p.goods) ? { goods: p.goods
+          .filter((g): g is string => typeof g === "string")
+          .slice(0, 64).map((g) => g.slice(0, 64)) } : {}),
+      ...(declStr("role") ? { role: declStr("role") }
+        : p.type === "shop" ? { role: "primary" }
+        : p.type === "market" ? { role: "sell" } : {}),
+      ...(declStr("visual") ? { visual: declStr("visual") } : {}),
+      ...(typeof p.parcel === "number" ? { parcel: p.parcel } : {}),
+      ...(declStr("localId") ? { localId: declStr("localId") } : {}),
+      ...(declStr("stationId") ? { stationId: declStr("stationId") } : {}),
+      ...(declStr("stationRole")
+        ? { stationRole: declStr("stationRole") } : {}),
+      ...(p.profile !== undefined
+        ? { profile: sanitizeDeclarative(p.profile) } : {}),
       animation: { kind: oneOf(a.kind, ANIM_KINDS, d.animation.kind),
         axis: oneOf(a.axis, ["x", "y", "z"] as const, d.animation.axis),
         distance: num(a.distance, d.animation.distance), speed: num(a.speed, d.animation.speed),
@@ -516,14 +1404,22 @@ function normalize(raw: unknown): Scene | null {
       fog: Math.max(0, Math.min(1000, num(skyRaw.fog, 90))) },
     objects,
     triggers: Array.isArray(o.triggers) ? o.triggers.map(trig) : [],
-    rules: { winCondition: oneOf(rulesRaw.winCondition,
-        ["finish", "collect_all", "reach_score"] as const,
-        finish ? "finish" : hasCollectible ? "collect_all" : "finish"),
+    rules: { // Runtime scenes declare their own win condition
+        // (rounds/waves/laps/open-ended/...); preserve it exactly.
+        winCondition: o.runtime && typeof rulesRaw.winCondition === "string"
+          && /^[a-z][a-z0-9_-]{0,31}$/.test(rulesRaw.winCondition)
+          ? rulesRaw.winCondition as WinCondition
+          : oneOf(rulesRaw.winCondition,
+            ["finish", "collect_all", "reach_score"] as const,
+            finish ? "finish" : hasCollectible ? "collect_all" : "finish"),
       lives: Math.max(1, Math.round(num(rulesRaw.lives, 3))),
       timerSec: Math.max(0, num(rulesRaw.timerSec, 0)),
-      scoreTarget: Math.max(0, num(rulesRaw.scoreTarget, 100)) },
-    farming: normalizeFarming(o.farming),
+      scoreTarget: Math.max(0, num(rulesRaw.scoreTarget, 100)),
+      ...(typeof rulesRaw.fallRespawn === "string"
+        ? { fallRespawn: rulesRaw.fallRespawn.slice(0, 64) } : {}) },
+    systems: normalizeSystems(o.systems, o.farming, o.eggsteal),
     interactions: normalizeInteractions(o.interactions),
+    runtime: normalizeRuntime(o.runtime),
     ...(Array.isArray(o.stages) ? { stages: o.stages } : {}),
     ...(o.bounds && typeof o.bounds === "object" ? { bounds: o.bounds } : {}),
     ...(typeof o.name === "string" ? { name: o.name } : {}) };
@@ -559,45 +1455,56 @@ function validate(s: Scene): string[] {
     }
   });
   s.triggers.forEach((t, i) => { if (!(t.r > 0)) e.push(`Trigger ${i + 1}: radius must be > 0.`); });
-  const farming = s.farming?.enabled ? s.farming : null;
-  if (farming) {
-    if (!farming.currencyName.trim() || farming.currencyName.length > 32)
-      e.push("Farming: currency name must be 1-32 characters.");
-    if (!Number.isInteger(farming.startingCoins) || farming.startingCoins < 0 || farming.startingCoins > 100000)
-      e.push("Farming: starting coins must be an integer 0-100000.");
-    if (farming.plots.length < 1) e.push("Farming: at least 1 plot is required.");
-    if (farming.plots.length > 1000) e.push("Farming: maximum 1000 plots.");
-    const plotIds = new Set<string>();
-    farming.plots.forEach((pl, i) => {
-      if (!pl.id || plotIds.has(pl.id)) e.push(`Farming plot ${i + 1}: id missing or duplicate.`);
-      plotIds.add(pl.id);
-      if ([pl.x, pl.y, pl.z].some((v) => !Number.isFinite(v) || Math.abs(v) > 1e6))
-        e.push(`Farming plot ${pl.id}: position out of bounds.`);
+  const growGrid = s.systems?.growGrid?.enabled ? s.systems.growGrid : null;
+  const carryQuestRaw = s.systems?.carryQuest as
+    { enabled?: boolean } | undefined;
+  const carryQuest = carryQuestRaw?.enabled ? carryQuestRaw : null;
+  if (growGrid) {
+    if (!growGrid.currencyName.trim() || growGrid.currencyName.length > 32)
+      e.push("GrowGrid: currency name must be 1-32 characters.");
+    if (!Number.isInteger(growGrid.startingCoins) || growGrid.startingCoins < 0 || growGrid.startingCoins > 100000)
+      e.push("GrowGrid: starting coins must be an integer 0-100000.");
+    if (growGrid.cells.length < 1) e.push("GrowGrid: at least 1 cell is required.");
+    if (growGrid.cells.length > 1000) e.push("GrowGrid: maximum 1000 cells.");
+    const cellIds = new Set<string>();
+    growGrid.cells.forEach((cell, i) => {
+      if (!cell.id || cellIds.has(cell.id)) e.push(`GrowGrid cell ${i + 1}: id missing or duplicate.`);
+      cellIds.add(cell.id);
+      if ([cell.x, cell.y, cell.z].some((v) => !Number.isFinite(v) || Math.abs(v) > 1e6))
+        e.push(`GrowGrid cell ${cell.id}: position out of bounds.`);
     });
-    for (const [label, pt] of [["shop", farming.shop], ["market", farming.market]] as const)
-      if (!pt || [pt.x, pt.y, pt.z].some((v) => !Number.isFinite(v) || Math.abs(v) > 1e6))
-        e.push(`Farming: ${label} position is required.`);
-    if (farming.crops.length < 1) e.push("Farming: at least 1 crop is required.");
-    if (farming.crops.length > 50) e.push("Farming: maximum 50 crops.");
-    const cropIds = new Set<string>();
-    farming.crops.forEach((c) => {
-      if (!c.id || cropIds.has(c.id)) e.push(`Farming crop "${c.name}": id missing or duplicate.`);
-      cropIds.add(c.id);
-      if (!Number.isInteger(c.seedPrice) || c.seedPrice < 0) e.push(`Farming crop ${c.name}: seed price must be an integer >= 0.`);
-      if (!Number.isInteger(c.sellPrice) || c.sellPrice < 0) e.push(`Farming crop ${c.name}: sell price must be an integer >= 0.`);
-      if (!(c.growthSec >= 1 && c.growthSec <= 86400)) e.push(`Farming crop ${c.name}: growth time must be 1-86400 sec.`);
-      if (!Number.isInteger(c.yield) || c.yield < 1 || c.yield > 100) e.push(`Farming crop ${c.name}: yield must be an integer 1-100.`);
-      if (!Number.isInteger(c.unlockLevel) || c.unlockLevel < 1 || c.unlockLevel > 99) e.push(`Farming crop ${c.name}: unlock level must be an integer 1-99.`);
-      if (!/^#[0-9a-f]{6}$/i.test(c.color)) e.push(`Farming crop ${c.name}: color must be #rrggbb.`);
+    const stationList = Array.isArray(growGrid.stations)
+      ? growGrid.stations : Object.values(growGrid.stations);
+    if (stationList.length < 1) e.push("GrowGrid: at least 1 station is required.");
+    if (stationList.length > 16) e.push("GrowGrid: maximum 16 stations.");
+    stationList.forEach((st) => {
+      if (!st || [st.x, st.y, st.z].some((v) => !Number.isFinite(v) || Math.abs(v) > 1e6))
+        e.push("GrowGrid: station position is required.");
+    });
+    if (growGrid.itemKinds.length < 1) e.push("GrowGrid: at least 1 item kind is required.");
+    if (growGrid.itemKinds.length > 50) e.push("GrowGrid: maximum 50 item kinds.");
+    const kindIds = new Set<string>();
+    growGrid.itemKinds.forEach((c) => {
+      if (!c.id || kindIds.has(c.id)) e.push(`GrowGrid item kind "${c.name}": id missing or duplicate.`);
+      kindIds.add(c.id);
+      if (!Number.isInteger(c.seedPrice) || c.seedPrice < 0) e.push(`GrowGrid item kind ${c.name}: seed price must be an integer >= 0.`);
+      if (!Number.isInteger(c.sellPrice) || c.sellPrice < 0) e.push(`GrowGrid item kind ${c.name}: sell price must be an integer >= 0.`);
+      if (!(c.growthSec >= 1 && c.growthSec <= 604800)) e.push(`GrowGrid item kind ${c.name}: growth time must be 1-604800 sec.`);
+      if (!Number.isInteger(c.yield) || c.yield < 1 || c.yield > 100) e.push(`GrowGrid item kind ${c.name}: yield must be an integer 1-100.`);
+      if (!Number.isInteger(c.unlockLevel) || c.unlockLevel < 1 || c.unlockLevel > 99) e.push(`GrowGrid item kind ${c.name}: unlock level must be an integer 1-99.`);
+      if (!/^#[0-9a-f]{6}$/i.test(c.color)) e.push(`GrowGrid item kind ${c.name}: color must be #rrggbb.`);
     });
   }
-  // Farming scenes are open-ended: no finish gate / collectible win required.
-  if (!farming && s.rules.winCondition === "finish" && (!s.finish || !(s.finish.w > 0)))
+  e.push(...validateRuntime(s.runtime));
+  // Enabled-system/runtime scenes are open-ended: the declared program
+  // decides win/lose, so no finish gate or collectible is required.
+  const runtimeEnabled = s.runtime?.enabled !== false && !!s.runtime;
+  if (!growGrid && !carryQuest && !runtimeEnabled && s.rules.winCondition === "finish" && (!s.finish || !(s.finish.w > 0)))
     e.push("Finish gate is required when win condition is Finish.");
   const collectibles = s.objects.filter((o) => o.logic.onTouch === "collect").length;
-  if (!farming && s.rules.winCondition === "collect_all" && collectibles < 1)
+  if (!growGrid && !carryQuest && !runtimeEnabled && s.rules.winCondition === "collect_all" && collectibles < 1)
     e.push("Collect All needs at least 1 collectible object (coin/star or logic = collect).");
-  if (!farming && s.rules.winCondition === "reach_score") {
+  if (!growGrid && !carryQuest && !runtimeEnabled && s.rules.winCondition === "reach_score") {
     if (!(s.rules.scoreTarget > 0)) e.push("Reach Score needs a score target > 0.");
     if (collectibles < 1) e.push("Reach Score needs at least 1 collectible object to earn score.");
   }
@@ -1150,6 +2057,8 @@ function Studio() {
         const raw: unknown = JSON.parse(saved);
         const s = normalize(raw);
         if (s) { setScene(s); setSel(null);
+          const declared = sceneLobbySize(s);
+          if (declared !== null) setLobbySize(declared);
           if (rawVersion(raw) !== 4) setNotice("Migrated saved v3 scene to v4 in memory — deploy sends version 4.");
           return; }
       } catch { /* fall through to published scene */ }
@@ -1160,6 +2069,8 @@ function Studio() {
       const raw = d.scene ?? d;
       const s = normalize(raw);
       setScene(s ?? template()); setSel(null);
+      const declared = s ? sceneLobbySize(s) : null;
+      if (declared !== null) setLobbySize(declared);
       setNotice(s ? (rawVersion(raw) === 4 ? "Loaded published v4 scene."
           : "Loaded published v3 scene, migrated to v4 in memory — deploy sends version 4.")
         : "No published 3D scene — started from template.");
@@ -1421,19 +2332,19 @@ function Studio() {
                 ctx.beginPath(); ctx.arc(c.sx + rx * 0.55, c.sy, 3.5, 0, 7); ctx.fill();
               }
               break; }
-            case "plot": {
+            case "cell": {
               hit = cuboid(x, y, z, o.sx, o.sy, o.sz, rotY, o.color, o.texture, selected);
               label(x, y + o.sy / 2 + 0.7, z, "🌱", "#bbf7d0");
               break; }
-            case "shop": case "market": case "barn": {
+            case "station": case "building": {
               hit = cuboid(x, y - o.sy * 0.12, z, o.sx, o.sy * 0.76, o.sz, rotY, o.color, o.texture, selected);
               const ridgeL = P(x - o.sx / 2, y + o.sy / 2, z), ridgeR = P(x + o.sx / 2, y + o.sy / 2, z);
               const eaveL = P(x - o.sx / 2, y + o.sy * 0.26, z + o.sz / 2);
               const eaveR = P(x + o.sx / 2, y + o.sy * 0.26, z + o.sz / 2);
               poly([ridgeL, ridgeR, eaveR, eaveL],
-                o.type === "barn" ? "#450a0a" : o.type === "shop" ? "#92400e" : "#14532d",
+                o.type === "building" ? "#450a0a" : o.role === "sell" ? "#14532d" : "#92400e",
                 selected ? "#22D3EE" : undefined);
-              label(x, y + o.sy / 2 + 1, z, `${ICONS[o.type]} ${o.type.toUpperCase()}`, "#fff");
+              label(x, y + o.sy / 2 + 1, z, `${ICONS[o.type]} ${(o.sign ?? o.type).toUpperCase()}`, "#fff");
               break; }
             default: // box
               hit = cuboid(x, y, z, o.sx, o.sy, o.sz, rotY, o.color, o.texture, selected);
@@ -1650,7 +2561,10 @@ function Studio() {
   const applyTemplate = (name: string) => {
     const make = TEMPLATES[name]; if (!make) return;
     if (!confirm(`Replace the current scene with the "${name}" template? (Undo can bring it back.)`)) return;
-    commit(make()); setSel(null);
+    const next = make();
+    commit(next); setSel(null);
+    const declared = sceneLobbySize(next);
+    if (declared !== null) setLobbySize(declared);
     camRef.current = { yaw: 0.6, pitch: 0.9, zoom: 14, cx: 0, cy: 60, tx: 0, tz: 10 };
     setNotice(`Template "${name}" loaded (scene format v4).`);
   };
@@ -1667,9 +2581,14 @@ function Studio() {
         characterSystem: { protected: true, characters: ["boy", "girl"],
           movement: "platform-controlled", animation: "platform-controlled" } };
       const out = serialize(scene);
-      if (out.farming) out.farming = { ...out.farming,
-        multiplayer: { enabled: true, ...out.farming.multiplayer,
-          maxPlayers: size } };
+      if (out.systems?.growGrid) out.systems = { ...out.systems,
+        growGrid: { ...out.systems.growGrid,
+          multiplayer: { enabled: true,
+            ...out.systems.growGrid.multiplayer, maxPlayers: size } } };
+      // Runtime program: sync the developer-chosen lobby size into
+      // runtime.multiplayer when the game declares it.
+      if (out.runtime?.multiplayer) out.runtime = { ...out.runtime,
+        multiplayer: { ...out.runtime.multiplayer, maxPlayers: size } };
       const r = await api.deployVersion(game.id, version, manifest, out, langMode === "visual"
         ? { language: "visual", graph: JSON.parse(visualGraph) }
         : { language: langMode, source: code });
@@ -1687,6 +2606,8 @@ function Studio() {
   const importJson = (f: File | undefined) => { if (!f) return;
     f.text().then((t) => { const raw: unknown = JSON.parse(t); const s = normalize(raw);
       if (s) { commit(s); setSel(null);
+        const declared = sceneLobbySize(s);
+        if (declared !== null) setLobbySize(declared);
         setNotice(rawVersion(raw) === 4 ? "Scene v4 imported." : "Scene imported and migrated to v4."); }
       else setError("Not a valid 3D scene JSON (format \"3d\", version ≤ 4)."); })
       .catch(() => setError("Could not read that file.")); };
@@ -1750,8 +2671,11 @@ function Studio() {
           {Object.keys(TEMPLATES).map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
         <button onClick={() => applyTemplate("Farm")}
-          title="Create a farming scene: 12 plots, shop, market, barn, 10 crops, Farm Coins">
+          title="Create a Farm game declaring the generic growGrid system: 12 cells, buy/sell stations, building, 10 item kinds, Farm Coins">
           🌾 Farming template</button>
+        <button onClick={() => applyTemplate("Runtime")}
+          title="Create a game declaring a generic scene.runtime program: entities/components, input actions, HUD elements, quest, dialogue, vehicle, projectile, economy, multiplayer and save">
+          ⚙️ Runtime template</button>
         <button onClick={addPlatform}>+ Platform</button>
         <button onClick={addCheckpoint}>+ Checkpoint</button>
         <button onClick={addTrigger}>⚡ + Trigger</button>
@@ -1937,30 +2861,63 @@ function Studio() {
             <label>Message<input value={selectedTrigger.message}
               onChange={(e) => editTrigger({ message: e.target.value })} /></label>
           </>}
-          {scene.farming && <>
-            <h3>🌾 Farming</h3>
-            <label className="check"><input type="checkbox" checked={scene.farming.enabled}
-              onChange={(e) => { const next = clone(scene);
-                if (next.farming) next.farming.enabled = e.target.checked;
-                editScene(next, "farming-enabled"); }} /> Farming enabled</label>
-            <label>Currency name<input value={scene.farming.currencyName}
-              onChange={(e) => { const next = clone(scene);
-                if (next.farming) next.farming.currencyName = e.target.value;
-                editScene(next, "farming-currency"); }} /></label>
-            <div className="grid">{numField("Starting coins", scene.farming.startingCoins,
-              (v) => { const next = clone(scene);
-                if (next.farming) next.farming.startingCoins = Math.min(100000, Math.max(0, Math.round(v) || 0));
-                editScene(next, "farming-starting"); }, 50)}</div>
-            <p className="muted">{scene.farming.plots.length} plots · shop at{" "}
-              {scene.farming.shop.x},{scene.farming.shop.z} · market at{" "}
-              {scene.farming.market.x},{scene.farming.market.z} ·{" "}
-              {scene.farming.crops.length} crops (
-              {scene.farming.crops.map((c) => c.name).join(", ")}).
-              Farming config is preserved on save/deploy; farming scenes need no finish gate.</p>
-          </>}
+          {scene.runtime && (() => {
+            const rt = scene.runtime;
+            const count = (v: unknown) => Array.isArray(v) ? v.length : 0;
+            return <>
+            <h3>⚙️ Runtime program</h3>
+            <p className="muted">scene.runtime v{rt.version}
+              {rt.enabled === false ? " (disabled)" : ""} is preserved on
+              save/export/deploy: {count(rt.entities)} entities,{" "}
+              {Object.keys(rt.prefabs ?? {}).length} prefabs,{" "}
+              {count(rt.inputActions)} input actions,{" "}
+              {count(rt.hud?.elements)} HUD elements,{" "}
+              {count(rt.quests)} quests, {count(rt.dialogues)} dialogues
+              {rt.multiplayer?.maxPlayers
+                ? `, lobby size ${rt.multiplayer.maxPlayers} (developer-chosen, synced on deploy)`
+                : ""}. Input actions bind game logic to engine controls
+              and HUD elements are game declarations — the controls
+              themselves and Boy/Girl movement/animation stay
+              engine/platform-controlled.</p>
+            </>;
+          })()}
+          {scene.systems?.growGrid && (() => {
+            const gg = scene.systems.growGrid;
+            const buy = stationPoint(gg.stations, ["shop", "primary", "buy"]);
+            const sell = stationPoint(gg.stations, ["market", "sell"]);
+            const editGG = (patch: Partial<GrowGridConfig>, what: string) => {
+              const next = clone(scene);
+              if (next.systems?.growGrid)
+                Object.assign(next.systems.growGrid, patch);
+              editScene(next, what);
+            };
+            return <>
+            <h3>🌾 GrowGrid system</h3>
+            <label className="check"><input type="checkbox" checked={gg.enabled}
+              onChange={(e) => editGG({ enabled: e.target.checked },
+                "growgrid-enabled")} /> GrowGrid enabled</label>
+            <label>Currency name<input value={gg.currencyName}
+              onChange={(e) => editGG({ currencyName: e.target.value },
+                "growgrid-currency")} /></label>
+            <div className="grid">{numField("Starting coins", gg.startingCoins,
+              (v) => editGG({ startingCoins:
+                Math.min(100000, Math.max(0, Math.round(v) || 0)) },
+                "growgrid-starting"), 50)}</div>
+            <p className="muted">{gg.cells.length} cells
+              {buy ? ` · buy station at ${buy.x},${buy.z}` : ""}
+              {sell ? ` · sell station at ${sell.x},${sell.z}` : ""} ·{" "}
+              {gg.itemKinds.length} item kinds (
+              {gg.itemKinds.map((c) => c.name).join(", ")}).
+              scene.systems.growGrid is preserved on save/export/deploy;
+              system scenes need no finish gate.</p>
+            </>;
+          })()}
           <h3>Game rules</h3>
           {selField("Win condition", scene.rules.winCondition,
-            ["finish", "collect_all", "reach_score"] as const,
+            (["finish", "collect_all", "reach_score"].includes(scene.rules.winCondition)
+              ? ["finish", "collect_all", "reach_score"]
+              : ["finish", "collect_all", "reach_score",
+                  scene.rules.winCondition]) as WinCondition[],
             (v) => editScene({ ...clone(scene), rules: { ...scene.rules, winCondition: v } }, "rules-win"))}
           <div className="grid">
             {numField("Lives", scene.rules.lives,
