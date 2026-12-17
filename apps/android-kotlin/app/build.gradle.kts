@@ -19,7 +19,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = 2
-        versionName = "0.2.0-phase7-vulkan-host"
+        versionName = "0.3.0-native-session"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
@@ -42,6 +42,15 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    // Protected Boy/Girl assets + engine control icons: single source
+    // in the Capacitor app's asset tree, bundled read-only here so
+    // the native host never carries a second copy that can drift.
+    sourceSets {
+        getByName("main") {
+            assets.srcDirs("src/main/assets", "../../android/www/assets")
+        }
     }
 
     externalNativeBuild {
