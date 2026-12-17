@@ -89,5 +89,42 @@ for (const name of ["GvBackground", "GvButton", "GvOutlineButton",
   check(`component ${name}`, common.includes(`fun ${name}`));
 }
 
+// Detail chips: compact sizing + length-proportional flex so
+// "Simulator"/"Multiplayer" fit one line in full (screenshot bug:
+// equal weights at 14sp/20dp padding ellipsized to "simu…"/"Multi…").
+check("detail chips compact 12sp/4dp",
+  common.includes("fontSize = 12.sp") &&
+  common.includes("horizontalPadding = 4.dp"));
+check("detail chips length-proportional weight",
+  common.includes("chipWeight(category)"));
+check("capacitor detailChips compact source",
+  cap.includes(".detailChips .chip{flex:1 1 0;min-width:0;padding:8px 4px;font-size:12px"));
+// Chip width proof at 360dp screen, 18dp page padding, 6dp gaps:
+// available 360-36-18=306dp; weights 9/11/7/6 (Simulator,
+// Multiplayer, Offline, v2.9.4) sum 33; 12sp bold ~7dp/char + 8dp
+// padding must fit each allocation.
+{
+  const avail = 360 - 36 - 18;
+  const labels = ["Simulator", "Multiplayer", "Offline", "v2.9.4"];
+  const sum = labels.reduce((a, t) => a + Math.max(5, t.length), 0);
+  for (const t of labels) {
+    const alloc = (avail * Math.max(5, t.length)) / sum;
+    check(`chip fits "${t}" (${alloc.toFixed(0)}dp)`,
+      alloc >= t.length * 7 + 8);
+  }
+}
+
+// Hero art: thumbnail with bundled fallback, never blank gradient
+// (FarmVerse/Egg Heist publish no thumbnail_url).
+check("GameHeroArt component", common.includes("fun GameHeroArt"));
+check("hero fallback welcome art",
+  common.includes('AssetImage("welcome.webp", game.title'));
+check("remote image fallback param",
+  common.includes("fallback: (@Composable () -> Unit)?"));
+check("detail hero uses GameHeroArt",
+  detail.includes("GameHeroArt(game, Modifier.fillMaxSize())"));
+check("featured hero uses GameHeroArt",
+  common.includes("GameHeroArt(game, Modifier.fillMaxSize())"));
+
 if (failures) process.exit(1);
 console.log("check-native-design: all pass");
