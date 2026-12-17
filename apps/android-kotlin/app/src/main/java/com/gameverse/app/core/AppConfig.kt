@@ -10,4 +10,14 @@ object AppConfig {
     const val API_BASE_URL = "https://gameverse-api.vid0.workers.dev"
     const val APP_VERSION = "0.2.0-phase7-vulkan-host"
     const val DEEP_LINK_SCHEME = "gameverse"
+
+    /**
+     * Package authenticity trust anchor. Production Ed25519 public keys
+     * (raw 32-byte keys, 64 hex chars) are pinned here at release time.
+     * Empty is intentional until the owner provisions the signing key:
+     * with [REQUIRE_PACKAGE_SIGNATURE] true, downloads fail closed rather
+     * than trusting a server-advertised key. Never put a private key here.
+     */
+    val PINNED_PACKAGE_PUBLIC_KEYS_HEX: Set<String> = emptySet()
+    const val REQUIRE_PACKAGE_SIGNATURE = true
 }
