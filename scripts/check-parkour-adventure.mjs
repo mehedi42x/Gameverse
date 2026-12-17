@@ -6,7 +6,7 @@ const scene = JSON.parse(readFileSync(
   new URL("../games/parkour-adventure/scene.json", import.meta.url), "utf8"));
 const assert = (c, m) => { if (!c) throw new Error(m); };
 
-assert(html.includes('"2026-12-17 parkour-v12"'), "build stamp");
+assert(html.includes('"2026-12-17 area-stream"'), "build stamp");
 assert(scene.format === "3d" && scene.version === 4, "scene v4");
 assert(scene.platforms.length >= 900 && scene.platforms.length <= 5000,
   "platform count " + scene.platforms.length);
@@ -132,10 +132,10 @@ console.log("parkour v1.1 guards OK: rails", rails.length);
 // must stay; no whole-scene cap may come back.
 assert(!html.includes("STATIC_MAX_FLOATS"),
   "no whole-scene static cap (objects skipped)");
-for (const needle of ["function finalizeRange(range)",
-    "range.buf = gl.createBuffer()",
-    "it.cellDist = dx * dx + dz * dz",
-    "Progressive draw: cells already uploaded",
+for (const needle of ["function gvStreamRadii()",
+    "function finalizeSub(cell)",
+    "Near area (64 m) always completes",
+    "Unload far cells/groups",
     "gl.bindBuffer(gl.ARRAY_BUFFER, rc.buf)"])
   assert(html.includes(needle), "per-cell chunk fix: " + needle);
 console.log("parkour chunk-cap regression guards OK");
