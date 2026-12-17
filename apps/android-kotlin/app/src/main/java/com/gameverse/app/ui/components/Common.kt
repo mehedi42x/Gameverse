@@ -842,7 +842,7 @@ fun GvRow(
 
 /** Purple switch matching .switch. */
 @Composable
-fun GvSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, enabled: Boolean = true) {
+fun GvSwitch(checked: Boolean, enabled: Boolean = true, onCheckedChange: (Boolean) -> Unit) {
     Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,
