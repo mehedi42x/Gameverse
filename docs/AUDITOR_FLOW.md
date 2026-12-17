@@ -99,7 +99,7 @@ POST https://api.github.com/repos/mehedi42x/GameVerse-Auditor/actions/workflows/
 { "ref": "main",
   "inputs": { "source_url": "https://…/source.zip?sig=…",
               "job_id": "<gameverse audit job id>",
-              "callback_url": "https://…/api/auditor/callback" } }
+              "callback_url": "https://…/api/audit/callback" } }
 ```
 
 Inputs: `source_url` (required, https archive), `job_id` (required),
@@ -195,9 +195,48 @@ no cancel-in-progress).
 }
 ```
 
-Backend must verify `x-auditor-secret` (constant-time compare), match
-`job_id` to a pending audit job, and treat the payload as untrusted
-input (finding titles/paths come from developer source).
+Backend verifies the callback (HMAC `x-auditor-signature` +
+`x-auditor-timestamp` when present, else legacy `x-auditor-secret`,
+constant-time compare, replay nonce/fingerprint claims), matches
+`job_id` to an audit job, and treats the payload as untrusted input
+(finding titles/paths come from developer source). Terminal jobs are
+immutable: a late callback with a different status is ignored, so a
+completed PASS can never be downgraded after the fact.
+
+## Publish gate (migration 0022)
+
+The auditor is no longer advisory for new versions:
+
+1. Developer deploys a version (`in_review`), then submits source for
+   audit **bound to that version** (`versionId` in the submit body;
+   Studio has a version selector). The backend snapshots the version
+   content hash (SHA-256 of stored `scene_json`) on the audit job.
+   Unbound submissions stay advisory and cannot publish anything.
+2. The callback verdict is persisted (`audit_reports.verdict`) and
+   server-recomputed: PASS is downgraded to FAIL with critical/high
+   findings, to INCOMPLETE with skipped/failed tools, and running
+   callbacks carry no verdict.
+3. `POST /api/developer/games/:id/publish` for a never-published
+   version requires a completed PASS audit bound to that version +
+   hash (else `409 audit_pass_required`) and only queues a
+   `publish_reviews` row (`202 pending_admin_approval`) — it does not
+   publish. Re-requests return the same pending review.
+4. Admin queue: `GET /api/admin/publish-reviews`, detail with the
+   audit report, `POST .../:id/approve` (re-validates game/version
+   state, content hash, bound PASS audit, C scan and asset refs, then
+   publishes atomically) and `POST .../:id/reject` with a note the
+   developer reads via `GET /api/developer/games/:id/publish-reviews`
+   and a notification. Admins can also read any audit job/report via
+   `GET /api/admin/audit-jobs[/:jobId]`; developers read only their own.
+5. Versions already published/superseded (approved through the gate
+   or live before it) keep owner republish/rollback with hash
+   re-check. Admin takedown/restore is unchanged.
+6. Rollout: apply migration 0022 **before** deploying the Worker with
+   the gate. Without it, new-version publish requests fail closed
+   (`503`, nothing published) and version-bound audit submits are
+   refused; already-published games keep serving. An admin who is
+   also the developer can approve their own game (the platform owner
+   is both); the approval is audit-logged as self-approval.
 
 ## Local use / tests
 
