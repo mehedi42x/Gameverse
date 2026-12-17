@@ -78,6 +78,13 @@ class AppState(
     private var token: String? = null
     val isSignedIn: Boolean get() = token != null && user != null
 
+    /**
+     * Set by MainActivity: opens the landscape native host
+     * (GameActivity) after a launch request is accepted natively.
+     * (packagePath, entryScene, character, title)
+     */
+    var onLaunchGame: ((String, String, String, String) -> Unit)? = null
+
     fun start(deepLinkGameId: String? = null) {
         token = tokenStore.load()
         refreshGames()
@@ -347,9 +354,9 @@ class AppState(
     /**
      * Play flow, mirroring the Capacitor app: check for an update on
      * (re-)entry, download the published package with progress, verify its
-     * hash, record the install, then hand off to the native runtime.
-     * The runtime bridge is still a stub, so the final step reports that
-     * honestly instead of pretending the game started.
+     * hash, record the install, then hand off to the native host
+     * (GameActivity). Package scene loading is not wired yet, so the
+     * host shows its MVP scene and says so.
      */
     fun playGame(game: Game) {
         val current = token ?: run { openAuth(); return }
@@ -429,13 +436,39 @@ class AppState(
     private fun launchNative(game: Game, packagePath: String, entryScene: String) {
         val character = user?.characterType ?: "boy"
         val launched = NativeRuntime.launchGame(packagePath, entryScene, character)
-        message = if (launched) {
-            "Starting ${game.title}…"
-        } else {
-            "${game.title} downloaded and verified. Native runtime is not " +
-                "bundled yet (${NativeRuntime.version()}), so gameplay " +
-                "cannot start in this build."
+        val opener = onLaunchGame
+        message = when {
+            launched && opener != null -> {
+                opener(packagePath, entryScene, character, game.title)
+                // Honest: the host opens, but package scene loading is
+                // not wired yet, so the MVP scene renders for now.
+                "Opening native host for ${game.title} — package scene " +
+                    "loading is not wired yet, MVP scene will show."
+            }
+            launched ->
+                "${game.title} verified, but no host opener is wired."
+            else ->
+                "${game.title} downloaded and verified. Native host " +
+                    "rejected the launch (${NativeRuntime.version()})."
         }
+    }
+
+    /**
+     * Settings entry to verify the native host (Vulkan surface, input,
+     * AAudio) without a downloaded game. Same honest MVP scene.
+     */
+    fun openNativeHostTest() {
+        val character = user?.characterType ?: "boy"
+        if (!NativeRuntime.launchGame("", "", character)) {
+            message = "Native host unavailable (${NativeRuntime.version()})"
+            return
+        }
+        val opener = onLaunchGame
+        if (opener == null) {
+            message = "Native host opener is not wired."
+            return
+        }
+        opener("", "", character, "Native host test")
     }
 
     private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
