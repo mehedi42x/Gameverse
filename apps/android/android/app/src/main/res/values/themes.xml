@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Splash/launcher theme. The generated Capacitor project supplies the
-         AppCompat parent; adjust the parent if the generated theme differs. -->
-    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="android:windowBackground">@color/gv_background</item>
-        <item name="android:statusBarColor">@color/gv_background</item>
-    </style>
-</resources>

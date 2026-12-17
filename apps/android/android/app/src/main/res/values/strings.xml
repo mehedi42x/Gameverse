@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">GameVerse</string>
-    <string name="title_activity_main">GameVerse</string>
-    <string name="package_name">com.gameverse.app</string>
-    <string name="custom_url_scheme">gameverse</string>
-</resources>
