@@ -7,7 +7,10 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.KeyFactory
 import java.security.MessageDigest
+import java.security.Signature
+import java.security.spec.X509EncodedKeySpec
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -86,6 +89,7 @@ class HttpGameDownloadManager(
             if (signature != null && !HEX_64.matches(signature)) {
                 return DownloadResult.Failure("Package signature malformed — download refused")
             }
+            verifyManifestSignature(manifest)?.let { return DownloadResult.Failure(it) }
             val alreadyHave = if (partFile.exists()) partFile.length() else 0L
             val url = resolveDownloadUrl(manifest.downloadUrl)
                 ?: return DownloadResult.Failure("Package download URL is not trusted")
@@ -184,6 +188,15 @@ class HttpGameDownloadManager(
             } else {
                 signatureFile.delete()
             }
+            val edFile = File(gameDir, "signature-ed25519.txt")
+            if (manifest.signatureEd25519 != null && manifest.signaturePublicKeyHex != null) {
+                edFile.writeText(
+                    manifest.signaturePublicKeyHex.lowercase() + "\n" +
+                        manifest.signatureEd25519.lowercase(),
+                )
+            } else {
+                edFile.delete()
+            }
             DownloadResult.Success(finalFile, manifest.packageVersion, finalFile.length())
         } catch (e: Exception) {
             // .part file is kept so the next attempt resumes via Range.
@@ -219,6 +232,61 @@ class HttpGameDownloadManager(
     override fun deleteLocalPackage(gameId: String) {
         File(rootDir, sanitize(gameId)).deleteRecursively()
     }
+
+    /**
+     * Fail-closed Ed25519 gate, mirroring native cloud policy and backend
+     * package-verify.ts (signature over lowercase content-hash hex).
+     * Returns an error message, or null when acceptable. A server-advertised
+     * key is trusted only when pinned in AppConfig; empty pinning in
+     * required mode refuses every package until the owner provisions a key.
+     */
+    private fun verifyManifestSignature(manifest: PackageManifest): String? {
+        val sig = manifest.signatureEd25519
+        val key = manifest.signaturePublicKeyHex
+        if (sig == null && key == null) {
+            return if (AppConfig.REQUIRE_PACKAGE_SIGNATURE) {
+                "Package signature required — download refused"
+            } else {
+                null
+            }
+        }
+        if (sig == null || key == null || !HEX_128.matches(sig) || !HEX_64.matches(key)) {
+            return "Package Ed25519 signature malformed — download refused"
+        }
+        val pinned = AppConfig.PINNED_PACKAGE_PUBLIC_KEYS_HEX
+            .map { it.lowercase() }.toSet()
+        if (key.lowercase() !in pinned) {
+            return "Package signing key is not pinned — download refused"
+        }
+        val hash = manifest.contentHash?.lowercase()
+            ?: return "Package has no verifiable content hash — download refused"
+        if (!HEX_64.matches(hash)) {
+            return "Package has no verifiable content hash — download refused"
+        }
+        return try {
+            // Raw 32-byte Ed25519 key -> X.509 SubjectPublicKeyInfo prefix.
+            val spki = hexToBytes("302a300506032b6570032100") + hexToBytes(key)
+            val publicKey = KeyFactory.getInstance("Ed25519")
+                .generatePublic(X509EncodedKeySpec(spki))
+            val verifier = Signature.getInstance("Ed25519")
+            verifier.initVerify(publicKey)
+            verifier.update(hash.toByteArray(Charsets.UTF_8))
+            if (verifier.verify(hexToBytes(sig))) {
+                null
+            } else {
+                "Package Ed25519 signature invalid — download refused"
+            }
+        } catch (e: Exception) {
+            // Unsupported algorithm (older Android) or bad key/signature:
+            // fail closed, never fall back to hash-only in required mode.
+            "Package signature could not be verified — download refused"
+        }
+    }
+
+    private fun hexToBytes(hex: String): ByteArray =
+        ByteArray(hex.length / 2) { i ->
+            hex.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+        }
 
     private fun sha256Hex(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -264,5 +332,6 @@ class HttpGameDownloadManager(
 
     private companion object {
         val HEX_64 = Regex("[0-9a-fA-F]{64}")
+        val HEX_128 = Regex("[0-9a-fA-F]{128}")
     }
 }
