@@ -501,10 +501,13 @@ const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 // ---------------------------------------------------------------------------
 // Scene format v4 (backward compatible with v3). A v4 scene is
 // { format: "3d", version: 4, spawn, platforms, checkpoints, finish?,
-//   voidY, bounds?, sky?, objects?, triggers?, rules?, farming? }
-// — see docs/game-development.md.
+//   voidY, bounds?, sky?, objects?, triggers?, rules?, systems? }
+// Game concepts are declared through generic scene.systems
+// (growGrid/carryQuest), never as bespoke platform fields; the legacy
+// scene.farming/eggsteal spellings are accepted as aliases and
+// normalized to scene.systems on deploy — see validateSceneSystems.
 // v3 (format "3d", version 3 or absent) and legacy 2D scenes keep working
-// unchanged. The v4 fields (objects/triggers/sky/rules/farming) are validated
+// unchanged. The v4 fields (objects/triggers/sky/rules/systems) are validated
 // whenever present, whatever the declared version, so a malformed or
 // protected payload can never slip through by omitting `version`.
 // ---------------------------------------------------------------------------
@@ -513,7 +516,10 @@ export const MAX_SCENE_TRIGGERS = 200;
 export const SCENE_OBJECT_TYPES = [
   "box", "sphere", "cylinder", "cone", "tree", "house", "rock",
   "coin", "star", "npc", "enemy", "door", "sign",
-  // Farming (scene.farming): crop plot, seed shop, produce market, barn.
+  // Generic declarative-system building blocks: growGrid cell, station
+  // (buy/sell/... by declared role), building. Legacy plot/shop/market/
+  // barn stay accepted on deploy and normalize to cell/station/building.
+  "cell", "station", "building",
   "plot", "shop", "market", "barn",
   // Parkour / platformer building blocks (generic, game-declared):
   // floating island, spike hazard, swinging hammer, crystal, cloud,
@@ -566,6 +572,7 @@ const normalizeKey = (k: string) => k.toLowerCase().replace(/[_-]/g, "");
  */
 const CONTROL_KEYS = new Set([
   "controls", "control", "hud", "joystick", "buttons", "button", "input",
+  "camera",
   "hudcontrols", "hudlayout", "controlbuttons", "controlscheme",
   "touchcontrols", "mobilecontrols", "uicontrols", "buttonlayout",
   "joystickbutton", "jumpbutton", "camerabutton", "cameracontrols",
@@ -587,27 +594,109 @@ function isBenignCharacterSystem(v: unknown): boolean {
     .every((k) => v[k] === undefined || v[k] === "platform-controlled");
 }
 
+/**
+ * scene.runtime is a generic declarative game program (OS-like): the app
+ * knows no genre/rules, it only runs the declarations. Runtime entities
+ * (NPCs, enemies, vehicles, props) may therefore declare their own
+ * animation/speed/model/rig/movement/controller/jump/gravity inside
+ * components, inputActions may bind game logic to engine control events
+ * (context/jump/sit/lie/run/joystick/camera), and runtime.hud may declare
+ * game HUD elements. None of that may touch the protected Boy/Girl
+ * player: runtime.player may declare health/stamina/inventory/
+ * currencies/tags only, an entity identified as the player/protected
+ * character gets no overrides either, character-identity keys stay
+ * rejected everywhere in runtime, and top-level (scene or runtime)
+ * controls/hud/input/buttons/joystick/camera remain engine-controlled.
+ */
+const RUNTIME_CHARACTER_IDENTITY_KEYS = new Set([
+  "character", "characters", "playercharacter", "playermodel", "boy",
+  "girl", "avatar", "charactercontroller",
+]);
+const RUNTIME_PROTECTED_TARGET_IDS = new Set([
+  "player", "boy", "girl", "character", "avatar", "playercharacter",
+  "protectedcharacter", "protected",
+]);
+/** True when a runtime entity/prefab record identifies itself as the
+ *  protected player character (id/name/key or a player/boy/girl tag). */
+function isProtectedRuntimeEntity(
+  rec: Record<string, unknown>, keyHint?: string,
+): boolean {
+  const ids = [rec.id, rec.name, keyHint];
+  if (ids.some((v) => typeof v === "string"
+    && RUNTIME_PROTECTED_TARGET_IDS.has(normalizeKey(v)))) return true;
+  return Array.isArray(rec.tags) && rec.tags.some((t) => typeof t === "string"
+    && RUNTIME_PROTECTED_TARGET_IDS.has(normalizeKey(t)));
+}
+
 function findProtectedField(
   root: unknown, rootName: string, allowObjectAnimation: boolean,
 ): string | null {
-  const walk = (value: unknown, path: string, segments: (string | number)[]): string | null => {
+  const walk = (value: unknown, path: string,
+      segments: (string | number)[],
+      protectedEntity = false): string | null => {
     if (Array.isArray(value)) {
       for (const [i, item] of value.entries()) {
-        const err = walk(item, `${path}[${i}]`, [...segments, i]);
+        const err = walk(item, `${path}[${i}]`, [...segments, i],
+          protectedEntity);
         if (err) return err;
       }
       return null;
     }
     if (!isRecord(value)) return null;
+    // Entering a runtime entity/prefab that claims to be the player:
+    // everything under it is treated as protected-character territory.
+    let childProtectedEntity = protectedEntity;
+    if (allowObjectAnimation && segments[0] === "runtime"
+      && ((segments[1] === "entities" && segments.length === 3
+          && typeof segments[2] === "number")
+        || (segments[1] === "prefabs" && segments.length === 3
+          && typeof segments[2] === "string"))) {
+      childProtectedEntity = protectedEntity
+        || isProtectedRuntimeEntity(value,
+          typeof segments[2] === "string" ? segments[2] : undefined);
+    }
     for (const [key, v] of Object.entries(value)) {
       const norm = normalizeKey(key);
       const childPath = `${path}.${key}`;
       const childSegments = [...segments, key];
+      const isSystemDeclMap = (norm === "labels" || norm === "legacystatekeys")
+        && ((segments[0] === "systems"
+            && (segments[1] === "growGrid" || segments[1] === "carryQuest")
+            && segments.length === 2)
+          || ((segments[0] === "farming" || segments[0] === "eggsteal")
+            && segments.length === 1));
+      if (isSystemDeclMap) continue; // validated as declarative data below
+      const inRuntime = allowObjectAnimation && segments[0] === "runtime";
+      const runtimeSection = inRuntime ? segments[1] : undefined;
+      const inRuntimePlayer = inRuntime && runtimeSection === "player";
       if (CONTROL_KEYS.has(norm)) {
-        return `${childPath} is protected: game controls are completely `
-          + "engine-controlled; developers cannot change, remove or replace "
-          + "the joystick, jump, camera, chat or settings buttons or any "
-          + "other HUD control. Remove this field.";
+        // Declarative runtime bindings are not control overrides:
+        // runtime.hud declares game HUD elements, and
+        // runtime.inputActions[i].control names the engine control whose
+        // event runs game instructions. A hud/camera field inside a
+        // runtime instruction is likewise just an instruction operand.
+        const isRuntimeHudDecl = inRuntime && segments.length === 1
+          && norm === "hud";
+        const isRuntimeInputControl = inRuntime
+          && runtimeSection === "inputActions" && segments.length === 3
+          && typeof segments[2] === "number" && norm === "control";
+        const isRuntimeInstructionOperand = inRuntime
+          && !inRuntimePlayer && !childProtectedEntity
+          && (norm === "hud" || norm === "camera")
+          && (runtimeSection === "events"
+            || runtimeSection === "inputActions"
+            || runtimeSection === "quests"
+            || runtimeSection === "dialogues"
+            || ((runtimeSection === "entities"
+                || runtimeSection === "prefabs")
+              && segments.includes("components")));
+        if (!isRuntimeHudDecl && !isRuntimeInputControl
+          && !isRuntimeInstructionOperand) {
+          return `${childPath} is protected: game controls are completely `
+            + "engine-controlled; developers cannot change, remove or replace "
+            + "the joystick, jump, camera, chat or settings buttons or any "
+            + "other HUD control. Remove this field.";
+        }
       }
       if (norm === "charactersystem") {
         if (isBenignCharacterSystem(v)) continue; // restates platform control
@@ -624,12 +713,29 @@ function findProtectedField(
         && segments.length === 3 && segments[0] === "objects"
         && typeof segments[1] === "number" && segments[2] === "animation"
         && norm === "speed";
-      if (PROTECTED_KEYS.has(norm) && !isObjectAnimation && !isObjectAnimationSpeed) {
+      // Runtime declarations for non-player entities/prefabs, game
+      // variables/formulas and instruction operands may use protected
+      // vocabulary (entity animation/speed/model/...). Direct runtime.*
+      // overrides, runtime.player.*, player-identified entities and
+      // character-identity keys are never allowed.
+      const isRuntimeDecl = inRuntime && !inRuntimePlayer
+        && !childProtectedEntity && segments.length >= 2
+        && !RUNTIME_CHARACTER_IDENTITY_KEYS.has(norm)
+        && (runtimeSection === "variables"
+          || runtimeSection === "formulas"
+          || runtimeSection === "entities"
+          || runtimeSection === "prefabs"
+          || runtimeSection === "events"
+          || runtimeSection === "inputActions"
+          || runtimeSection === "quests"
+          || runtimeSection === "dialogues");
+      if (PROTECTED_KEYS.has(norm) && !isObjectAnimation
+        && !isObjectAnimationSpeed && !isRuntimeDecl) {
         return `${childPath} is protected: Boy/Girl model, rig, movement, `
           + "animation, speed, jump and gravity are platform-controlled and "
           + "cannot be changed by a game. Remove this field.";
       }
-      const err = walk(v, childPath, childSegments);
+      const err = walk(v, childPath, childSegments, childProtectedEntity);
       if (err) return err;
     }
     return null;
@@ -710,6 +816,23 @@ function validateSceneObjects(objects: unknown): string | null {
     }
     if (o.climb !== undefined && typeof o.climb !== "boolean") {
       return `${at}.climb must be a boolean`;
+    }
+    // Game-declared presentation/role fields (generic cell/station/
+    // building objects): sign text, paint/accent colours, goods list,
+    // role (buy/sell/...) and visual variant. Declarative only, capped,
+    // no HTML — the game declares them, the platform just carries them.
+    for (const field of ["sign", "paint", "accent", "role", "visual"] as const) {
+      const v = o[field];
+      if (v !== undefined && (typeof v !== "string" || v.length < 1
+        || v.length > 96 || /[<>\u0000-\u001f\u007f]/.test(v))) {
+        return `${at}.${field} must be a string of 1-96 characters, no HTML`;
+      }
+    }
+    if (o.goods !== undefined && (!Array.isArray(o.goods)
+      || o.goods.length > 64
+      || o.goods.some((g) => typeof g !== "string" || g.length < 1
+        || g.length > 64 || /[<>\u0000-\u001f\u007f]/.test(g)))) {
+      return `${at}.goods must be an array of at most 64 item ids, no HTML`;
     }
     if (o.animation !== undefined) {
       if (!isRecord(o.animation)) return `${at}.animation must be an object`;
@@ -810,13 +933,26 @@ function validateSceneSky(sky: unknown): string | null {
 }
 
 /** Validate scene.rules (v4): win condition, lives, timer, score target. */
-function validateSceneRules(rules: unknown): string | null {
+function validateSceneRules(rules: unknown, hasRuntime = false): string | null {
   if (rules === undefined) return null;
   if (!isRecord(rules)) return "scene.rules must be an object";
+  // With a scene.runtime program the game declares its own win
+  // condition (rounds, waves, laps, open-ended, ...) and win/lose
+  // instructions decide the outcome; without one the legacy enum holds.
   if (rules.winCondition !== undefined
     && (typeof rules.winCondition !== "string"
-      || !(SCENE_WIN_CONDITIONS as readonly string[]).includes(rules.winCondition))) {
-    return `scene.rules.winCondition must be one of: ${SCENE_WIN_CONDITIONS.join(", ")}`;
+      || (hasRuntime
+        ? !/^[a-z][a-z0-9_-]{0,31}$/.test(rules.winCondition)
+        : !(SCENE_WIN_CONDITIONS as readonly string[])
+            .includes(rules.winCondition)))) {
+    return hasRuntime
+      ? "scene.rules.winCondition must be a declared condition id of 1-32 characters"
+      : `scene.rules.winCondition must be one of: ${SCENE_WIN_CONDITIONS.join(", ")}`;
+  }
+  if (rules.fallRespawn !== undefined
+    && (typeof rules.fallRespawn !== "string"
+      || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(rules.fallRespawn))) {
+    return "scene.rules.fallRespawn must be a respawn id of 1-64 characters";
   }
   if (rules.lives !== undefined
     && (typeof rules.lives !== "number" || !Number.isInteger(rules.lives)
@@ -835,173 +971,1943 @@ function validateSceneRules(rules: unknown): string | null {
 }
 
 /**
- * Validate scene.farming (v4): a farm game's own in-game economy —
- *   { enabled, currencyName, startingCoins,
- *     plots: [{id, x, y, z}], shop: {x, y, z}, market: {x, y, z},
- *     crops: [{id, name, seedPrice, sellPrice, growthSec, yield,
- *              color, unlockLevel}] }
- * This is game-local currency data only (not GV Coin / real money): the
- * platform never mints it. Plot/shop/market coordinates are interaction
- * points in the world (matching plot/shop/market objects carry the
- * visuals). Protected/control keys are rejected before this runs by
- * findProtectedField, so crop fields must not use protected names
- * (speed, jump, gravity, controls, hud, ...).
+ * Generic declarative game systems (scene.systems) — architecture rule:
+ * game concepts (a farm, an egg-steal game, ...) must NOT live in the
+ * platform app/backend as bespoke scene fields. A game declares its
+ * concept through one of the generic systems below and the platform
+ * only validates/runs the generic mechanics:
+ *
+ *   scene.systems.growGrid  { enabled, legacySaveKey?, labels?,
+ *     currencyName, startingCoins, multiplayer?, parcels?, cells,
+ *     stations, itemKinds }
+ *     cells     = growable grid cells [{id,x,y,z,locked?,price?,
+ *                 land?/parcel?,localId?,group?,groupPrice?}]
+ *     stations  = {buy:{x,y,z},sell:{x,y,z},...} map OR
+ *                 [{id,role?,x,y,z,sign?,paint?,accent?,goods?,visual?}]
+ *     itemKinds = [{id,name,seedPrice|inputPrice,sellPrice|outputPrice,
+ *                 growthSec|durationSec,yield|outputYield,color,
+ *                 unlockLevel,shape?,premium?,tier?}]
+ *     parcels   = [{slot,x,z,boardId}] and/or unlock groups
+ *                 [{group,price,cellIds|plotIds}]
+ *     labels    = game-declared display strings (e.g. {owner:"Mehedi"})
+ *   scene.systems.carryQuest { enabled, legacySaveKey?, labels?,
+ *     currencyName, startingCoins, safeZone, zones, sources, agents,
+ *     variants, upgrades, reset? }
+ *     safeZone  = {x,y,z,r|radius}; sources = carryable spawn points
+ *     [{id,zone|zoneId,x,y,z}]; agents = patrolling chasers
+ *     [{id,zone|zoneId,archetype?,x,y,z,patrol,pace,vision,catchR}];
+ *     variants  = [{id,name,color,weight,speedPenalty,
+ *                 hatchSec|durationSec,sellValue|outputValue,
+ *                 petIncome|income}]; reset = {baseCost,growth}
+ *
+ * Nested declarations are flexible (extra game-declared fields such as
+ * shape/premium/archetype/sign/paint/accent/goods/role/visual survive)
+ * but strictly capped: bounded depth/keys/array sizes, bounded finite
+ * numbers, no HTML/control characters in strings. Protected Boy/Girl
+ * and engine-control keys are rejected anywhere in the scene before
+ * this runs (findProtectedField), including inside systems.
+ *
+ * Legacy alias: scene.farming -> systems.growGrid and
+ * scene.eggsteal -> systems.carryQuest are still ACCEPTED on deploy
+ * (already-published games keep working) and normalized to the generic
+ * form by normalizeSceneSystems before storage; error messages name
+ * the path the developer actually sent. The server-authoritative
+ * growGrid handler keeps its internal legacy storage/config shape
+ * (farm-authority.ts) behind /farm/... and the generic alias route
+ * /systems/growGrid/... — see growGridLegacySceneJson.
  */
+export const SCENE_SYSTEM_KEYS = ["growGrid", "carryQuest"] as const;
+export const GROW_GRID_KEYS = [
+  "enabled", "legacySaveKey", "legacyStateKeys", "ownerName", "labels",
+  "currencyName", "startingCoins",
+  "multiplayer", "parcels", "cells", "stations", "itemKinds",
+] as const;
+export const CARRY_QUEST_KEYS = [
+  "enabled", "legacySaveKey", "legacyStateKeys", "labels", "currencyName",
+  "startingCoins",
+  "safeZone", "zones", "sources", "agents", "variants", "upgrades", "reset",
+] as const;
+/** Back-compat caps (legacy names kept for existing importers/tests). */
 export const MAX_FARMING_PLOTS = 1000;
 export const MAX_FARMING_CROPS = 50;
-function validateSceneFarming(farming: unknown): string | null {
-  if (farming === undefined) return null;
-  if (!isRecord(farming)) return "scene.farming must be an object";
-  const f = farming;
-  if (typeof f.enabled !== "boolean") {
-    return "scene.farming.enabled must be a boolean";
+export const MAX_GROW_GRID_CELLS = MAX_FARMING_PLOTS;
+export const MAX_GROW_GRID_ITEM_KINDS = MAX_FARMING_CROPS;
+
+const SYS_HTML_RE = /[<>\u0000-\u001f\u007f]/;
+const sysStr = (v: unknown, max: number): v is string =>
+  typeof v === "string" && v.length >= 1 && v.length <= max
+  && !SYS_HTML_RE.test(v);
+const sysId = (v: unknown): boolean =>
+  sysStr(v, 64) || (typeof v === "number" && Number.isInteger(v));
+const sysCoord = (v: Record<string, unknown>, at: string): string | null => {
+  for (const axis of ["x", "y", "z"] as const) {
+    if (!isNum(v[axis]) || !bounded(v[axis], 1e6)) {
+      return `${at}.${axis} must be a finite number within ±1000000`;
+    }
   }
-  if (typeof f.currencyName !== "string"
-    || f.currencyName.length < 1 || f.currencyName.length > 32) {
-    return "scene.farming.currencyName must be a string of 1-32 characters";
+  return null;
+};
+const sysInt = (v: unknown, min: number, max: number): boolean =>
+  typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+
+/** Strict cap check for flexible nested game declarations. */
+function validateDeclarative(v: unknown, at: string, depth: number,
+    budget: { nodes: number }): string | null {
+  if (--budget.nodes < 0) return `${at} is too large (declaration cap)`;
+  if (v === null || typeof v === "boolean") return null;
+  if (typeof v === "number") {
+    return Number.isFinite(v) && Math.abs(v) <= 1e9
+      ? null : `${at} must be a finite number within ±1000000000`;
   }
-  if (f.ownerName !== undefined
-    && (typeof f.ownerName !== "string" || f.ownerName.length < 1
-      || f.ownerName.length > 64)) {
-    return "scene.farming.ownerName must be a string of 1-64 characters";
+  if (typeof v === "string") {
+    return v.length <= 256 && !SYS_HTML_RE.test(v)
+      ? null : `${at} must be a string of at most 256 characters, no HTML`;
   }
-  if (typeof f.startingCoins !== "number" || !Number.isInteger(f.startingCoins)
-    || f.startingCoins < 0 || f.startingCoins > 100000) {
-    return "scene.farming.startingCoins must be an integer between 0 and 100000";
-  }
-  const coordErr = (v: Record<string, unknown>, at: string): string | null => {
-    for (const axis of ["x", "y", "z"] as const) {
-      if (!isNum(v[axis]) || !bounded(v[axis], 1e6)) {
-        return `${at}.${axis} must be a finite number within ±1000000`;
-      }
+  if (depth <= 0) return `${at} is nested too deeply (max 6 levels)`;
+  if (Array.isArray(v)) {
+    if (v.length > 1000) return `${at} must be an array of at most 1000`;
+    for (const [i, item] of v.entries()) {
+      const err = validateDeclarative(item, `${at}[${i}]`, depth - 1, budget);
+      if (err) return err;
     }
     return null;
-  };
-  const idOk = (id: unknown): boolean =>
-    (typeof id === "string" && id.length >= 1 && id.length <= 64)
-    || (typeof id === "number" && Number.isInteger(id));
-
-  if (!Array.isArray(f.plots) || f.plots.length < 1
-    || f.plots.length > MAX_FARMING_PLOTS) {
-    return `scene.farming.plots must be an array of 1-${MAX_FARMING_PLOTS} plots`;
   }
-  const plotIds = new Set<string>();
-  for (const [i, raw] of f.plots.entries()) {
-    const at = `scene.farming.plots[${i}]`;
-    if (!isRecord(raw)) return `${at} must be an object`;
-    if (!idOk(raw.id)) return `${at}.id must be a string of 1-64 characters`;
-    const idKey = String(raw.id);
-    if (plotIds.has(idKey)) {
-      return `${at}.id "${idKey}" is duplicated; plot ids must be unique`;
+  if (isRecord(v)) {
+    const keys = Object.keys(v);
+    if (keys.length > 32) return `${at} must have at most 32 fields`;
+    for (const key of keys) {
+      if (!/^[A-Za-z][A-Za-z0-9_-]{0,47}$/.test(key)) {
+        return `${at}.${key} is not a valid declaration field name`;
+      }
+      const err = validateDeclarative(v[key], `${at}.${key}`, depth - 1, budget);
+      if (err) return err;
     }
-    plotIds.add(idKey);
-    const err = coordErr(raw, at);
+    return null;
+  }
+  return `${at} must be declarative JSON data`;
+}
+/** Flexible-extra check: validateDeclarative over fields not already
+ *  strictly checked (known fields are validated by the caller). */
+function validateExtras(rec: Record<string, unknown>, known: readonly string[],
+    at: string): string | null {
+  const budget = { nodes: 20000 };
+  for (const [key, v] of Object.entries(rec)) {
+    if (known.includes(key)) continue;
+    const err = validateDeclarative(v, `${at}.${key}`, 6, budget);
+    if (err) return err;
+  }
+  return null;
+}
+function validateSystemLabels(v: unknown, at: string): string | null {
+  if (v === undefined) return null;
+  if (!isRecord(v)) return `${at} must be an object of display declarations`;
+  const entries = Object.entries(v);
+  if (entries.length > 64) return `${at} must have at most 64 labels`;
+  // Values are game-declared display data: strings, or nested
+  // declarative structures (station labels, daily-task lists, tutorial
+  // steps, ...), strictly capped and HTML-free. Label NAMES may reuse
+  // concept words (input, hud, ...) — they name game concepts, they do
+  // not configure the engine, so the protected scan exempts this map.
+  const budget = { nodes: 20000 };
+  for (const [key, val] of entries) {
+    if (!/^[A-Za-z][A-Za-z0-9_-]{0,47}$/.test(key)) {
+      return `${at}.${key} is not a valid label name`;
+    }
+    const err = validateDeclarative(val, `${at}.${key}`, 6, budget);
+    if (err) return err;
+  }
+  return null;
+}
+function validateLegacyStateKeys(v: unknown, at: string): string | null {
+  if (v === undefined) return null;
+  if (!isRecord(v)) return `${at} must be an object mapping state keys`;
+  const entries = Object.entries(v);
+  if (entries.length > 32) return `${at} must have at most 32 mappings`;
+  for (const [key, val] of entries) {
+    if (!/^[A-Za-z][A-Za-z0-9_-]{0,47}$/.test(key) || !sysStr(val, 64)) {
+      return `${at}.${key} must map to a legacy state key of 1-64 characters`;
+    }
+  }
+  return null;
+}
+function validateSystemHead(g: Record<string, unknown>, at: string,
+    allowed: readonly string[]): string | null {
+  for (const key of Object.keys(g)) {
+    if (!allowed.includes(key)) {
+      return `${at}.${key} is not part of the generic system schema `
+        + `(allowed: ${allowed.join(", ")})`;
+    }
+  }
+  if (typeof g.enabled !== "boolean") return `${at}.enabled must be a boolean`;
+  if (g.legacySaveKey !== undefined
+    && !(typeof g.legacySaveKey === "string"
+      && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(g.legacySaveKey))) {
+    return `${at}.legacySaveKey must be a simple save key of 1-64 characters`;
+  }
+  const labelErr = validateSystemLabels(g.labels, `${at}.labels`);
+  if (labelErr) return labelErr;
+  const stateKeyErr = validateLegacyStateKeys(
+    g.legacyStateKeys, `${at}.legacyStateKeys`);
+  if (stateKeyErr) return stateKeyErr;
+  if (g.ownerName !== undefined && !sysStr(g.ownerName, 64)) {
+    return `${at}.ownerName must be a string of 1-64 characters, no HTML`;
+  }
+  if (!sysStr(g.currencyName, 32)) {
+    return `${at}.currencyName must be a string of 1-32 characters, no HTML`;
+  }
+  if (!sysInt(g.startingCoins, 0, 100000)) {
+    return `${at}.startingCoins must be an integer between 0 and 100000`;
+  }
+  return null;
+}
+
+interface GrowPaths {
+  root: string; cells: string; itemKinds: string; parcels: string;
+  multiplayer: string; station: (key: string) => string;
+}
+const GROW_PATHS: GrowPaths = {
+  root: "scene.systems.growGrid", cells: "scene.systems.growGrid.cells",
+  itemKinds: "scene.systems.growGrid.itemKinds",
+  parcels: "scene.systems.growGrid.parcels",
+  multiplayer: "scene.systems.growGrid.multiplayer",
+  station: (k) => `scene.systems.growGrid.stations.${k}`,
+};
+const LEGACY_GROW_PATHS: GrowPaths = {
+  root: "scene.farming", cells: "scene.farming.plots",
+  itemKinds: "scene.farming.crops", parcels: "scene.farming.lands",
+  multiplayer: "scene.farming.multiplayer",
+  station: (k) => `scene.farming.${k}`,
+};
+
+function validateGrowGrid(g: Record<string, unknown>, p: GrowPaths): string | null {
+  const head = validateSystemHead(g, p.root, GROW_GRID_KEYS);
+  if (head) return head;
+  // cells (legacy: plots)
+  if (!Array.isArray(g.cells) || g.cells.length < 1
+    || g.cells.length > MAX_GROW_GRID_CELLS) {
+    return `${p.cells} must be an array of 1-${MAX_GROW_GRID_CELLS} `
+      + (p === LEGACY_GROW_PATHS ? "plots" : "cells");
+  }
+  const cellIds = new Set<string>();
+  for (const [i, raw] of g.cells.entries()) {
+    const at = `${p.cells}[${i}]`;
+    if (!isRecord(raw)) return `${at} must be an object`;
+    if (!sysId(raw.id)) return `${at}.id must be a string of 1-64 characters`;
+    const idKey = String(raw.id);
+    if (cellIds.has(idKey)) {
+      return `${at}.id "${idKey}" is duplicated; cell ids must be unique`;
+    }
+    cellIds.add(idKey);
+    const err = sysCoord(raw, at);
     if (err) return err;
     if (raw.locked !== undefined && typeof raw.locked !== "boolean") {
       return `${at}.locked must be a boolean`;
     }
-    if (raw.price !== undefined
-      && (typeof raw.price !== "number" || !Number.isInteger(raw.price)
-        || raw.price < 0 || raw.price > 1000000000)) {
+    if (raw.price !== undefined && !sysInt(raw.price, 0, 1000000000)) {
       return `${at}.price must be an integer between 0 and 1000000000`;
     }
-    if (raw.land !== undefined
-      && (typeof raw.land !== "number" || !Number.isInteger(raw.land)
-        || raw.land < 0 || raw.land > PLATFORM.maxPlayersPerRoom - 1)) {
+    const parcel = raw.land ?? raw.parcel;
+    if (parcel !== undefined && !sysInt(parcel, 0, PLATFORM.maxPlayersPerRoom - 1)) {
       return `${at}.land must be an integer between 0 and ${PLATFORM.maxPlayersPerRoom - 1}`;
     }
-    if (raw.group !== undefined
-      && (typeof raw.group !== "number" || !Number.isInteger(raw.group)
-        || raw.group < 0 || raw.group > 20)) {
-      return `${at}.group must be an integer between 0 and 20`;
+    if (raw.group !== undefined && !sysInt(raw.group, 0, 99)) {
+      return `${at}.group must be an integer between 0 and 99`;
     }
-    if (raw.groupPrice !== undefined
-      && (typeof raw.groupPrice !== "number"
-        || !Number.isInteger(raw.groupPrice)
-        || raw.groupPrice < 0 || raw.groupPrice > 1000000000)) {
+    if (raw.groupPrice !== undefined && !sysInt(raw.groupPrice, 0, 1000000000)) {
       return `${at}.groupPrice must be an integer between 0 and 1000000000`;
     }
-    if (raw.localId !== undefined && !idOk(raw.localId)) {
+    if (raw.localId !== undefined && !sysId(raw.localId)) {
       return `${at}.localId must be a string of 1-64 characters`;
     }
+    const extra = validateExtras(raw,
+      ["id", "x", "y", "z", "locked", "price", "land", "parcel", "group",
+       "groupPrice", "localId"], at);
+    if (extra) return extra;
   }
-  if (f.multiplayer !== undefined) {
-    if (!isRecord(f.multiplayer)) return "scene.farming.multiplayer must be an object";
-    const mp = f.multiplayer;
+  // multiplayer (developer-chosen lobby size, never hardcoded)
+  if (g.multiplayer !== undefined) {
+    if (!isRecord(g.multiplayer)) return `${p.multiplayer} must be an object`;
+    const mp = g.multiplayer;
     if (typeof mp.enabled !== "boolean") {
-      return "scene.farming.multiplayer.enabled must be a boolean";
+      return `${p.multiplayer}.enabled must be a boolean`;
     }
-    for (const [key, max] of [["maxPlayers", PLATFORM.maxPlayersPerRoom], ["lands", PLATFORM.maxPlayersPerRoom],
-        ["plotsPerLand", 128]] as const) {
-      if (mp[key] !== undefined
-        && (typeof mp[key] !== "number" || !Number.isInteger(mp[key])
-          || (mp[key] as number) < 1 || (mp[key] as number) > max)) {
-        return `scene.farming.multiplayer.${key} must be an integer between 1 and ${max}`;
+    const mpNums: [unknown, string, number][] = [
+      [mp.maxPlayers, "maxPlayers", PLATFORM.maxPlayersPerRoom],
+      [mp.lands ?? mp.parcels, "lands", PLATFORM.maxPlayersPerRoom],
+      [mp.plotsPerLand ?? mp.cellsPerParcel, "plotsPerLand", 128],
+    ];
+    for (const [v, key, max] of mpNums) {
+      if (v !== undefined && !sysInt(v, 1, max)) {
+        return `${p.multiplayer}.${key} must be an integer between 1 and ${max}`;
+      }
+    }
+    const extra = validateExtras(mp,
+      ["enabled", "maxPlayers", "lands", "parcels", "plotsPerLand",
+       "cellsPerParcel"], p.multiplayer);
+    if (extra) return extra;
+  }
+  // parcels (legacy: lands) and/or unlock-group catalog entries
+  if (g.parcels !== undefined) {
+    if (!Array.isArray(g.parcels) || g.parcels.length > 128) {
+      return `${p.parcels} must be an array of at most 128 parcels`;
+    }
+    for (const [i, raw] of g.parcels.entries()) {
+      const at = `${p.parcels}[${i}]`;
+      if (!isRecord(raw)) return `${at} must be an object`;
+      if (raw.slot !== undefined && !sysInt(raw.slot, 0, PLATFORM.maxPlayersPerRoom - 1)) {
+        return `${at}.slot must be an integer between 0 and ${PLATFORM.maxPlayersPerRoom - 1}`;
+      }
+      for (const axis of ["x", "z"] as const) {
+        if (raw[axis] !== undefined
+          && (!isNum(raw[axis]) || !bounded(raw[axis], 1e6))) {
+          return `${at}.${axis} must be a finite number within ±1000000`;
+        }
+      }
+      if (raw.boardId !== undefined && !sysStr(raw.boardId, 64)) {
+        return `${at}.boardId must be a string of 1-64 characters, no HTML`;
+      }
+      if (raw.group !== undefined && !sysInt(raw.group, 0, 99)) {
+        return `${at}.group must be an integer between 0 and 99`;
+      }
+      if (raw.price !== undefined && !sysInt(raw.price, 0, 1000000000)) {
+        return `${at}.price must be an integer between 0 and 1000000000`;
+      }
+      const ids = raw.cellIds ?? raw.plotIds;
+      if (ids !== undefined && (!Array.isArray(ids) || ids.length > MAX_GROW_GRID_CELLS
+        || ids.some((id) => !sysId(id)))) {
+        return `${at}.cellIds must be an array of at most ${MAX_GROW_GRID_CELLS} cell ids`;
+      }
+      const extra = validateExtras(raw,
+        ["slot", "x", "y", "z", "boardId", "group", "price", "cellIds",
+         "plotIds"], at);
+      if (extra) return extra;
+    }
+  }
+  // stations: map {shop:{x,y,z},market:{x,y,z},...} (legacy shape) or
+  // array [{id,role?,x,y,z,...}]. At least one station is required;
+  // the legacy alias always carries shop+market.
+  const stationEntries: [string, unknown][] = Array.isArray(g.stations)
+    ? g.stations.map((s, i) => [`[${i}]`, s] as [string, unknown])
+    : isRecord(g.stations) ? Object.entries(g.stations) : [];
+  if (!stationEntries.length || stationEntries.length > 16) {
+    return p === LEGACY_GROW_PATHS
+      ? `${p.station("shop")} must be an object {x, y, z}`
+      : `${p.root}.stations must declare 1-16 stations `
+        + "(map {buy:{x,y,z},sell:{x,y,z}} or array [{id,role,x,y,z}])";
+  }
+  if (p === LEGACY_GROW_PATHS) {
+    const legacyStations = { primary: "shop", sell: "market" } as const;
+    for (const key of ["primary", "sell"] as const) {
+      if (!isRecord((g.stations as Record<string, unknown>)[key])) {
+        return `${p.station(legacyStations[key])} must be an object {x, y, z}`;
       }
     }
   }
-  for (const place of ["shop", "market"] as const) {
-    const at = `scene.farming.${place}`;
-    if (!isRecord(f[place])) return `${at} must be an object {x, y, z}`;
-    const err = coordErr(f[place], at);
+  for (const [key, raw] of stationEntries) {
+    const legacyKey = key === "primary" ? "shop"
+      : key === "sell" ? "market" : key === "decor" ? "decorStore" : key;
+    const at = Array.isArray(g.stations)
+      ? `${p.root}.stations${key}`
+      : p.station(p === LEGACY_GROW_PATHS ? legacyKey : key);
+    if (!Array.isArray(g.stations)
+      && !/^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(key)) {
+      return `${at} is not a valid station name`;
+    }
+    if (!isRecord(raw)) return `${at} must be an object {x, y, z}`;
+    const err = sysCoord(raw, at);
     if (err) return err;
-  }
-
-  if (!Array.isArray(f.crops) || f.crops.length < 1
-    || f.crops.length > MAX_FARMING_CROPS) {
-    return `scene.farming.crops must be an array of 1-${MAX_FARMING_CROPS} crops`;
-  }
-  const cropIds = new Set<string>();
-  for (const [i, raw] of f.crops.entries()) {
-    const at = `scene.farming.crops[${i}]`;
-    if (!isRecord(raw)) return `${at} must be an object`;
-    const c = raw;
-    if (!idOk(c.id)) return `${at}.id must be a string of 1-64 characters`;
-    const idKey = String(c.id);
-    if (cropIds.has(idKey)) {
-      return `${at}.id "${idKey}" is duplicated; crop ids must be unique`;
+    if (raw.id !== undefined && !sysStr(raw.id, 64)) {
+      return `${at}.id must be a string of 1-64 characters, no HTML`;
     }
-    cropIds.add(idKey);
-    if (typeof c.name !== "string" || c.name.length < 1 || c.name.length > 64) {
-      return `${at}.name must be a string of 1-64 characters`;
-    }
-    for (const price of ["seedPrice", "sellPrice"] as const) {
-      if (typeof c[price] !== "number" || !Number.isInteger(c[price])
-        || c[price] < 0) {
-        return `${at}.${price} must be an integer >= 0`;
+    for (const field of ["role", "sign", "paint", "accent", "visual"] as const) {
+      if (raw[field] !== undefined && !sysStr(raw[field], 96)) {
+        return `${at}.${field} must be a string of 1-96 characters, no HTML`;
       }
     }
-    if (!isNum(c.growthSec) || c.growthSec < 1 || c.growthSec > 604800) {
+    const extra = validateExtras(raw,
+      ["id", "x", "y", "z", "role", "sign", "paint", "accent", "visual"], at);
+    if (extra) return extra;
+  }
+  // itemKinds (legacy: crops)
+  if (!Array.isArray(g.itemKinds) || g.itemKinds.length < 1
+    || g.itemKinds.length > MAX_GROW_GRID_ITEM_KINDS) {
+    return `${p.itemKinds} must be an array of 1-${MAX_GROW_GRID_ITEM_KINDS} `
+      + (p === LEGACY_GROW_PATHS ? "crops" : "item kinds");
+  }
+  const kindIds = new Set<string>();
+  for (const [i, raw] of g.itemKinds.entries()) {
+    const at = `${p.itemKinds}[${i}]`;
+    if (!isRecord(raw)) return `${at} must be an object`;
+    if (!sysId(raw.id)) return `${at}.id must be a string of 1-64 characters`;
+    const idKey = String(raw.id);
+    if (kindIds.has(idKey)) {
+      return `${at}.id "${idKey}" is duplicated; item kind ids must be unique`;
+    }
+    kindIds.add(idKey);
+    if (!sysStr(raw.name, 64)) {
+      return `${at}.name must be a string of 1-64 characters, no HTML`;
+    }
+    const prices: [unknown, string][] = [
+      [raw.seedPrice ?? raw.inputPrice, "seedPrice"],
+      [raw.sellPrice ?? raw.outputPrice, "sellPrice"],
+    ];
+    for (const [v, key] of prices) {
+      if (!sysInt(v, 0, 1000000000)) {
+        return `${at}.${key} must be an integer between 0 and 1000000000`;
+      }
+    }
+    const growth = raw.growthSec ?? raw.durationSec;
+    if (!isNum(growth) || growth < 1 || growth > 604800) {
       return `${at}.growthSec must be a finite number between 1 and 604800`;
     }
-    if (typeof c.yield !== "number" || !Number.isInteger(c.yield)
-      || c.yield < 1 || c.yield > 100) {
+    if (!sysInt(raw.yield ?? raw.outputYield, 1, 100)) {
       return `${at}.yield must be an integer between 1 and 100`;
     }
-    if (typeof c.unlockLevel !== "number" || !Number.isInteger(c.unlockLevel)
-      || c.unlockLevel < 1 || c.unlockLevel > 99) {
+    if (!sysInt(raw.unlockLevel, 1, 99)) {
       return `${at}.unlockLevel must be an integer between 1 and 99`;
     }
-    if (typeof c.color !== "string" || !HEX_COLOR_RE.test(c.color)) {
+    if (typeof raw.color !== "string" || !HEX_COLOR_RE.test(raw.color)) {
       return `${at}.color must be a hex colour such as "#f97316"`;
     }
-    if (c.shape !== undefined
+    if (raw.shape !== undefined
       && !["round", "long", "bunch", "spiky", "leafy", "tall"]
-        .includes(c.shape as string)) {
+        .includes(raw.shape as string)) {
       return `${at}.shape must be round, long, bunch, spiky, leafy or tall`;
     }
-    if (c.premium !== undefined && typeof c.premium !== "boolean") {
+    if (raw.premium !== undefined && typeof raw.premium !== "boolean") {
       return `${at}.premium must be a boolean`;
     }
-    if (c.tier !== undefined
+    if (raw.tier !== undefined
       && !["common", "rare", "epic", "legendary", "mythic"]
-        .includes(c.tier as string)) {
+        .includes(raw.tier as string)) {
       return `${at}.tier must be common, rare, epic, legendary or mythic`;
+    }
+    const extra = validateExtras(raw,
+      ["id", "name", "seedPrice", "inputPrice", "sellPrice", "outputPrice",
+       "growthSec", "durationSec", "yield", "outputYield", "unlockLevel",
+       "color", "shape", "premium", "tier"], at);
+    if (extra) return extra;
+  }
+  return null;
+}
+
+interface CarryPaths {
+  root: string; safeZone: string; zones: string; sources: string;
+  agents: string; variants: string; upgrades: string; reset: string;
+}
+const CARRY_PATHS: CarryPaths = {
+  root: "scene.systems.carryQuest",
+  safeZone: "scene.systems.carryQuest.safeZone",
+  zones: "scene.systems.carryQuest.zones",
+  sources: "scene.systems.carryQuest.sources",
+  agents: "scene.systems.carryQuest.agents",
+  variants: "scene.systems.carryQuest.variants",
+  upgrades: "scene.systems.carryQuest.upgrades",
+  reset: "scene.systems.carryQuest.reset",
+};
+const LEGACY_CARRY_PATHS: CarryPaths = {
+  root: "scene.eggsteal", safeZone: "scene.eggsteal.hub",
+  zones: "scene.eggsteal.zones", sources: "scene.eggsteal.nests",
+  agents: "scene.eggsteal.guards", variants: "scene.eggsteal.rarities",
+  upgrades: "scene.eggsteal.upgrades", reset: "scene.eggsteal.rebirth",
+};
+
+function validateCarryQuest(g: Record<string, unknown>, p: CarryPaths): string | null {
+  const head = validateSystemHead(g, p.root, CARRY_QUEST_KEYS);
+  if (head) return head;
+  if (!isRecord(g.safeZone)) return `${p.safeZone} must be an object`;
+  const safeErr = sysCoord(g.safeZone, p.safeZone);
+  if (safeErr) return safeErr;
+  const radius = g.safeZone.r ?? g.safeZone.radius;
+  if (!isNum(radius) || radius < 2 || radius > 200) {
+    return `${p.safeZone}.r must be 2-200`;
+  }
+  const lists: [string, unknown, number, number][] = [
+    [p.zones, g.zones, 1, 8], [p.sources, g.sources, 1, 64],
+    [p.agents, g.agents, 0, 32], [p.variants, g.variants, 1, 8],
+    [p.upgrades, g.upgrades, 0, 8],
+  ];
+  for (const [at, v, min, max] of lists) {
+    if (!Array.isArray(v) || v.length < min || v.length > max) {
+      return `${at} must be an array of ${min}-${max}`;
+    }
+  }
+  for (const [i, raw] of (g.zones as unknown[]).entries()) {
+    const at = `${p.zones}[${i}]`;
+    if (!isRecord(raw) || !sysStr(raw.id, 64) || !sysStr(raw.name, 64)
+      || !isNum(raw.minZ) || !bounded(raw.minZ, 1e6)
+      || !isNum(raw.maxZ) || !bounded(raw.maxZ, 1e6) || raw.maxZ <= raw.minZ
+      || !sysInt(raw.unlockCost, 0, 1000000000)) {
+      return `${at} invalid`;
+    }
+    const weights = raw.eggWeights ?? raw.variantWeights;
+    if (weights !== undefined && (!Array.isArray(weights)
+      || weights.length > 8
+      || weights.some((w) => !isNum(w) || w < 0 || w > 10000))) {
+      return `${at}.eggWeights invalid`;
+    }
+    const agentSpeed = raw.guardSpeed ?? raw.agentSpeed;
+    if (agentSpeed !== undefined
+      && (!isNum(agentSpeed) || agentSpeed < 0 || agentSpeed > 20)) {
+      return `${at}.guardSpeed must be 0-20`;
+    }
+    const agentCount = raw.guardCount ?? raw.agentCount;
+    if (agentCount !== undefined && !sysInt(agentCount, 0, 32)) {
+      return `${at}.guardCount must be an integer 0-32`;
+    }
+    const extra = validateExtras(raw,
+      ["id", "name", "minZ", "maxZ", "unlockCost", "eggWeights",
+       "variantWeights", "guardSpeed", "guardCount", "agentSpeed",
+       "agentCount"], at);
+    if (extra) return extra;
+  }
+  for (const [i, raw] of (g.sources as unknown[]).entries()) {
+    const at = `${p.sources}[${i}]`;
+    if (!isRecord(raw) || !sysStr(raw.id, 64)
+      || !sysStr(raw.zone ?? raw.zoneId, 64)) {
+      return `${at} invalid`;
+    }
+    const err = sysCoord(raw, at);
+    if (err) return err;
+    const extra = validateExtras(raw,
+      ["id", "zone", "zoneId", "x", "y", "z"], at);
+    if (extra) return extra;
+  }
+  for (const [i, raw] of (g.agents as unknown[]).entries()) {
+    const at = `${p.agents}[${i}]`;
+    const catchR = isRecord(raw) ? raw.catchR ?? raw.catchRadius : undefined;
+    if (!isRecord(raw) || !sysStr(raw.id, 64)
+      || !sysStr(raw.zone ?? raw.zoneId, 64)
+      || !isNum(raw.pace) || raw.pace < 0.5 || raw.pace > 9
+      || !isNum(raw.vision) || raw.vision < 4 || raw.vision > 60
+      || !isNum(catchR) || catchR < 0.6 || catchR > 3) {
+      return `${at} invalid`;
+    }
+    if (raw.archetype !== undefined && !sysStr(raw.archetype, 64)) {
+      return `${at}.archetype must be a string of 1-64 characters, no HTML`;
+    }
+    const err = sysCoord(raw, at);
+    if (err) return err;
+    if (!Array.isArray(raw.patrol) || raw.patrol.length < 1
+      || raw.patrol.length > 8
+      || raw.patrol.some((w) => !Array.isArray(w) || w.length !== 2
+        || !isNum(w[0]) || !bounded(w[0], 1e6)
+        || !isNum(w[1]) || !bounded(w[1], 1e6))) {
+      return `${at}.patrol invalid`;
+    }
+    const extra = validateExtras(raw,
+      ["id", "zone", "zoneId", "archetype", "x", "y", "z", "patrol",
+       "pace", "vision", "catchR", "catchRadius"], at);
+    if (extra) return extra;
+  }
+  for (const [i, raw] of (g.variants as unknown[]).entries()) {
+    const at = `${p.variants}[${i}]`;
+    const hatch = isRecord(raw)
+      ? raw.hatchSec ?? raw.durationSec ?? raw.transformSec : undefined;
+    const sell = isRecord(raw) ? raw.sellValue ?? raw.outputValue : undefined;
+    const income = isRecord(raw)
+      ? raw.petIncome ?? raw.income ?? raw.yieldRate : undefined;
+    if (!isRecord(raw) || !sysStr(raw.id, 64) || !sysStr(raw.name, 64)
+      || typeof raw.color !== "string" || !HEX_COLOR_RE.test(raw.color)
+      || !isNum(raw.weight) || raw.weight < 0 || raw.weight > 10000
+      || !isNum(raw.speedPenalty) || raw.speedPenalty < 0
+      || raw.speedPenalty > 0.6
+      || !isNum(hatch) || hatch < 1 || hatch > 604800
+      || !sysInt(sell, 0, 1000000000)
+      || !isNum(income) || income < 0 || income > 100000) {
+      return `${at} invalid`;
+    }
+    const extra = validateExtras(raw,
+      ["id", "name", "color", "weight", "speedPenalty", "hatchSec",
+       "durationSec", "transformSec", "sellValue", "outputValue",
+       "petIncome", "income", "yieldRate"], at);
+    if (extra) return extra;
+  }
+  for (const [i, raw] of (g.upgrades as unknown[]).entries()) {
+    const at = `${p.upgrades}[${i}]`;
+    if (!isRecord(raw) || !sysStr(raw.id, 64) || !sysStr(raw.name, 64)
+      || !sysInt(raw.baseCost, 1, 1000000000)
+      || !isNum(raw.growth) || raw.growth < 1 || raw.growth > 10
+      || !sysInt(raw.max, 1, 50)) {
+      return `${at} invalid`;
+    }
+    const extra = validateExtras(raw,
+      ["id", "name", "baseCost", "growth", "max"], at);
+    if (extra) return extra;
+  }
+  if (g.reset !== undefined && (!isRecord(g.reset)
+    || !sysInt(g.reset.baseCost, 1, 1000000000)
+    || !isNum(g.reset.growth) || g.reset.growth < 1 || g.reset.growth > 20)) {
+    return `${p.reset} invalid`;
+  }
+  if (isRecord(g.reset)) {
+    const extra = validateExtras(g.reset, ["baseCost", "growth"], p.reset);
+    if (extra) return extra;
+  }
+  const safeExtra = validateExtras(g.safeZone, ["x", "y", "z", "r", "radius"],
+    p.safeZone);
+  if (safeExtra) return safeExtra;
+  return null;
+}
+
+/** Legacy scene.farming -> generic growGrid (declarations preserved). */
+export function legacyFarmingToGrowGrid(f: Record<string, unknown>):
+    Record<string, unknown> {
+  const stations: Record<string, unknown> = {};
+  const stationKeys = { shop: "primary", market: "sell",
+    decorStore: "decor" } as const;
+  for (const key of ["shop", "market", "decorStore"] as const) {
+    if (f[key] !== undefined) stations[stationKeys[key]] = f[key];
+  }
+  const labels: Record<string, unknown> = {
+    ...(isRecord(f.labels) ? f.labels : {}),
+    ...(typeof f.ownerName === "string" ? { owner: f.ownerName } : {}),
+  };
+  const parcels = [
+    ...(Array.isArray(f.lands) ? f.lands : []),
+    ...(Array.isArray(f.plotGroups) ? f.plotGroups
+      : Array.isArray(f.groups) ? f.groups : []),
+  ];
+  return {
+    enabled: f.enabled,
+    ...(f.legacySaveKey !== undefined
+      ? { legacySaveKey: f.legacySaveKey } : {}),
+    ...(f.legacyStateKeys !== undefined
+      ? { legacyStateKeys: f.legacyStateKeys } : {}),
+    ...(f.ownerName !== undefined ? { ownerName: f.ownerName } : {}),
+    ...(Object.keys(labels).length ? { labels } : {}),
+    currencyName: f.currencyName, startingCoins: f.startingCoins,
+    ...(f.multiplayer !== undefined ? { multiplayer: f.multiplayer } : {}),
+    ...(parcels.length || f.lands !== undefined ? { parcels } : {}),
+    cells: f.plots, stations, itemKinds: f.crops,
+  };
+}
+/** Legacy scene.eggsteal -> generic carryQuest (declarations preserved). */
+export function legacyEggstealToCarryQuest(e: Record<string, unknown>):
+    Record<string, unknown> {
+  return {
+    enabled: e.enabled,
+    ...(e.legacySaveKey !== undefined
+      ? { legacySaveKey: e.legacySaveKey } : {}),
+    ...(e.legacyStateKeys !== undefined
+      ? { legacyStateKeys: e.legacyStateKeys } : {}),
+    ...(e.labels !== undefined ? { labels: e.labels } : {}),
+    currencyName: e.currencyName, startingCoins: e.startingCoins,
+    safeZone: e.hub, zones: e.zones, sources: e.nests, agents: e.guards,
+    variants: e.rarities, upgrades: e.upgrades,
+    ...(e.rebirth !== undefined ? { reset: e.rebirth } : {}),
+  };
+}
+const LEGACY_FARMING_KEYS = [
+  "enabled", "ownerName", "legacySaveKey", "legacyStateKeys", "labels",
+  "currencyName",
+  "startingCoins", "multiplayer", "lands", "plots", "shop", "market",
+  "decorStore", "crops", "plotGroups", "groups",
+] as const;
+const LEGACY_EGGSTEAL_KEYS = [
+  "enabled", "legacySaveKey", "legacyStateKeys", "labels", "currencyName",
+  "startingCoins",
+  "hub", "zones", "nests", "guards", "rarities", "upgrades", "rebirth",
+] as const;
+
+/**
+ * Validate scene.systems plus the legacy aliases scene.farming /
+ * scene.eggsteal (each present block is validated under the path the
+ * developer sent; generic systems win at normalization time).
+ */
+export function validateSceneSystems(scene: Record<string, unknown>): string | null {
+  const systems = scene.systems;
+  if (systems !== undefined) {
+    if (!isRecord(systems)) return "scene.systems must be an object";
+    for (const key of Object.keys(systems)) {
+      if (!(SCENE_SYSTEM_KEYS as readonly string[]).includes(key)) {
+        return `scene.systems.${key} is not a generic system `
+          + `(allowed: ${SCENE_SYSTEM_KEYS.join(", ")})`;
+      }
+    }
+    if (systems.growGrid !== undefined) {
+      if (!isRecord(systems.growGrid)) {
+        return "scene.systems.growGrid must be an object";
+      }
+      const err = validateGrowGrid(systems.growGrid, GROW_PATHS);
+      if (err) return err;
+    }
+    if (systems.carryQuest !== undefined) {
+      if (!isRecord(systems.carryQuest)) {
+        return "scene.systems.carryQuest must be an object";
+      }
+      const err = validateCarryQuest(systems.carryQuest, CARRY_PATHS);
+      if (err) return err;
+    }
+  }
+  if (scene.farming !== undefined) {
+    if (!isRecord(scene.farming)) return "scene.farming must be an object";
+    for (const key of Object.keys(scene.farming)) {
+      if (!(LEGACY_FARMING_KEYS as readonly string[]).includes(key)) {
+        return `scene.farming.${key} is not part of the legacy farming `
+          + "schema; declare it under scene.systems.growGrid "
+          + `(${GROW_GRID_KEYS.join(", ")})`;
+      }
+    }
+    if (scene.farming.ownerName !== undefined
+      && !sysStr(scene.farming.ownerName, 64)) {
+      return "scene.farming.ownerName must be a string of 1-64 characters";
+    }
+    const err = validateGrowGrid(
+      legacyFarmingToGrowGrid(scene.farming), LEGACY_GROW_PATHS);
+    if (err) return err;
+  }
+  if (scene.eggsteal !== undefined) {
+    if (!isRecord(scene.eggsteal)) return "scene.eggsteal must be an object";
+    for (const key of Object.keys(scene.eggsteal)) {
+      if (!(LEGACY_EGGSTEAL_KEYS as readonly string[]).includes(key)) {
+        return `scene.eggsteal.${key} is not part of the legacy eggsteal `
+          + "schema; declare it under scene.systems.carryQuest "
+          + `(${CARRY_QUEST_KEYS.join(", ")})`;
+      }
+    }
+    const err = validateCarryQuest(
+      legacyEggstealToCarryQuest(scene.eggsteal), LEGACY_CARRY_PATHS);
+    if (err) return err;
+  }
+  return null;
+}
+/** Back-compat export: legacy eggsteal block validation via carryQuest. */
+export function validateSceneEggsteal(v: unknown): string | null {
+  if (v === undefined) return null;
+  if (!isRecord(v)) return "scene.eggsteal must be an object";
+  return validateCarryQuest(legacyEggstealToCarryQuest(v), LEGACY_CARRY_PATHS);
+}
+
+/**
+ * scene.runtime — generic declarative game program (OS-like runtime).
+ * The platform app knows no genre and no game rules: a game declares
+ * capabilities, variables, formulas, player state (health/stamina/
+ * inventory/currencies/tags only — Boy/Girl model/rig/movement/
+ * animation/speed/jump/gravity stay platform-controlled), entities with
+ * components, prefabs, zones, terrain, input actions bound to engine
+ * control events, HUD elements, quests, dialogues, economy, event
+ * instruction lists, multiplayer and save declarations, and the engine
+ * interprets them. Instructions are {op, ...} objects from a broad
+ * generic vocabulary. Everything is strictly capped (depth, node
+ * budget, array/object sizes, string lengths, finite bounded numbers,
+ * no HTML/control characters; expression strings may use < > but never
+ * markup) so a runtime program can never smuggle code or protected
+ * overrides past deploy validation.
+ */
+export const RUNTIME_OPS = [
+  "set", "add", "multiply", "clamp", "toggle", "if", "emit", "message",
+  "sound", "vfx", "spawn", "despawn", "teleport", "damage", "heal",
+  "give", "take", "buy", "sell", "questStart", "questAdvance",
+  "questComplete", "dialogue", "vehicleEnter", "vehicleExit",
+  "projectile", "applyForce", "setVelocity", "setComponent",
+  "animation", "hud", "save", "win", "lose", "score", "wait",
+] as const;
+export const RUNTIME_COMPONENTS = [
+  "render", "physics", "health", "ai", "combat", "inventory", "economy",
+  "vehicle", "animation", "audio", "vfx", "network", "save",
+] as const;
+export const RUNTIME_INPUT_CONTROLS = [
+  "context", "jump", "sit", "lie", "run", "joystick", "camera",
+] as const;
+export const RUNTIME_INPUT_TRIGGERS = [
+  "pressed", "released", "held", "axis",
+] as const;
+export const RUNTIME_HUD_KINDS = ["text", "bar", "chip", "counter"] as const;
+export const MAX_RUNTIME_ENTITIES = 2000;
+const RUNTIME_TOP_KEYS = [
+  "version", "enabled", "capabilities", "variables", "formulas",
+  "player", "entities", "prefabs", "zones", "terrain", "inputActions",
+  "hud", "quests", "dialogues", "economy", "events", "multiplayer",
+  "save",
+] as const;
+const RUNTIME_PLAYER_KEYS = [
+  "health", "stamina", "inventory", "currencies", "tags",
+] as const;
+const RUNTIME_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const RUNTIME_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const RUNTIME_EXPR_KEYS = new Set([
+  "when", "visiblewhen", "condition", "formula", "expr", "expression",
+]);
+const RUNTIME_ASSET_KEYS = new Set([
+  "model", "asset", "texture", "mesh", "material", "sound", "audio",
+  "icon", "image", "url", "path", "src", "file",
+]);
+const rtId = (v: unknown): v is string =>
+  typeof v === "string" && RUNTIME_ID_RE.test(v);
+const rtStr = (v: unknown, max: number): v is string =>
+  typeof v === "string" && v.length >= 1 && v.length <= max
+  && !SYS_HTML_RE.test(v);
+const rtExpr = (v: unknown, max = 512): v is string =>
+  typeof v === "string" && v.length >= 1 && v.length <= max
+  && !/[\u0000-\u001f\u007f]/.test(v)
+  && !/<\s*\/?\s*(script|style|iframe|img|svg|html|body|head|link|meta|object|embed|form|input|button|div|span)\b/i.test(v); // comparisons ok, markup never
+/** Number, or an expression string evaluated by the runtime. */
+const rtNumOrExpr = (v: unknown, min: number, max: number): boolean =>
+  (isNum(v) && v >= min && v <= max) || rtExpr(v);
+const rtTags = (v: unknown, at: string, max = 32): string | null => {
+  if (v === undefined) return null;
+  if (!Array.isArray(v) || v.length > max
+    || v.some((t) => !rtStr(t, 64))) {
+    return `${at} must be an array of at most ${max} tag strings`;
+  }
+  return null;
+};
+
+/** Instruction operand guard: game logic may damage/heal/feed/teleport
+ *  the player and set player health/inventory/currency state, but may
+ *  never drive the protected character (animation, velocity, force,
+ *  movement/speed/jump/gravity/model/rig/controller component or path). */
+function validateRuntimeInstructionTarget(
+  ins: Record<string, unknown>, at: string, section: string,
+): string | null {
+  const op = ins.op as string;
+  const targetRaw = ins.target ?? ins.entity ?? ins.entityId
+    ?? ins.subject ?? ins.recipient;
+  const target = typeof targetRaw === "string"
+    ? normalizeKey(targetRaw) : "";
+  const selfIsPlayer = section !== "entities" && section !== "prefabs";
+  const protectedTarget = RUNTIME_PROTECTED_TARGET_IDS.has(target)
+    || (target === "self" && selfIsPlayer);
+  // Knockback (applyForce) is a game mechanic the engine applies to
+  // the player, like a trap throw; directly driving Boy/Girl
+  // animation or velocity is a protected movement override.
+  if (protectedTarget && (op === "animation" || op === "setVelocity")) {
+    return `${at} is protected: a game cannot drive Boy/Girl animation `
+      + "or velocity; movement is platform-controlled";
+  }
+  if (op === "setComponent" && protectedTarget) {
+    const comp = typeof ins.component === "string"
+      ? normalizeKey(ins.component) : "";
+    if (["animation", "movement", "controller", "model", "rig",
+      "character", "physics"].includes(comp)) {
+      return `${at} is protected: a game cannot set a Boy/Girl `
+        + `${ins.component as string} component; the character system is `
+        + "platform-controlled";
+    }
+  }
+  // Path-like operands (path/field/variable/key/name/component) must not
+  // address protected player state, e.g. set path "player.speed".
+  const protectedPath = (v: unknown): boolean => {
+    if (typeof v !== "string") return false;
+    const parts = v.split(/[._/-]+/).map(normalizeKey).filter(Boolean);
+    const joined = parts.join("");
+    if (/^(player|boy|girl|character|avatar)(speed|movement|jump|gravity|model|rig|animation|controller)/.test(joined)) {
+      return true;
+    }
+    const head = parts[0] ?? "";
+    if (RUNTIME_PROTECTED_TARGET_IDS.has(head)
+      && parts.slice(1).some((p) => PROTECTED_KEYS.has(p)
+        || RUNTIME_CHARACTER_IDENTITY_KEYS.has(p))) return true;
+    return protectedTarget && parts.some((p) => PROTECTED_KEYS.has(p));
+  };
+  for (const field of ["path", "field", "variable", "key", "name",
+    "component", "target"] as const) {
+    if (protectedPath(ins[field])) {
+      return `${at}.${field} is protected: Boy/Girl model, rig, movement, `
+        + "animation, speed, jump and gravity are platform-controlled "
+        + "and cannot be changed by a game";
     }
   }
   return null;
 }
 
+function validateRuntimeInstruction(
+  raw: unknown, at: string, section: string,
+): string | null {
+  if (!isRecord(raw)) return `${at} must be an instruction object {op, ...}`;
+  if (typeof raw.op !== "string"
+    || !(RUNTIME_OPS as readonly string[]).includes(raw.op)) {
+    return `${at}.op must be one of: ${RUNTIME_OPS.join(", ")}`;
+  }
+  const targetErr = validateRuntimeInstructionTarget(raw, at, section);
+  if (targetErr) return targetErr;
+  if (raw.op === "if") {
+    const cond = raw.condition ?? raw.when;
+    if (cond !== undefined && !rtExpr(cond)) {
+      return `${at}.condition must be an expression string of at most 512 characters, no HTML`;
+    }
+  }
+  if (raw.op === "wait") {
+    const secs = raw.seconds ?? raw.duration ?? raw.ms;
+    if (secs !== undefined && !rtNumOrExpr(secs, 0, 86400000)) {
+      return `${at}.seconds must be a finite number between 0 and 86400`;
+    }
+  }
+  // amount/count/price are numeric operands; `value` may be any
+  // declarative data (set/setComponent payload), deep-capped below.
+  for (const field of ["amount", "count", "price"] as const) {
+    if (raw[field] !== undefined
+      && !rtNumOrExpr(raw[field], -1e9, 1e9)) {
+      return `${at}.${field} must be a finite number or expression`;
+    }
+  }
+  for (const field of ["then", "else", "do"] as const) {
+    if (raw[field] !== undefined && !Array.isArray(raw[field])) {
+      return `${at}.${field} must be an array of instructions`;
+    }
+  }
+  return null;
+}
+function validateRuntimeInstructions(
+  v: unknown, at: string, section: string, max = 512,
+): string | null {
+  if (!Array.isArray(v) || v.length > max) {
+    return `${at} must be an array of at most ${max} instructions`;
+  }
+  for (const [i, ins] of v.entries()) {
+    const err = validateRuntimeInstruction(ins, `${at}[${i}]`, section);
+    if (err) return err;
+  }
+  return null;
+}
+
+/** Deep cap check over the whole runtime program: depth, node budget,
+ *  key/array/string sizes, finite bounded numbers, no HTML/control
+ *  characters, no prototype-polluting keys, no protected asset paths,
+ *  and every {op, ...} object anywhere is a valid instruction.
+ *  Terrain heightfield sample grids get their own larger numeric cap. */
+function validateRuntimeData(
+  v: unknown, at: string, segments: (string | number)[],
+  depth: number, budget: { nodes: number },
+): string | null {
+  if (--budget.nodes < 0) return "scene.runtime is too large (declaration cap)";
+  const section = typeof segments[1] === "string" ? segments[1] : "";
+  if (v === null || typeof v === "boolean") return null;
+  if (typeof v === "number") {
+    if (!Number.isFinite(v) || Math.abs(v) > 1e9) {
+      return `${at} must be a finite number within ±1000000000`;
+    }
+    const key = normalizeKey(String(segments[segments.length - 1] ?? ""));
+    if (key.includes("speed") && Math.abs(v) > 10000
+      && (section === "entities" || section === "prefabs")) {
+      return `${at} must be within ±10000 (entity speed)`;
+    }
+    if (key.startsWith("gravity") && Math.abs(v) > 1000) {
+      return `${at} must be within ±1000 (gravity)`;
+    }
+    return null;
+  }
+  if (typeof v === "string") {
+    const key = normalizeKey(String(segments[segments.length - 1] ?? ""));
+    if (section === "formulas" || RUNTIME_EXPR_KEYS.has(key)) {
+      return rtExpr(v)
+        ? null
+        : `${at} must be an expression string of at most 512 characters, no HTML`;
+    }
+    if (v.length > 1024 || SYS_HTML_RE.test(v)) {
+      return `${at} must be a string of at most 1024 characters, no HTML`;
+    }
+    if (RUNTIME_ASSET_KEYS.has(key)
+      && PROTECTED_PACKAGE_PATHS.some((p) => v.toLowerCase().includes(p))) {
+      return `${at} is protected: platform character/engine assets may `
+        + "not be replaced by a game";
+    }
+    return null;
+  }
+  if (depth <= 0) return `${at} is nested too deeply (max 16 levels)`;
+  if (Array.isArray(v)) {
+    const isHeightSamples = section === "terrain"
+      && segments.includes("heightfield")
+      && ["heights", "data", "samples"].includes(
+        String(segments[segments.length - 1] ?? ""));
+    if (isHeightSamples) {
+      // Flat or row-major sample grid: bounded count + finite heights,
+      // counted cheaply against the node budget.
+      let total = 0;
+      const rows: unknown[] = v.length && Array.isArray(v[0]) ? v : [v];
+      if (rows.length > 512) {
+        return `${at} must have at most 512 rows`;
+      }
+      for (const row of rows) {
+        if (!Array.isArray(row) || row.length > 512) {
+          return `${at} rows must be arrays of at most 512 samples`;
+        }
+        total += row.length;
+        if (total > 65536) return `${at} must have at most 65536 samples`;
+        for (const sample of row) {
+          if (!isNum(sample) || Math.abs(sample) > 100000) {
+            return `${at} samples must be finite numbers within ±100000`;
+          }
+        }
+      }
+      budget.nodes -= Math.ceil(total / 64);
+      return budget.nodes < 0
+        ? "scene.runtime is too large (declaration cap)" : null;
+    }
+    if (v.length > 4096) return `${at} must be an array of at most 4096`;
+    for (const [i, item] of v.entries()) {
+      const err = validateRuntimeData(item, `${at}[${i}]`,
+        [...segments, i], depth - 1, budget);
+      if (err) return err;
+    }
+    return null;
+  }
+  if (isRecord(v)) {
+    const keys = Object.keys(v);
+    if (keys.length > 64) return `${at} must have at most 64 fields`;
+    if (v.op !== undefined) {
+      const err = validateRuntimeInstruction(v, at, section);
+      if (err) return err;
+    }
+    for (const key of keys) {
+      if (!RUNTIME_KEY_RE.test(key)
+        || ["__proto__", "constructor", "prototype"].includes(key)) {
+        return `${at}.${key} is not a valid declaration field name`;
+      }
+      const err = validateRuntimeData(v[key], `${at}.${key}`,
+        [...segments, key], depth - 1, budget);
+      if (err) return err;
+    }
+    return null;
+  }
+  return `${at} must be declarative JSON data`;
+}
+
+function validateRuntimeTransform(v: unknown, at: string): string | null {
+  if (v === undefined) return null;
+  if (!isRecord(v)) return `${at} must be an object`;
+  for (const field of ["position", "rotation", "scale"] as const) {
+    const p = v[field];
+    if (p === undefined) continue;
+    const okRecord = isRecord(p) && ["x", "y", "z"].every((axis) =>
+      p[axis] === undefined
+      || (isNum(p[axis]) && bounded(p[axis] as number, 1e6)));
+    const okArray = Array.isArray(p) && p.length === 3
+      && p.every((n) => isNum(n) && bounded(n, 1e6));
+    if (!okRecord && !okArray) {
+      return `${at}.${field} must be {x, y, z} finite numbers within ±1000000`;
+    }
+  }
+  for (const axis of ["x", "y", "z", "rotX", "rotY", "rotZ"] as const) {
+    if (v[axis] !== undefined
+      && (!isNum(v[axis]) || !bounded(v[axis], 1e6))) {
+      return `${at}.${axis} must be a finite number within ±1000000`;
+    }
+  }
+  if (v.parent !== undefined && !rtId(v.parent)) {
+    return `${at}.parent must be an entity id`;
+  }
+  return null;
+}
+
+function validateRuntimeEntity(
+  raw: unknown, at: string, idRequired: boolean,
+): string | null {
+  if (!isRecord(raw)) return `${at} must be an object`;
+  for (const key of Object.keys(raw)) {
+    if (!["id", "name", "tags", "transform", "components", "extends",
+      "base", "lifetimeSec", "enabled"].includes(key)) {
+      return `${at}.${key} is not part of the runtime entity schema `
+        + "(id, name, tags, transform, components)";
+    }
+  }
+  if ((idRequired || raw.id !== undefined) && !rtId(raw.id)) {
+    return `${at}.id must be an id of 1-64 characters`;
+  }
+  if (raw.name !== undefined && !rtStr(raw.name, 128)) {
+    return `${at}.name must be a string of 1-128 characters, no HTML`;
+  }
+  const tagErr = rtTags(raw.tags, `${at}.tags`);
+  if (tagErr) return tagErr;
+  const transformErr = validateRuntimeTransform(raw.transform,
+    `${at}.transform`);
+  if (transformErr) return transformErr;
+  if (raw.extends !== undefined && !rtId(raw.extends)) {
+    return `${at}.extends must be a prefab id`;
+  }
+  if (raw.base !== undefined && !rtId(raw.base)) {
+    return `${at}.base must be a prefab id`;
+  }
+  if (raw.lifetimeSec !== undefined
+    && !rtNumOrExpr(raw.lifetimeSec, 0, 86400)) {
+    return `${at}.lifetimeSec must be a finite number between 0 and 86400 or expression`;
+  }
+  if (raw.enabled !== undefined && typeof raw.enabled !== "boolean") {
+    return `${at}.enabled must be a boolean`;
+  }
+  if (raw.components !== undefined) {
+    if (!isRecord(raw.components)) return `${at}.components must be an object`;
+    for (const [name, comp] of Object.entries(raw.components)) {
+      const cat = `${at}.components.${name}`;
+      if (!(RUNTIME_COMPONENTS as readonly string[]).includes(name)) {
+        return `${cat} is not a runtime component `
+          + `(allowed: ${RUNTIME_COMPONENTS.join(", ")})`;
+      }
+      if (typeof comp !== "boolean" && !isRecord(comp)) {
+        return `${cat} must be an object or boolean`;
+      }
+      if (!isRecord(comp)) continue;
+      if (name === "health") {
+        for (const f of ["current", "max", "hp", "maxHp", "regen"] as const) {
+          if (comp[f] !== undefined && !rtNumOrExpr(comp[f], 0, 1e9)) {
+            return `${cat}.${f} must be a finite number >= 0 or expression`;
+          }
+        }
+      }
+      if (name === "vehicle" && comp.seats !== undefined
+        && !sysInt(comp.seats, 0, 50)) {
+        return `${cat}.seats must be an integer between 0 and 50`;
+      }
+      if (name === "network") {
+        if (comp.replicate !== undefined
+          && typeof comp.replicate !== "boolean"
+          && !isRecord(comp.replicate)
+          && !(Array.isArray(comp.replicate)
+            && comp.replicate.length <= 64
+            && comp.replicate.every((r) => rtStr(r, 64)))) {
+          return `${cat}.replicate must be a boolean, field list or object`;
+        }
+        if (comp.authority !== undefined
+          && !["server", "client", "host", "owner", "peer", "none"]
+            .includes(comp.authority as string)) {
+          return `${cat}.authority must be server, client, host, owner, peer or none`;
+        }
+      }
+      if (name === "animation") {
+        for (const f of ["clip", "state", "default"] as const) {
+          if (comp[f] !== undefined && !rtStr(comp[f], 128)) {
+            return `${cat}.${f} must be a string of 1-128 characters, no HTML`;
+          }
+        }
+        if (comp.loop !== undefined && typeof comp.loop !== "boolean") {
+          return `${cat}.loop must be a boolean`;
+        }
+      }
+      if (name === "render" && comp.visible !== undefined
+        && typeof comp.visible !== "boolean") {
+        return `${cat}.visible must be a boolean`;
+      }
+      if (name === "physics") {
+        for (const f of ["solid", "trigger", "static", "kinematic"] as const) {
+          if (comp[f] !== undefined && typeof comp[f] !== "boolean") {
+            return `${cat}.${f} must be a boolean`;
+          }
+        }
+        if (comp.mass !== undefined && !rtNumOrExpr(comp.mass, 0, 1e9)) {
+          return `${cat}.mass must be a finite number >= 0 or expression`;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/** Validate scene.runtime. Accepts the runtime block itself or a whole
+ *  scene record carrying it; undefined/null means no runtime program. */
+export function validateSceneRuntime(runtime: unknown): string | null {
+  if (runtime === undefined || runtime === null) return null;
+  const rt = isRecord(runtime) && isRecord(runtime.runtime)
+    && runtime.version !== 1
+    ? runtime.runtime : runtime;
+  if (!isRecord(rt)) return "scene.runtime must be an object";
+  for (const key of Object.keys(rt)) {
+    if (!(RUNTIME_TOP_KEYS as readonly string[]).includes(key)) {
+      return `scene.runtime.${key} is not part of the runtime schema `
+        + `(allowed: ${RUNTIME_TOP_KEYS.join(", ")})`;
+    }
+  }
+  if (rt.version !== 1) return "scene.runtime.version must be 1";
+  if (rt.enabled !== undefined && typeof rt.enabled !== "boolean") {
+    return "scene.runtime.enabled must be a boolean";
+  }
+  const deepErr = validateRuntimeData(rt, "scene.runtime", ["runtime"],
+    16, { nodes: 100000 });
+  if (deepErr) return deepErr;
+
+  if (rt.capabilities !== undefined) {
+    if (!Array.isArray(rt.capabilities) || rt.capabilities.length > 64) {
+      return "scene.runtime.capabilities must be an array of at most 64 strings";
+    }
+    const seen = new Set<string>();
+    for (const [i, cap] of rt.capabilities.entries()) {
+      if (!rtId(cap)) {
+        return `scene.runtime.capabilities[${i}] must be an id of 1-64 characters`;
+      }
+      if (seen.has(cap)) {
+        return `scene.runtime.capabilities[${i}] "${cap}" is duplicated`;
+      }
+      seen.add(cap);
+    }
+  }
+  if (rt.variables !== undefined) {
+    if (!isRecord(rt.variables)
+      || Object.keys(rt.variables).length > 256) {
+      return "scene.runtime.variables must be an object of at most 256 variables";
+    }
+  }
+  if (rt.formulas !== undefined) {
+    if (!isRecord(rt.formulas) || Object.keys(rt.formulas).length > 256) {
+      return "scene.runtime.formulas must be an object of at most 256 formulas";
+    }
+    for (const [name, expr] of Object.entries(rt.formulas)) {
+      if (!rtExpr(expr)) {
+        return `scene.runtime.formulas.${name} must be an expression string of at most 512 characters, no HTML`;
+      }
+    }
+  }
+  if (rt.player !== undefined) {
+    if (!isRecord(rt.player)) return "scene.runtime.player must be an object";
+    for (const key of Object.keys(rt.player)) {
+      if (!(RUNTIME_PLAYER_KEYS as readonly string[]).includes(key)) {
+        return `scene.runtime.player.${key} is protected: runtime player `
+          + "may declare health, stamina, inventory, currencies and tags "
+          + "only; Boy/Girl model, rig, movement, animation, speed, jump "
+          + "and gravity are platform-controlled";
+      }
+    }
+    for (const field of ["health", "stamina"] as const) {
+      const v = rt.player[field];
+      if (v === undefined) continue;
+      if (isNum(v)) {
+        if (v < 0 || v > 1e9) {
+          return `scene.runtime.player.${field} must be between 0 and 1000000000`;
+        }
+      } else if (isRecord(v)) {
+        for (const f of ["current", "max", "regen", "value"] as const) {
+          if (v[f] !== undefined && !rtNumOrExpr(v[f], 0, 1e9)) {
+            return `scene.runtime.player.${field}.${f} must be a finite number >= 0 or expression`;
+          }
+        }
+      } else if (!rtExpr(v)) {
+        return `scene.runtime.player.${field} must be a number, expression or {current, max} object`;
+      }
+    }
+    const inv = rt.player.inventory;
+    if (inv !== undefined && !isRecord(inv)
+      && !(Array.isArray(inv) && inv.length <= 256
+        && inv.every((item) => rtId(item) || isRecord(item)))) {
+      return "scene.runtime.player.inventory must be an array of at most 256 item ids/objects or an item map";
+    }
+    const cur = rt.player.currencies;
+    if (cur !== undefined && !isRecord(cur)
+      && !(Array.isArray(cur) && cur.length <= 64)) {
+      return "scene.runtime.player.currencies must be a currency map or array of at most 64";
+    }
+    if (isRecord(cur)) {
+      for (const [id, amount] of Object.entries(cur)) {
+        if (!rtNumOrExpr(amount, 0, 1e9)) {
+          return `scene.runtime.player.currencies.${id} must be a finite number >= 0 or expression`;
+        }
+      }
+    }
+    const tagErr = rtTags(rt.player.tags, "scene.runtime.player.tags", 64);
+    if (tagErr) return tagErr;
+  }
+  if (rt.entities !== undefined) {
+    if (!Array.isArray(rt.entities)
+      || rt.entities.length > MAX_RUNTIME_ENTITIES) {
+      return `scene.runtime.entities must be an array of at most ${MAX_RUNTIME_ENTITIES} entities`;
+    }
+    const seen = new Set<string>();
+    for (const [i, entity] of rt.entities.entries()) {
+      const at = `scene.runtime.entities[${i}]`;
+      const err = validateRuntimeEntity(entity, at, true);
+      if (err) return err;
+      const id = (entity as Record<string, unknown>).id as string;
+      if (seen.has(id)) return `${at}.id "${id}" is duplicated; entity ids must be unique`;
+      seen.add(id);
+    }
+  }
+  if (rt.prefabs !== undefined) {
+    if (!isRecord(rt.prefabs) || Object.keys(rt.prefabs).length > 256) {
+      return "scene.runtime.prefabs must be an object of at most 256 prefabs";
+    }
+    for (const [name, prefab] of Object.entries(rt.prefabs)) {
+      if (!rtId(name)) {
+        return `scene.runtime.prefabs.${name} is not a valid prefab id`;
+      }
+      const err = validateRuntimeEntity(prefab,
+        `scene.runtime.prefabs.${name}`, false);
+      if (err) return err;
+    }
+  }
+  if (rt.zones !== undefined) {
+    if (!Array.isArray(rt.zones) || rt.zones.length > 256) {
+      return "scene.runtime.zones must be an array of at most 256 zones";
+    }
+    const seen = new Set<string>();
+    for (const [i, zone] of rt.zones.entries()) {
+      const at = `scene.runtime.zones[${i}]`;
+      if (!isRecord(zone)) return `${at} must be an object`;
+      if (!rtId(zone.id)) return `${at}.id must be an id of 1-64 characters`;
+      if (seen.has(zone.id)) return `${at}.id "${zone.id}" is duplicated; zone ids must be unique`;
+      seen.add(zone.id);
+      if (zone.name !== undefined && !rtStr(zone.name, 128)) {
+        return `${at}.name must be a string of 1-128 characters, no HTML`;
+      }
+      const tagErr = rtTags(zone.tags, `${at}.tags`);
+      if (tagErr) return tagErr;
+      for (const f of ["radius", "r"] as const) {
+        if (zone[f] !== undefined && !rtNumOrExpr(zone[f], 0, 100000)) {
+          return `${at}.${f} must be a finite number between 0 and 100000 or expression`;
+        }
+      }
+      const transformErr = validateRuntimeTransform(zone.transform,
+        `${at}.transform`);
+      if (transformErr) return transformErr;
+    }
+  }
+  if (rt.terrain !== undefined) {
+    if (!isRecord(rt.terrain)) return "scene.runtime.terrain must be an object";
+    for (const key of Object.keys(rt.terrain)) {
+      if (!["enabled", "heightfield", "streaming", "material", "texture",
+        "seed", "size", "origin", "waterLevel"].includes(key)) {
+        return `scene.runtime.terrain.${key} is not part of the terrain schema (heightfield, streaming)`;
+      }
+    }
+    const hf = rt.terrain.heightfield;
+    if (hf !== undefined && !Array.isArray(hf) && !isRecord(hf)) {
+      return "scene.runtime.terrain.heightfield must be an object or sample grid";
+    }
+    if (Array.isArray(hf)) {
+      const err = validateRuntimeData({ heights: hf },
+        "scene.runtime.terrain.heightfield",
+        ["runtime", "terrain", "heightfield"], 4, { nodes: 1000 });
+      if (err) return err;
+    }
+    if (isRecord(hf)) {
+      for (const f of ["width", "depth", "rows", "cols",
+        "resolution"] as const) {
+        if (hf[f] !== undefined && !sysInt(hf[f], 1, 513)) {
+          return `scene.runtime.terrain.heightfield.${f} must be an integer between 1 and 513`;
+        }
+      }
+      for (const f of ["cellSize", "spacing", "scale"] as const) {
+        if (hf[f] !== undefined && !rtNumOrExpr(hf[f], 0, 100000)) {
+          return `scene.runtime.terrain.heightfield.${f} must be a finite number >= 0 or expression`;
+        }
+      }
+    }
+    const streaming = rt.terrain.streaming;
+    if (streaming !== undefined) {
+      if (!isRecord(streaming)) {
+        return "scene.runtime.terrain.streaming must be an object";
+      }
+      if (streaming.enabled !== undefined
+        && typeof streaming.enabled !== "boolean") {
+        return "scene.runtime.terrain.streaming.enabled must be a boolean";
+      }
+      for (const f of ["cellSize", "chunkSize", "loadRadius",
+        "unloadRadius", "viewDistance", "radius"] as const) {
+        if (streaming[f] !== undefined
+          && !rtNumOrExpr(streaming[f], 0, 100000)) {
+          return `scene.runtime.terrain.streaming.${f} must be a finite number between 0 and 100000 or expression`;
+        }
+      }
+      if (streaming.maxCells !== undefined
+        && !sysInt(streaming.maxCells, 1, 100000)) {
+        return "scene.runtime.terrain.streaming.maxCells must be an integer between 1 and 100000";
+      }
+    }
+  }
+  if (rt.inputActions !== undefined) {
+    if (!Array.isArray(rt.inputActions) || rt.inputActions.length > 128) {
+      return "scene.runtime.inputActions must be an array of at most 128 actions";
+    }
+    const seen = new Set<string>();
+    for (const [i, action] of rt.inputActions.entries()) {
+      const at = `scene.runtime.inputActions[${i}]`;
+      if (!isRecord(action)) return `${at} must be an object`;
+      for (const key of Object.keys(action)) {
+        if (!["id", "control", "trigger", "when", "do", "label",
+          "icon"].includes(key)) {
+          return `${at}.${key} is not part of the input action schema `
+            + "(id, control, trigger, when, do, label, icon); engine "
+            + "controls themselves cannot be changed";
+        }
+      }
+      if (!rtId(action.id)) return `${at}.id must be an id of 1-64 characters`;
+      if (seen.has(action.id)) return `${at}.id "${action.id}" is duplicated; input action ids must be unique`;
+      seen.add(action.id);
+      if (typeof action.control !== "string"
+        || !(RUNTIME_INPUT_CONTROLS as readonly string[])
+          .includes(action.control)) {
+        return `${at}.control must be one of: ${RUNTIME_INPUT_CONTROLS.join(", ")}`;
+      }
+      if (action.trigger !== undefined
+        && (typeof action.trigger !== "string"
+          || !(RUNTIME_INPUT_TRIGGERS as readonly string[])
+            .includes(action.trigger))) {
+        return `${at}.trigger must be one of: ${RUNTIME_INPUT_TRIGGERS.join(", ")}`;
+      }
+      if (action.when !== undefined && !rtExpr(action.when)) {
+        return `${at}.when must be an expression string of at most 512 characters, no HTML`;
+      }
+      if (action.label !== undefined && !rtStr(action.label, 96)) {
+        return `${at}.label must be a string of 1-96 characters, no HTML`;
+      }
+      if (action.icon !== undefined && !rtId(action.icon)) {
+        return `${at}.icon must be an icon id of 1-64 characters`;
+      }
+      if (action.do !== undefined) {
+        const err = validateRuntimeInstructions(action.do, `${at}.do`,
+          "inputActions", 256);
+        if (err) return err;
+      }
+    }
+  }
+  if (rt.hud !== undefined) {
+    if (!isRecord(rt.hud)) return "scene.runtime.hud must be an object";
+    for (const key of Object.keys(rt.hud)) {
+      if (!["enabled", "elements", "theme"].includes(key)) {
+        return `scene.runtime.hud.${key} is not part of the HUD schema `
+          + "(elements); engine HUD controls cannot be changed";
+      }
+    }
+    if (rt.hud.enabled !== undefined && typeof rt.hud.enabled !== "boolean") {
+      return "scene.runtime.hud.enabled must be a boolean";
+    }
+    const elements = rt.hud.elements;
+    if (elements !== undefined) {
+      if (!Array.isArray(elements) || elements.length > 128) {
+        return "scene.runtime.hud.elements must be an array of at most 128 elements";
+      }
+      const seen = new Set<string>();
+      for (const [i, el] of elements.entries()) {
+        const at = `scene.runtime.hud.elements[${i}]`;
+        if (!isRecord(el)) return `${at} must be an object`;
+        for (const key of Object.keys(el)) {
+          if (!["id", "kind", "label", "value", "max", "visibleWhen",
+            "anchor", "icon", "color", "format"].includes(key)) {
+            return `${at}.${key} is not part of the HUD element schema `
+              + "(id, kind, label, value, max, visibleWhen, anchor)";
+          }
+        }
+        if (!rtId(el.id)) return `${at}.id must be an id of 1-64 characters`;
+        if (seen.has(el.id)) return `${at}.id "${el.id}" is duplicated; HUD element ids must be unique`;
+        seen.add(el.id);
+        if (typeof el.kind !== "string"
+          || !(RUNTIME_HUD_KINDS as readonly string[]).includes(el.kind)) {
+          return `${at}.kind must be one of: ${RUNTIME_HUD_KINDS.join(", ")}`;
+        }
+        if (el.label !== undefined && !rtStr(el.label, 128)) {
+          return `${at}.label must be a string of 1-128 characters, no HTML`;
+        }
+        if (el.value !== undefined && typeof el.value !== "boolean"
+          && !rtNumOrExpr(el.value, -1e9, 1e9)
+          && !rtStr(el.value, 256)) {
+          return `${at}.value must be a finite number, expression or short string`;
+        }
+        if (el.max !== undefined && !rtNumOrExpr(el.max, 0, 1e9)) {
+          return `${at}.max must be a finite number >= 0 or expression`;
+        }
+        if (el.visibleWhen !== undefined && !rtExpr(el.visibleWhen)) {
+          return `${at}.visibleWhen must be an expression string of at most 512 characters, no HTML`;
+        }
+        if (el.anchor !== undefined && !rtStr(el.anchor, 32)
+          && !isRecord(el.anchor)) {
+          return `${at}.anchor must be an anchor name or {x, y} object`;
+        }
+        if (el.icon !== undefined && !rtId(el.icon)) {
+          return `${at}.icon must be an icon id of 1-64 characters`;
+        }
+      }
+    }
+  }
+  const idList = (v: unknown, at: string, max: number,
+      label: string): string | null => {
+    if (v === undefined) return null;
+    if (!Array.isArray(v) || v.length > max) {
+      return `${at} must be an array of at most ${max} ${label}`;
+    }
+    const seen = new Set<string>();
+    for (const [i, item] of v.entries()) {
+      if (!isRecord(item)) return `${at}[${i}] must be an object`;
+      if (!rtId(item.id)) return `${at}[${i}].id must be an id of 1-64 characters`;
+      if (seen.has(item.id)) return `${at}[${i}].id "${item.id}" is duplicated; ${label} ids must be unique`;
+      seen.add(item.id);
+      for (const f of ["title", "name"] as const) {
+        if (item[f] !== undefined && !rtStr(item[f], 128)) {
+          return `${at}[${i}].${f} must be a string of 1-128 characters, no HTML`;
+        }
+      }
+      if (item.description !== undefined
+        && !rtStr(item.description, 1024)) {
+        return `${at}[${i}].description must be a string of at most 1024 characters, no HTML`;
+      }
+    }
+    return null;
+  };
+  const questErr = idList(rt.quests, "scene.runtime.quests", 256, "quests");
+  if (questErr) return questErr;
+  if (Array.isArray(rt.quests)) {
+    for (const [i, quest] of rt.quests.entries()) {
+      const q = quest as Record<string, unknown>;
+      if (q.objectives !== undefined
+        && (!Array.isArray(q.objectives) || q.objectives.length > 64)) {
+        return `scene.runtime.quests[${i}].objectives must be an array of at most 64 objectives`;
+      }
+      if (q.prerequisites !== undefined
+        && (!Array.isArray(q.prerequisites)
+          || q.prerequisites.length > 64
+          || q.prerequisites.some((p) => !rtId(p)))) {
+        return `scene.runtime.quests[${i}].prerequisites must be an array of at most 64 quest ids`;
+      }
+    }
+  }
+  const dialogueErr = idList(rt.dialogues, "scene.runtime.dialogues", 256,
+    "dialogues");
+  if (dialogueErr) return dialogueErr;
+  if (Array.isArray(rt.dialogues)) {
+    for (const [i, dialogue] of rt.dialogues.entries()) {
+      const d = dialogue as Record<string, unknown>;
+      for (const f of ["nodes", "lines"] as const) {
+        if (d[f] !== undefined
+          && (!Array.isArray(d[f]) || (d[f] as unknown[]).length > 512)) {
+          return `scene.runtime.dialogues[${i}].${f} must be an array of at most 512 entries`;
+        }
+      }
+      if (Array.isArray(d.nodes)) {
+        const nodeIds = new Set<string>();
+        for (const [j, node] of d.nodes.entries()) {
+          const at = `scene.runtime.dialogues[${i}].nodes[${j}]`;
+          if (!isRecord(node)) return `${at} must be an object`;
+          if (node.id !== undefined) {
+            if (!rtId(node.id)) return `${at}.id must be an id of 1-64 characters`;
+            if (nodeIds.has(node.id)) return `${at}.id "${node.id}" is duplicated; dialogue node ids must be unique`;
+            nodeIds.add(node.id);
+          }
+          if (node.text !== undefined && !rtStr(node.text, 1024)) {
+            return `${at}.text must be a string of at most 1024 characters, no HTML`;
+          }
+          if (node.speaker !== undefined && !rtStr(node.speaker, 64)) {
+            return `${at}.speaker must be a string of 1-64 characters, no HTML`;
+          }
+          if (node.choices !== undefined
+            && (!Array.isArray(node.choices) || node.choices.length > 16)) {
+            return `${at}.choices must be an array of at most 16 choices`;
+          }
+        }
+      }
+    }
+  }
+  if (rt.economy !== undefined) {
+    if (!isRecord(rt.economy)) return "scene.runtime.economy must be an object";
+    for (const key of Object.keys(rt.economy)) {
+      if (!["currencies", "items", "shops"].includes(key)) {
+        return `scene.runtime.economy.${key} is not part of the economy schema (currencies, items, shops)`;
+      }
+    }
+    const econList = (v: unknown, at: string, max: number,
+        label: string): string | null => {
+      if (v === undefined) return null;
+      const entries: [string, unknown][] = Array.isArray(v)
+        ? v.map((item, i) => [`[${i}]`, item] as [string, unknown])
+        : isRecord(v) ? Object.entries(v) : [];
+      if (!Array.isArray(v) && !isRecord(v)) {
+        return `${at} must be an array or map of ${label}`;
+      }
+      if (entries.length > max) {
+        return `${at} must declare at most ${max} ${label}`;
+      }
+      const seen = new Set<string>();
+      for (const [key, item] of entries) {
+        const itemAt = Array.isArray(v) ? `${at}${key}` : `${at}.${key}`;
+        if (!isRecord(item)) return `${itemAt} must be an object`;
+        const id = item.id ?? (Array.isArray(v) ? undefined : key);
+        if (!rtId(id)) return `${itemAt}.id must be an id of 1-64 characters`;
+        if (seen.has(id)) return `${itemAt}.id "${id}" is duplicated; ${label} ids must be unique`;
+        seen.add(id);
+        if (item.name !== undefined && !rtStr(item.name, 128)) {
+          return `${itemAt}.name must be a string of 1-128 characters, no HTML`;
+        }
+        for (const f of ["price", "cost", "rate", "exchangeRate",
+          "starting", "max"] as const) {
+          if (item[f] !== undefined && !rtNumOrExpr(item[f], 0, 1e9)) {
+            return `${itemAt}.${f} must be a finite number >= 0 or expression`;
+          }
+        }
+      }
+      return null;
+    };
+    const curErr = econList(rt.economy.currencies,
+      "scene.runtime.economy.currencies", 64, "currencies");
+    if (curErr) return curErr;
+    // Developers declare per-game currencies only; the global GV Coin
+    // can never be minted or redeclared by a game program.
+    const currencyIds = Array.isArray(rt.economy.currencies)
+      ? rt.economy.currencies.map((c) => isRecord(c) ? c.id : undefined)
+      : isRecord(rt.economy.currencies)
+        ? Object.keys(rt.economy.currencies) : [];
+    if (currencyIds.some((id) => typeof id === "string"
+      && ["gv", "gvcoin", "gameversecoin", "globalcoin"]
+        .includes(normalizeKey(id)))) {
+      return "scene.runtime.economy.currencies is protected: the global "
+        + "GV Coin cannot be minted or redeclared by a game";
+    }
+    const itemErr = econList(rt.economy.items,
+      "scene.runtime.economy.items", 512, "items");
+    if (itemErr) return itemErr;
+    const shopErr = econList(rt.economy.shops,
+      "scene.runtime.economy.shops", 128, "shops");
+    if (shopErr) return shopErr;
+    const shops = Array.isArray(rt.economy.shops) ? rt.economy.shops
+      : isRecord(rt.economy.shops) ? Object.values(rt.economy.shops) : [];
+    for (const [i, shop] of shops.entries()) {
+      if (!isRecord(shop)) continue;
+      for (const f of ["items", "inventory", "stock"] as const) {
+        if (shop[f] !== undefined
+          && (!Array.isArray(shop[f])
+            || (shop[f] as unknown[]).length > 512)) {
+          return `scene.runtime.economy.shops[${i}].${f} must be an array of at most 512 entries`;
+        }
+      }
+      if (shop.currency !== undefined && !rtId(shop.currency)) {
+        return `scene.runtime.economy.shops[${i}].currency must be a currency id`;
+      }
+    }
+  }
+  if (rt.events !== undefined) {
+    // Two equivalent spellings: map {onStart: [...], onUpdate: [...]}
+    // or handler list [{id, on, name?, once?, when?, zone?, do: [...]}].
+    if (Array.isArray(rt.events)) {
+      if (rt.events.length > 256) {
+        return "scene.runtime.events must declare at most 256 event handlers";
+      }
+      const seen = new Set<string>();
+      for (const [i, handler] of rt.events.entries()) {
+        const at = `scene.runtime.events[${i}]`;
+        if (!isRecord(handler)) return `${at} must be an object {id, on, do}`;
+        for (const key of Object.keys(handler)) {
+          if (!["id", "on", "name", "once", "when", "zone", "do"]
+            .includes(key)) {
+            return `${at}.${key} is not part of the event handler schema (id, on, do)`;
+          }
+        }
+        if (!rtId(handler.id)) return `${at}.id must be an id of 1-64 characters`;
+        if (seen.has(handler.id)) return `${at}.id "${handler.id}" is duplicated; event handler ids must be unique`;
+        seen.add(handler.id);
+        if (!rtId(handler.on)) {
+          return `${at}.on must be an event name like start, update, tick or custom`;
+        }
+        if (handler.name !== undefined && !rtId(handler.name)) {
+          return `${at}.name must be an event id of 1-64 characters`;
+        }
+        if (handler.once !== undefined
+          && typeof handler.once !== "boolean") {
+          return `${at}.once must be a boolean`;
+        }
+        if (handler.when !== undefined && !rtExpr(handler.when)) {
+          return `${at}.when must be an expression string of at most 512 characters, no HTML`;
+        }
+        if (handler.zone !== undefined && !rtId(handler.zone)) {
+          return `${at}.zone must be a zone id`;
+        }
+        const err = validateRuntimeInstructions(handler.do, `${at}.do`,
+          "events");
+        if (err) return err;
+      }
+    } else if (isRecord(rt.events)) {
+      if (Object.keys(rt.events).length > 64) {
+        return "scene.runtime.events must declare at most 64 event handlers";
+      }
+      for (const [name, handler] of Object.entries(rt.events)) {
+        if (!/^on[A-Z][A-Za-z0-9]{0,47}$/.test(name)) {
+          return `scene.runtime.events.${name} must be an event name like onStart or onUpdate`;
+        }
+        const err = validateRuntimeInstructions(handler,
+          `scene.runtime.events.${name}`, "events");
+        if (err) return err;
+      }
+    } else {
+      return "scene.runtime.events must be an object of instruction arrays or a handler list";
+    }
+  }
+  if (rt.multiplayer !== undefined) {
+    if (!isRecord(rt.multiplayer)) {
+      return "scene.runtime.multiplayer must be an object";
+    }
+    const mp = rt.multiplayer;
+    for (const key of Object.keys(mp)) {
+      if (!["enabled", "maxPlayers", "authority", "replicate",
+        "tickRate", "interestRadius", "proximityVoice"].includes(key)) {
+        return `scene.runtime.multiplayer.${key} is not part of the multiplayer schema (enabled, maxPlayers, authority, replicate, tickRate, interestRadius)`;
+      }
+    }
+    if (mp.enabled !== undefined && typeof mp.enabled !== "boolean") {
+      return "scene.runtime.multiplayer.enabled must be a boolean";
+    }
+    if (mp.maxPlayers !== undefined
+      && !sysInt(mp.maxPlayers, 1, PLATFORM.maxPlayersPerRoom)) {
+      return `scene.runtime.multiplayer.maxPlayers must be an integer between 1 and ${PLATFORM.maxPlayersPerRoom} (developer-chosen lobby size)`;
+    }
+    if (mp.authority !== undefined
+      && !["server", "client", "host", "owner", "peer", "none"]
+        .includes(mp.authority as string)) {
+      return "scene.runtime.multiplayer.authority must be server, client, host, owner, peer or none";
+    }
+    if (mp.replicate !== undefined
+      && typeof mp.replicate !== "boolean" && !isRecord(mp.replicate)
+      && !(Array.isArray(mp.replicate) && mp.replicate.length <= 64
+        && mp.replicate.every((r) => rtStr(r, 64)))) {
+      return "scene.runtime.multiplayer.replicate must be a boolean, field list or object";
+    }
+    if (mp.tickRate !== undefined
+      && (!isNum(mp.tickRate) || mp.tickRate < 1 || mp.tickRate > 120)) {
+      return "scene.runtime.multiplayer.tickRate must be a finite number between 1 and 120";
+    }
+    if (mp.proximityVoice !== undefined
+      && typeof mp.proximityVoice !== "boolean") {
+      return "scene.runtime.multiplayer.proximityVoice must be a boolean";
+    }
+    if (mp.interestRadius !== undefined
+      && !rtNumOrExpr(mp.interestRadius, 0, 100000)) {
+      return "scene.runtime.multiplayer.interestRadius must be a finite number between 0 and 100000 or expression";
+    }
+  }
+  if (rt.save !== undefined) {
+    if (!isRecord(rt.save)) return "scene.runtime.save must be an object";
+    for (const key of Object.keys(rt.save)) {
+      if (!["enabled", "version", "include", "fields", "slot",
+        "autosave", "autosaveSec", "offlineProgress"].includes(key)) {
+        return `scene.runtime.save.${key} is not part of the save schema (enabled, version, include)`;
+      }
+    }
+    if (rt.save.enabled !== undefined
+      && typeof rt.save.enabled !== "boolean") {
+      return "scene.runtime.save.enabled must be a boolean";
+    }
+    if (rt.save.version !== undefined
+      && !sysInt(rt.save.version, 1, 1000)
+      && !rtStr(rt.save.version, 32)) {
+      return "scene.runtime.save.version must be an integer between 1 and 1000 or a short string";
+    }
+    for (const field of ["include", "fields"] as const) {
+      const v = rt.save[field];
+      if (v !== undefined && !isRecord(v)
+        && !(Array.isArray(v) && v.length <= 128
+          && v.every((p) => rtStr(p, 128)))) {
+        return `scene.runtime.save.${field} must be an array of at most 128 state paths or a field map`;
+      }
+    }
+    if (rt.save.slot !== undefined && !rtId(rt.save.slot)) {
+      return "scene.runtime.save.slot must be a save slot id";
+    }
+    if (rt.save.autosave !== undefined
+      && typeof rt.save.autosave !== "boolean"
+      && !rtNumOrExpr(rt.save.autosave, 0, 86400)) {
+      return "scene.runtime.save.autosave must be a boolean or seconds between 0 and 86400";
+    }
+    if (rt.save.autosaveSec !== undefined
+      && !rtNumOrExpr(rt.save.autosaveSec, 0, 86400)) {
+      return "scene.runtime.save.autosaveSec must be a finite number between 0 and 86400 or expression";
+    }
+    if (rt.save.offlineProgress !== undefined
+      && typeof rt.save.offlineProgress !== "boolean"
+      && !isRecord(rt.save.offlineProgress)) {
+      return "scene.runtime.save.offlineProgress must be a boolean or object";
+    }
+  }
+  return null;
+}
+
+const LEGACY_OBJECT_TYPES: Record<string, { type: string; role?: string }> = {
+  plot: { type: "cell" },
+  shop: { type: "station", role: "primary" },
+  market: { type: "station", role: "sell" },
+  barn: { type: "building" },
+};
+const LEGACY_INTERACTION_SOURCES: Record<string, string> = {
+  "farming.plots": "systems.growGrid.cells",
+  "eggsteal.nests": "systems.carryQuest.sources",
+  "eggsteal.guards": "systems.carryQuest.agents",
+};
+const LEGACY_INTERACTION_ACTIONS: Record<string, string> = {
+  "farm.unlock": "system.grow.unlock",
+  "farm.plant": "system.grow.plant",
+  "farm.prepare": "system.grow.prepare",
+  "farm.water": "system.grow.boost",
+  "farm.harvest": "system.grow.harvest",
+  "farm.growing": "system.grow.inspect",
+  "farm.openShop": "system.grow.openStation",
+  "farm.openMarket": "system.grow.openStation",
+  "farm.openDecor": "system.grow.openStation",
+};
+const LEGACY_INTERACTION_KINDS: Record<string, string> = {
+  plot: "cell", shop: "station", market: "station", barn: "building",
+};
+
+/**
+ * Normalize a validated scene to the generic form for storage:
+ * scene.farming/eggsteal become scene.systems.growGrid/carryQuest
+ * (generic block wins when both are sent), legacy object types
+ * plot/shop/market/barn become cell/station/building (role inferred
+ * for buy/sell stations; sign/paint/accent/goods/role/visual and all
+ * other declared fields preserved), and interaction sources/actions/
+ * kinds are rewritten to systems.growGrid.cells / system.grow.* /
+ * cell|station. Everything else is passed through untouched.
+ */
+export function normalizeSceneSystems<T>(scene: T): T {
+  if (!isRecord(scene)) return scene;
+  const out: Record<string, unknown> = { ...scene };
+  const systems: Record<string, unknown> = isRecord(out.systems)
+    ? { ...out.systems } : {};
+  if (isRecord(out.farming) && systems.growGrid === undefined) {
+    systems.growGrid = legacyFarmingToGrowGrid(out.farming);
+  }
+  if (isRecord(out.eggsteal) && systems.carryQuest === undefined) {
+    systems.carryQuest = legacyEggstealToCarryQuest(out.eggsteal);
+  }
+  if (out.farming !== undefined && systems.growGrid !== undefined) {
+    delete out.farming;
+  }
+  if (out.eggsteal !== undefined && systems.carryQuest !== undefined) {
+    delete out.eggsteal;
+  }
+  if (Object.keys(systems).length) out.systems = systems;
+  else delete out.systems;
+  if (Array.isArray(out.objects)) {
+    out.objects = out.objects.map((raw) => {
+      if (!isRecord(raw) || typeof raw.type !== "string") return raw;
+      const mapped = LEGACY_OBJECT_TYPES[raw.type];
+      if (!mapped) return raw;
+      return { ...raw, type: mapped.type,
+        ...(mapped.role && raw.role === undefined
+          ? { role: mapped.role } : {}) };
+    });
+  }
+  if (isRecord(out.interactions)
+    && Array.isArray(out.interactions.interactables)) {
+    const rewriteAction = (v: unknown): unknown =>
+      typeof v === "string" && LEGACY_INTERACTION_ACTIONS[v]
+        ? LEGACY_INTERACTION_ACTIONS[v] : v;
+    out.interactions = { ...out.interactions,
+      interactables: out.interactions.interactables.map((raw) => {
+        if (!isRecord(raw)) return raw;
+        const next: Record<string, unknown> = { ...raw };
+        if (typeof next.source === "string"
+          && LEGACY_INTERACTION_SOURCES[next.source]) {
+          next.source = LEGACY_INTERACTION_SOURCES[next.source];
+        }
+        if (typeof next.kind === "string"
+          && LEGACY_INTERACTION_KINDS[next.kind]) {
+          next.kind = LEGACY_INTERACTION_KINDS[next.kind];
+        }
+        if (next.action !== undefined) next.action = rewriteAction(next.action);
+        if (Array.isArray(next.states)) {
+          next.states = next.states.map((s) => isRecord(s)
+            ? { ...s, action: rewriteAction(s.action) } : s);
+        }
+        return next;
+      }) };
+  }
+  return out as T;
+}
+
+/** Station point lookup in either stations shape (map or array). */
+function growStationPoint(stations: unknown, names: string[]):
+    Record<string, unknown> | undefined {
+  if (isRecord(stations)) {
+    for (const name of names) {
+      if (isRecord(stations[name])) return stations[name];
+    }
+    return undefined;
+  }
+  if (Array.isArray(stations)) {
+    for (const raw of stations) {
+      if (isRecord(raw) && (names.includes(String(raw.role ?? ""))
+        || names.includes(String(raw.id ?? "")))) return raw;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Internal compatibility view for the server-authoritative growGrid
+ * handler (farm-authority.ts reads the legacy farming shape): a stored
+ * generic scene is translated back to that shape in memory only —
+ * the stored/served scene stays generic. Already-legacy stored scenes
+ * pass through unchanged.
+ */
+export function growGridLegacySceneJson(sceneJson: string): string {
+  let scene: unknown;
+  try { scene = JSON.parse(sceneJson); } catch { return sceneJson; }
+  if (!isRecord(scene) || scene.farming !== undefined) return sceneJson;
+  const g = isRecord(scene.systems) ? scene.systems.growGrid : undefined;
+  if (!isRecord(g)) return sceneJson;
+  const parcels = Array.isArray(g.parcels) ? g.parcels : [];
+  const lands = parcels.filter((p) => isRecord(p) && p.slot !== undefined);
+  const plotGroups = parcels
+    .filter((p) => isRecord(p) && p.group !== undefined
+      && (p.cellIds !== undefined || p.plotIds !== undefined))
+    .map((p) => ({ ...(p as Record<string, unknown>),
+      plotIds: (p as Record<string, unknown>).plotIds
+        ?? (p as Record<string, unknown>).cellIds }));
+  const mp = isRecord(g.multiplayer) ? g.multiplayer : undefined;
+  const labels = isRecord(g.labels) ? g.labels : {};
+  const farming: Record<string, unknown> = {
+    enabled: g.enabled, currencyName: g.currencyName,
+    startingCoins: g.startingCoins,
+    ...(typeof g.ownerName === "string" ? { ownerName: g.ownerName }
+      : typeof labels.owner === "string" ? { ownerName: labels.owner } : {}),
+    ...(mp ? { multiplayer: { ...mp,
+      ...(mp.lands === undefined && mp.parcels !== undefined
+        ? { lands: mp.parcels } : {}),
+      ...(mp.plotsPerLand === undefined && mp.cellsPerParcel !== undefined
+        ? { plotsPerLand: mp.cellsPerParcel } : {}) } } : {}),
+    ...(lands.length ? { lands } : {}),
+    ...(plotGroups.length ? { plotGroups } : {}),
+    plots: Array.isArray(g.cells) ? g.cells.map((raw) => isRecord(raw)
+      ? { ...raw, land: raw.land ?? raw.parcel } : raw) : g.cells,
+    shop: growStationPoint(g.stations, ["shop", "primary", "buy"]),
+    market: growStationPoint(g.stations, ["market", "sell"]),
+    ...(growStationPoint(g.stations, ["decorStore", "decor"])
+      ? { decorStore: growStationPoint(g.stations, ["decorStore", "decor"]) }
+      : {}),
+    crops: Array.isArray(g.itemKinds) ? g.itemKinds.map((raw) => {
+      if (!isRecord(raw)) return raw;
+      return { ...raw,
+        seedPrice: raw.seedPrice ?? raw.inputPrice,
+        sellPrice: raw.sellPrice ?? raw.outputPrice,
+        growthSec: raw.growthSec ?? raw.durationSec,
+        yield: raw.yield ?? raw.outputYield };
+    }) : g.itemKinds,
+  };
+  return JSON.stringify({ ...scene, farming });
+}
+
+/** Generic growGrid action/payload aliases -> legacy authority verbs.
+ *  start=plant, collect=harvest, boost=water, sell_output=sell,
+ *  unlock_cells=buy_plot_group, buy_placeable=buy_decoration,
+ *  place_placeable=place_decoration, remove_placeable=
+ *  remove_decoration, buy_input=plant (the authority charges the
+ *  input price as part of start; buy_input without a cellId is left
+ *  unmapped and rejected as an invalid action). Payload aliases:
+ *  cellId->plotId, kindId->cropId, placeableId->decorationId,
+ *  groupId->group. Normalizing before the idempotency fingerprint
+ *  means generic and legacy spellings of one intent replay instead
+ *  of conflicting. */
+export const GROW_GRID_ACTION_ALIASES: Record<string, string> = {
+  start: "plant", collect: "harvest", boost: "water",
+  sell_output: "sell", unlock_cells: "buy_plot_group",
+  buy_placeable: "buy_decoration", place_placeable: "place_decoration",
+  remove_placeable: "remove_decoration",
+};
+export function normalizeGrowGridAction(
+    action: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...action };
+  if (out.plotId === undefined && out.cellId !== undefined) {
+    out.plotId = out.cellId;
+  }
+  if (out.cropId === undefined && out.kindId !== undefined) {
+    out.cropId = out.kindId;
+  }
+  if (out.decorationId === undefined && out.placeableId !== undefined) {
+    out.decorationId = out.placeableId;
+  }
+  if (out.group === undefined && out.groupId !== undefined) {
+    out.group = out.groupId;
+  }
+  if (typeof out.type === "string") {
+    if (out.type === "buy_input" && out.plotId !== undefined) {
+      out.type = "plant";
+    } else if (GROW_GRID_ACTION_ALIASES[out.type]) {
+      out.type = GROW_GRID_ACTION_ALIASES[out.type];
+    }
+  }
+  return out;
+}
 
 /** scene.interactions: GAME-declared focus/action definitions. The app
  *  is a generic engine: it reads interactables (point or source array),
@@ -1203,8 +3109,9 @@ export function validateScene(scene: unknown): string | null {
     ?? validateSceneSky(o.sky)
     ?? validateSceneObjects(o.objects)
     ?? validateSceneTriggers(o.triggers)
-    ?? validateSceneRules(o.rules)
-    ?? validateSceneFarming(o.farming);
+    ?? validateSceneRules(o.rules, o.runtime !== undefined)
+    ?? validateSceneSystems(o)
+    ?? validateSceneRuntime(o.runtime);
 }
 
 export function validateDeployManifest(manifest: unknown, gameTitle: string): string | null {
@@ -1585,7 +3492,9 @@ async function inVoiceLobby(env: Env, gameId: string, roomId: string,
 // Multiplayer lobbies (migration 0011): lobby size is DEVELOPER-
 // controlled, never hardcoded. Capacity = clamp(developer setting,
 // 1, PLATFORM.maxPlayersPerRoom=50), read from the published scene's
-// farming.multiplayer.maxPlayers, else the version manifest's
+// runtime.multiplayer.maxPlayers (generic runtime program), else
+// systems.growGrid.multiplayer.maxPlayers (legacy farming alias for
+// already-published scenes), else the version manifest's
 // maxPlayers, else games.max_players (dashboard/Studio setting).
 // FarmVerse's developer setting is 6 (6 lands); another game may use
 // 1 (solo lobbies), 12, 50, ... Each member owns slot 0..capacity-1.
@@ -1612,9 +3521,17 @@ export function declaredLobbyCapacity(
 ): number | null {
   try {
     const scene = sceneJson ? JSON.parse(sceneJson) : null;
-    const fromScene = declaredMaxPlayers(
-      scene?.farming?.multiplayer?.maxPlayers);
-    if (fromScene !== null) return fromScene;
+    // Generic runtime program first, then the growGrid system (legacy
+    // farming alias for already-published scenes); an invalid value in
+    // one declaration falls through to the next, never to 0/NaN.
+    for (const candidate of [
+      scene?.runtime?.multiplayer?.maxPlayers,
+      scene?.systems?.growGrid?.multiplayer?.maxPlayers,
+      scene?.farming?.multiplayer?.maxPlayers,
+    ]) {
+      const fromScene = declaredMaxPlayers(candidate);
+      if (fromScene !== null) return fromScene;
+    }
   } catch { /* fall through to manifest */ }
   try {
     const manifest = manifestJson ? JSON.parse(manifestJson) : null;
@@ -2734,13 +4651,18 @@ export default {
           sceneObj = { ...(sceneObj ?? {}), clogic: { language, source: src,
             program: compiled.program, sourceHash: await sha256Hex(src) } };
         }
+        const sceneErr = validateScene(b.scene);
+        if (sceneErr) return reply(fail(400, sceneErr));
+        // Store the generic form: legacy scene.farming/eggsteal and
+        // plot/shop/market/barn objects normalize to scene.systems
+        // (growGrid/carryQuest) + cell/station/building, declarations
+        // preserved. Hash/size below cover the exact stored bytes.
+        sceneObj = sceneObj ? normalizeSceneSystems(sceneObj) : sceneObj;
         const sceneJson = JSON.stringify(sceneObj ?? null);
         const sceneBytes = new TextEncoder().encode(sceneJson).length;
         if (sceneBytes > MAX_SCENE_BYTES) {
           return reply(fail(413, "scene JSON is over 2MB"));
         }
-        const sceneErr = validateScene(b.scene);
-        if (sceneErr) return reply(fail(400, sceneErr));
         const manifestErr = validateDeployManifest(b.manifest, game.title);
         if (manifestErr) return reply(fail(400, manifestErr));
         // Uploaded-asset references (manifest.assetRefs / scene.assetRefs)
@@ -3171,20 +5093,29 @@ export default {
         return reply(json({ ok: true, version: nextVersion }));
       }
 
-      // ---- Server-authoritative farm (migrations 0016/0018/0019) -----
-      // GET  /api/player/games/:id/farm/state
-      // GET  /api/player/games/:id/farm/daily-tasks
-      // GET  /api/player/games/:id/farm/decorations
-      // GET  /api/player/games/:id/farm/remote
-      // POST /api/player/games/:id/farm/action
+      // ---- Server-authoritative growGrid (migrations 0016/0018/0019) -
+      // Generic route (preferred) and legacy /farm alias, same handler:
+      // GET  /api/player/games/:id/systems/growGrid/state
+      // GET  /api/player/games/:id/systems/growGrid/daily-tasks
+      // GET  /api/player/games/:id/systems/growGrid/decorations
+      // GET  /api/player/games/:id/systems/growGrid/remote
+      // POST /api/player/games/:id/systems/growGrid/action
+      // (legacy spellings: /farm/state|daily-tasks|decorations|remote|action)
       //   body: the action itself {type, plotId?/cropId?, quantity?,
       //   idempotencyKey} (or {action: {...}}). Types: plant/water/
       //   harvest/sell plus claim_daily_task {taskId}, buy_decoration
       //   {decorationId}, place_decoration {decorationId, instanceId,
       //   x, y, rotation?}, remove_decoration {instanceId},
       //   buy_plot_group {group} (locked plot groups at scene
-      //   groupPrice, in group order). Prices/growth/yields/rewards
-      //   come ONLY from the published scene's farming block + server
+      //   groupPrice, in group order). Generic action/payload aliases
+      //   (start/collect/boost/buy_input/sell_output/unlock_cells/
+      //   buy_placeable, cellId/kindId) normalize to the legacy verbs
+      //   before fingerprinting; responses carry generic aliases
+      //   (cells/kindId/startedAt/boosted/inputs/outputsInv/
+      //   unlockedCells/placeables/placeableInv) alongside legacy.
+      //   Prices/growth/yields/rewards come ONLY from the published
+      //   scene's systems.growGrid declaration (legacy farming alias
+      //   for older published scenes) + server
       //   catalogs; growth/daily reset use server time (UTC). This is
       //   separate from player_game_saves, which is untouched.
       //   Pre-migration: 503 (0016 for state, 0018 for daily/decor
@@ -3193,7 +5124,7 @@ export default {
       //   caller excluded, other members' public crops/decorations
       //   (never balance/inventory/daily/processed), capped members.
       const farmMatch =
-        /^\/api\/player\/games\/([^/]+)\/farm\/(state|action|daily-tasks|decorations|remote)$/.exec(path);
+        /^\/api\/player\/games\/([^/]+)\/(?:farm|systems\/growGrid)\/(state|action|daily-tasks|decorations|remote)$/.exec(path);
       if (farmMatch
         && ((farmMatch[2] !== "action" && req.method === "GET")
           || (farmMatch[2] === "action" && req.method === "POST"))) {
@@ -3209,7 +5140,10 @@ export default {
         if (!row || !row.scene_json) {
           return reply(fail(404, "Game not found or not published"));
         }
-        const extraction = extractFarmConfig(row.scene_json);
+        // Stored scenes are generic (systems.growGrid); translate to
+        // the authority's internal legacy shape in memory only.
+        const extraction = extractFarmConfig(
+          growGridLegacySceneJson(row.scene_json));
         if (!extraction.ok) {
           return reply(fail(
             extraction.code === "farming_disabled" ? 404 : 422,
@@ -3280,22 +5214,66 @@ export default {
               userId: m.user_id, username: m.username, slot: m.slot,
               state: farmByUser.get(m.user_id)?.state ?? null,
               version: farmByUser.get(m.user_id)?.version ?? null,
-            })), config, serverNowMs, user.id);
+            })), config, serverNowMs, user.id)
+            .map((m) => m.farm ? { ...m, farm: { ...m.farm,
+              // Generic aliases alongside legacy (remote view carries
+              // no balance/inventory, so no inputs/outputsInv here).
+              cells: Object.fromEntries(Object.entries(m.farm.plots)
+                .map(([id, cell]) => [id, { ...(cell as object),
+                  kindId: (cell as { cropId?: unknown }).cropId ?? null,
+                  boosted: (cell as { status?: unknown }).status !== "empty"
+                    && !(cell as { needsWater?: unknown }).needsWater }])),
+              unlockedCells: Object.keys(m.farm.plots),
+              unlockedCellGroups: m.farm.unlockedGroups,
+              placeables: m.farm.decorations.placed } } : m);
           return reply(json({ ok: true, gameId, lobbyId: me.lobby_id,
-            serverNowMs, currencyName,
+            serverNowMs, currencyName, system: "growGrid",
             memberCap: MAX_REMOTE_FARM_MEMBERS, members }));
         }
-        const farmView = (state: FarmState, version: number) => ({
+        const farmView = (state: FarmState, version: number) => {
+          const pub = publicFarmState(state, config, serverNowMs);
+          const cellGroups = (config.plotGroups ?? []).map((g) => ({
+            ...g, cells: g.plotIds, cellIds: g.plotIds }));
+          return {
           ok: true, gameId, version, serverNowMs, currencyName,
+          system: "growGrid",
           config: {
             crops: config.crops, plotIds: config.plotIds,
             plotGroups: config.plotGroups ?? [],
             startingCoins: config.startingCoins,
+            // Generic aliases alongside legacy config names.
+            itemKinds: config.crops.map((c) => ({ ...c,
+              inputPrice: c.seedPrice, outputPrice: c.sellPrice,
+              durationSec: c.growthSec, outputYield: c.yield })),
+            cellIds: config.plotIds, cellGroups,
+            placeableCatalog: FARM_DECORATIONS,
           },
-          state: publicFarmState(state, config, serverNowMs),
+          state: { ...pub,
+            // Generic aliases alongside legacy state names. inputs is
+            // always {}: the authority has no stored input inventory
+            // (buy_input charges the input price as part of start).
+            cells: Object.fromEntries(Object.entries(pub.plots)
+              .map(([id, cell]) => {
+                const c = cell as Record<string, unknown>;
+                return [id, { ...c,
+                  kindId: c.cropId ?? null,
+                  startedAt: c.plantedAtMs ?? null,
+                  boosted: c.status !== "empty" && !c.needsWater }];
+              })),
+            inputs: {},
+            outputsInv: { ...pub.inventory },
+            unlockedCells: ownedPlotIds(state, config),
+            unlockedCellGroups: pub.unlockedGroups,
+            cellGroups: pub.plotGroups.map((g) => ({
+              ...g, cells: g.plotIds, cellIds: g.plotIds })),
+            placeables: pub.decorations.placed,
+            placeableInv: { ...pub.decorations.owned },
+          },
           dailyTasks: publicDailyTasks(state, user.id, config, serverNowMs),
           decorationCatalog: FARM_DECORATIONS,
-        });
+          placeableCatalog: FARM_DECORATIONS,
+          };
+        };
 
         interface FarmRow {
           balance: number; level: number; state_json: string;
@@ -3369,13 +5347,19 @@ export default {
           return reply(json({ ok: true, gameId, serverNowMs, currencyName,
             version: farmRow.version,
             decorationCatalog: FARM_DECORATIONS,
+            placeableCatalog: FARM_DECORATIONS,
             decorations: publicFarmState(state, config, serverNowMs)
               .decorations,
+            placeables: publicFarmState(state, config, serverNowMs)
+              .decorations.placed,
+            placeableInv: { ...publicFarmState(state, config, serverNowMs)
+              .decorations.owned },
             balance: state.balance }));
         }
 
         const b = await body(req);
-        const action = isRecord(b.action) ? b.action : b;
+        const action = normalizeGrowGridAction(
+          isRecord(b.action) ? b.action : b);
         // Ledger replay check first: covers keys pruned from in-state
         // memory. Same key + same fingerprint = replay; different
         // payload = conflict. (UNIQUE constraint is the backstop.)
@@ -3495,7 +5479,9 @@ export default {
         }
         return reply(json({ ...farmView(result.state, nextVersion),
           replayed: false, delta: result.delta,
-          balanceAfter: result.balanceAfter, event: result.event }));
+          balanceAfter: result.balanceAfter,
+          event: { ...result.event, cellId: result.event.plotId,
+            kindId: result.event.cropId } }));
       }
 
       // ---- Notifications inbox (migration 0017, in-app only) ----------
@@ -5078,7 +7064,9 @@ export default {
           const item = isRecord(b.item) ? b.item : {};
           const kind = typeof item.kind === "string" ? item.kind : "";
           const cropId = typeof item.cropId === "string"
-            ? item.cropId.slice(0, 64) : "";
+            ? item.cropId.slice(0, 64)
+            : typeof item.kindId === "string"
+              ? item.kindId.slice(0, 64) : "";
           const mutation = item.mutation === "golden"
             || item.mutation === "diamond" ? item.mutation : null;
           if (!toUserId || toUserId === user.id) {
@@ -5088,14 +7076,16 @@ export default {
               || (kind === "mutation") !== (mutation !== null)) {
             return reply(fail(400, "Invalid gift item"));
           }
-          // Crop must exist in this game's published farming scene.
+          // Item kind must exist in this game's published growGrid
+          // declaration (legacy farming alias for older scenes).
           let cropIds: string[] = [];
           try {
             const scene = giftGame.scene_json
               ? JSON.parse(giftGame.scene_json) : null;
-            cropIds = Array.isArray(scene?.farming?.crops)
-              ? scene.farming.crops.map((c: any) => String(c?.id ?? ""))
-              : [];
+            const kinds = scene?.systems?.growGrid?.itemKinds
+              ?? scene?.farming?.crops;
+            cropIds = Array.isArray(kinds)
+              ? kinds.map((c: any) => String(c?.id ?? "")) : [];
           } catch { cropIds = []; }
           if (!cropIds.includes(cropId)) {
             return reply(fail(400, "That item does not exist in this game"));
