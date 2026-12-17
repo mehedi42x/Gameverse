@@ -100,6 +100,13 @@ data class PackageManifest(
     val signature: String? = null,
     val offlineSupported: Boolean,
     val downloadUrl: String, // relative path, e.g. /api/games/<id>/package/download
+    /**
+     * Package container format: 1 = legacy scene JSON (what the backend
+     * serves today), 2 = native .gvpkg. Absent on today's backend, so it
+     * defaults to 1 — additive negotiation, no backend change required
+     * until v2 publishing lands (docs/NATIVE_PACKAGE_MIGRATION.md).
+     */
+    val formatVersion: Int = 1,
 ) {
     companion object {
         fun fromJson(o: JSONObject): PackageManifest = PackageManifest(
@@ -114,6 +121,7 @@ data class PackageManifest(
             signature = o.optString("signature").ifEmpty { null },
             offlineSupported = o.optBoolean("offlineSupported"),
             downloadUrl = o.optString("downloadUrl"),
+            formatVersion = o.optInt("formatVersion", 1),
         )
     }
 }
