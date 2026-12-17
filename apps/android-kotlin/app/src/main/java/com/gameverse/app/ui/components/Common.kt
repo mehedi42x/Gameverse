@@ -161,6 +161,7 @@ fun RemoteImage(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    fallback: (@Composable () -> Unit)? = null,
 ) {
     var bitmap by remember(url) { mutableStateOf(remoteCache[url]) }
     LaunchedEffect(url) {
@@ -189,6 +190,9 @@ fun RemoteImage(
             modifier = modifier,
             contentScale = contentScale,
         )
+    } else if (fallback != null) {
+        // Loading or failed: never leave a blank gradient hero.
+        Box(modifier = modifier, contentAlignment = Alignment.Center) { fallback() }
     } else {
         Spacer(modifier = modifier)
     }
@@ -500,9 +504,19 @@ fun GvTextField(
     }
 }
 
-/** Filter/detail chip (.chip / .chip.on). */
+/** Filter/detail chip (.chip / .chip.on). Detail chips pass the
+ * compact .detailChips values (12sp, 4dp side padding) so the full
+ * text fits one line instead of ellipsizing. */
 @Composable
-fun GvChip(text: String, selected: Boolean, onClick: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+fun GvChip(
+    text: String,
+    selected: Boolean,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    fontSize: androidx.compose.ui.unit.TextUnit = 14.sp,
+    horizontalPadding: Dp = 20.dp,
+    verticalPadding: Dp = 10.dp,
+) {
     Box(
         modifier = modifier
             .then(
@@ -522,15 +536,16 @@ fun GvChip(text: String, selected: Boolean, onClick: (() -> Unit)? = null, modif
                 else Modifier.border(1.5.dp, GvColors.Line, RoundedCornerShape(999.dp)),
             )
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = horizontalPadding, vertical = verticalPadding),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             color = if (selected) Color.White else GvColors.ChipText,
-            fontSize = 14.sp,
+            fontSize = fontSize,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -637,7 +652,9 @@ fun gameIcon(game: Game): String {
     return cardIcons[(hash % cardIcons.size).toInt()]
 }
 
-/** Game thumbnail: remote art, else gradient + generated icon. */
+/** Game thumbnail: remote art, else gradient + generated icon.
+ * The icon stays as fallback while the remote art loads or if it
+ * fails, so a card/hero is never a blank gradient. */
 @Composable
 fun GameThumb(game: Game, modifier: Modifier = Modifier, iconSize: Dp = 74.dp) {
     Box(
@@ -646,9 +663,49 @@ fun GameThumb(game: Game, modifier: Modifier = Modifier, iconSize: Dp = 74.dp) {
     ) {
         val url = game.thumbnailUrl
         if (!url.isNullOrBlank()) {
-            RemoteImage(url, game.title, Modifier.fillMaxSize())
+            RemoteImage(
+                url,
+                game.title,
+                Modifier.fillMaxSize(),
+                fallback = { GvIcon(gameIcon(game), size = iconSize) },
+            )
         } else {
             GvIcon(gameIcon(game), size = iconSize)
+        }
+    }
+}
+
+/** Detail/featured hero art: the game's thumbnail when it has one,
+ * otherwise the bundled welcome art with the game's generated icon,
+ * so the hero is never a blank gradient (e.g. FarmVerse and Egg
+ * Heist currently publish no thumbnail_url). */
+@Composable
+fun GameHeroArt(game: Game, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.background(gameGradient(game)),
+        contentAlignment = Alignment.Center,
+    ) {
+        val fallbackArt: @Composable () -> Unit = {
+            AssetImage("welcome.webp", game.title, Modifier.fillMaxSize())
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x330B0620)),
+                contentAlignment = Alignment.Center,
+            ) {
+                GvIcon(gameIcon(game), size = 74.dp)
+            }
+        }
+        val url = game.thumbnailUrl
+        if (!url.isNullOrBlank()) {
+            RemoteImage(
+                url,
+                game.title,
+                Modifier.fillMaxSize(),
+                fallback = fallbackArt,
+            )
+        } else {
+            fallbackArt()
         }
     }
 }
@@ -704,14 +761,10 @@ fun GameHero(game: Game?, onPlay: () -> Unit) {
             )
             .border(1.5.dp, GvColors.Line, RoundedCornerShape(24.dp)),
     ) {
-        if (game?.thumbnailUrl?.isNotBlank() == true) {
-            RemoteImage(game.thumbnailUrl, game.title, Modifier.fillMaxSize())
-        } else if (game == null) {
-            AssetImage("welcome.webp", null, Modifier.fillMaxSize())
+        if (game != null) {
+            GameHeroArt(game, Modifier.fillMaxSize())
         } else {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                GvIcon(gameIcon(game), size = 74.dp)
-            }
+            AssetImage("welcome.webp", null, Modifier.fillMaxSize())
         }
         Box(
             modifier = Modifier
@@ -767,28 +820,57 @@ fun GameHero(game: Game?, onPlay: () -> Unit) {
     }
 }
 
-/** Detail chips in one line: category / mode / online / version. */
+/** Detail chips in one line: category / mode / online / version.
+ * Compact .detailChips sizing (12sp, 4dp side padding) with flex
+ * weight proportional to text length, so long labels like
+ * "Simulator" / "Multiplayer" show in full on one line instead of
+ * ellipsizing to "simu…" / "Multi…" at equal weights. */
 @Composable
 fun GameChips(game: Game) {
+    val category = game.category.replaceFirstChar { it.uppercase() }
+    val mode = if (game.maxPlayers <= 1) "Single-player" else "Multiplayer"
+    val online = if (game.offlineSupported) "Offline" else "Online"
+    val version = game.currentVersion?.let { "v$it" }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        GvChip(game.category, selected = true, modifier = Modifier.weight(1f))
+        fun chipWeight(text: String) = text.length.toFloat().coerceAtLeast(5f)
         GvChip(
-            if (game.maxPlayers <= 1) "Single-player" else "Multiplayer",
-            selected = false,
-            modifier = Modifier.weight(1f),
+            category,
+            selected = true,
+            modifier = Modifier.weight(chipWeight(category)),
+            fontSize = 12.sp,
+            horizontalPadding = 4.dp,
+            verticalPadding = 8.dp,
         )
         GvChip(
-            if (game.offlineSupported) "Offline" else "Online",
+            mode,
             selected = false,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(chipWeight(mode)),
+            fontSize = 12.sp,
+            horizontalPadding = 4.dp,
+            verticalPadding = 8.dp,
         )
-        game.currentVersion?.let { version ->
-            GvChip("v$version", selected = false, modifier = Modifier.weight(1f))
+        GvChip(
+            online,
+            selected = false,
+            modifier = Modifier.weight(chipWeight(online)),
+            fontSize = 12.sp,
+            horizontalPadding = 4.dp,
+            verticalPadding = 8.dp,
+        )
+        version?.let {
+            GvChip(
+                it,
+                selected = false,
+                modifier = Modifier.weight(chipWeight(it)),
+                fontSize = 12.sp,
+                horizontalPadding = 4.dp,
+                verticalPadding = 8.dp,
+            )
         }
     }
 }
