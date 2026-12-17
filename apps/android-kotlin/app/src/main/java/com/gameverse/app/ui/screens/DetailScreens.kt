@@ -591,7 +591,7 @@ fun SettingsScreen(state: AppState) {
                             title = "Push notifications",
                             subtitle = "Not available yet — no push provider is connected. " +
                                 "Alerts appear in the in-app list instead.",
-                            trailing = { GvSwitch(false, {}, enabled = false) },
+                            trailing = { GvSwitch(false, enabled = false) {} },
                         )
                         HorizontalDivider(color = Color(0x734A3496))
                         GvRow(
