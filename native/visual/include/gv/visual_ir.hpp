@@ -41,18 +41,48 @@ inline std::string eventName(NodeType t) {
 inline CompileResult compile(const Graph& g) {
   CompileResult r;
   if (g.nodes.empty() || g.nodes.size() > 200) { r.errors.push_back("graph must have 1..200 nodes"); return r; }
+  if (g.edges.size() > 600) { r.errors.push_back("graph has too many edges"); return r; }
   std::map<std::string, const Node*> by_id;
+  std::set<NodeType> seen_events;
   for (const auto& n : g.nodes) {
-    if (n.id.empty() || by_id.count(n.id)) { r.errors.push_back("duplicate/empty node id: " + n.id); return r; }
-    if (n.text.size() > 200) { r.errors.push_back("node text too long: " + n.id); return r; }
-    if ((n.type == NodeType::AddScore || n.type == NodeType::Heal || n.type == NodeType::Damage) &&
-        (n.value < -100000 || n.value > 100000)) { r.errors.push_back("value out of range: " + n.id); return r; }
+    if (!sdk::validId(n.id) || by_id.count(n.id)) { r.errors.push_back("duplicate/invalid node id"); return r; }
+    if (isEvent(n.type) && !seen_events.insert(n.type).second) {
+      r.errors.push_back("duplicate event node type"); return r;
+    }
+    // Per-type argument validation mirrors the SDK host bridge, so a
+    // visual graph cannot express what C/C++ SDK code would be denied:
+    // negative heal (=damage), unbounded teleport, control-char text,
+    // path-like sound ids.
+    switch (n.type) {
+      case NodeType::AddScore:
+        if (!sdk::validScoreDelta(n.value)) { r.errors.push_back("add_score value out of range: " + n.id); return r; }
+        break;
+      case NodeType::Heal: case NodeType::Damage:
+        if (!sdk::validHealDamage(n.value)) { r.errors.push_back("heal/damage value out of range: " + n.id); return r; }
+        break;
+      case NodeType::BranchScoreAtLeast:
+        if (n.value < -sdk::kMaxScore || n.value > sdk::kMaxScore) { r.errors.push_back("branch threshold out of range: " + n.id); return r; }
+        break;
+      case NodeType::Message:
+        if (!sdk::validText(n.text, 200)) { r.errors.push_back("message text invalid: " + n.id); return r; }
+        break;
+      case NodeType::PlaySound:
+        if (!sdk::validId(n.text)) { r.errors.push_back("sound id invalid: " + n.id); return r; }
+        break;
+      case NodeType::Teleport:
+        if (!sdk::validVec3({n.x, n.y, n.z})) { r.errors.push_back("teleport target invalid: " + n.id); return r; }
+        break;
+      default: break;
+    }
     by_id[n.id] = &n;
   }
   std::map<std::string, std::map<std::string, std::string>> out;
   for (const auto& e : g.edges) {
     if (!by_id.count(e.from) || !by_id.count(e.to)) { r.errors.push_back("dangling edge " + e.from + "->" + e.to); return r; }
-    if (e.port != "next" && e.port != "true" && e.port != "false") { r.errors.push_back("bad port " + e.port); return r; }
+    if (e.port != "next" && e.port != "true" && e.port != "false") { r.errors.push_back("bad port"); return r; }
+    bool from_branch = by_id[e.from]->type == NodeType::BranchScoreAtLeast;
+    if (from_branch && e.port == "next") { r.errors.push_back("branch node must use true/false ports"); return r; }
+    if (!from_branch && e.port != "next") { r.errors.push_back("only branch nodes use true/false ports"); return r; }
     if (isEvent(by_id[e.to]->type)) { r.errors.push_back("edge into event node " + e.to); return r; }
     if (out[e.from].count(e.port)) { r.errors.push_back("duplicate " + e.port + " edge from " + e.from); return r; }
     out[e.from][e.port] = e.to;
@@ -117,22 +147,46 @@ struct Host {
   std::function<int()> score;
   std::function<void(const Instr&)> apply;  // add_score/message/heal/.../win/lose/teleport
 };
+// Interpreter hardened for hand-crafted/tampered Programs (not only ones
+// from compile()): op allowlist, jump targets range-checked (a negative
+// jump previously wrapped to a huge size_t), program size capped, host
+// exceptions isolated, fuel bounds every loop including self-jumps.
 inline bool run(const Program& p, const std::string& event, const Host& host,
                 std::uint64_t fuel_budget = 10000) {
   auto it = p.events.find(event);
   if (it == p.events.end()) return true;
-  sandbox::Fuel fuel(fuel_budget);
   const auto& code = it->second;
+  if (code.size() > 4096) return false;
+  sandbox::Fuel fuel(fuel_budget);
+  auto jumpOk = [&](int jump) {
+    return jump >= 0 && static_cast<std::size_t>(jump) <= code.size();
+  };
   for (std::size_t pc = 0; pc < code.size();) {
     if (!fuel.consume()) return false;  // safe failure
     const Instr& i = code[pc];
-    if (i.op == "jmp") { pc = static_cast<std::size_t>(i.jump); continue; }
+    if (i.op == "jmp") {
+      if (!jumpOk(i.jump)) return false;
+      pc = static_cast<std::size_t>(i.jump);
+      continue;
+    }
     if (i.op == "branch_score_ge") {
-      bool cond = host.score && host.score() >= i.value;
+      if (!jumpOk(i.jump)) return false;
+      bool cond = false;
+      if (host.score) {
+        int s = 0;
+        if (!isolation::safeCall([&] { s = host.score(); })) return false;
+        cond = s >= i.value;
+      }
       pc = cond ? pc + 1 : static_cast<std::size_t>(i.jump);
       continue;
     }
-    if (host.apply) host.apply(i);
+    if (i.op != "add_score" && i.op != "message" && i.op != "heal" &&
+        i.op != "damage" && i.op != "win" && i.op != "lose" &&
+        i.op != "play_sound" && i.op != "teleport")
+      return false;  // unknown op never reaches the host
+    if (host.apply &&
+        !isolation::safeCall([&] { host.apply(i); }))
+      return false;
     ++pc;
   }
   return true;
