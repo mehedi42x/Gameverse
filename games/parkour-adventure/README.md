@@ -31,25 +31,26 @@ Check: `node scripts/check-parkour-adventure.mjs`.
 
 ## Numbers (generator-measured, phone-unverified)
 
-- v1.1: 1,802 platforms, 1,944 objects, 1,162 landing surfaces,
-  10 checkpoints, 260 coins, 102 kill hazards, scene ~515 KB.
+- v1.2 (harder): 1,802 platforms, 1,944 objects, 1,162 landing
+  surfaces, 10 checkpoints, 260 coins, scene ~517 KB. Stage
+  difficulty 0.38→1.0, smaller pads, bigger gaps, faster traps.
 - Every transition validated against runtime physics (walk 4.2,
   sprint 6, gravity 18, jump 6.57): worst walk jump 80% of max,
-  284 sprint-required jumps (hard from stage 1), worst sprint 76%.
-- Duration model: ~33.1 min clean run, first run ~40.4 min.
-  Estimate only — Mehedi's phone run is the real measure.
-- Death (lava/spike/crush/hammer/fall) respawns at the last
-  checkpoint with brief invulnerability; checkpoints never reset.
+  371 sprint-required jumps, worst sprint 81%, 0 impossible.
+- Spinning bars / swinging hammers / balls KNOCK the character
+  flying along the trap motion (logic knockback, power 13–17);
+  falling out respawns at the last checkpoint. Lava/spike/crush
+  kill -> checkpoint. Swept trap collision: no tunnelling.
   Normal jump only; sprint, sit/crouch and climb supported.
 
 ## Publish (developer account — no inbuilt game)
 
-Not built into the APK. Deploy `scene.json` as version `1.1.1` of a
+Not built into the APK. Deploy `scene.json` as version `1.2.0` of a
 new game titled **Parkour Adventure** (category `obby`,
 maxPlayers 20) from Mehedi's developer account, publish, set
 thumbnail (`thumbnail.webp` via game asset + PATCH thumbnailUrl),
 enable its own coin (e.g. "Adventure Coin", 1 GV = 100) if wanted.
-Requires APK stamp `2026-12-17 parkour-v12` (new generic
+Requires APK stamp `2026-12-17 parkour-v13`, updated Studio (preserves kill/knockback/swing/hammer/spike/cycle) and backend validator (knockback) (new generic
 runtime mechanics) and the updated `gameverse-api` validator
 (new object types/logic) deployed first. Only after the new game is
 published and verified: delete Sky Parkour
