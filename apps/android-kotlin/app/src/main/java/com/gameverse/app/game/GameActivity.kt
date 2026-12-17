@@ -271,7 +271,12 @@ class GameActivity : ComponentActivity(), Choreographer.FrameCallback {
 
         if (surfaceView.surfaceAlive) {
             when (NativeRuntime.renderFrame(dt)) {
-                NativeRuntime.DRAW_UNAVAILABLE, NativeRuntime.DRAW_ERROR -> {
+                // CPU fallback only when Vulkan itself is unavailable.
+                // On DRAW_ERROR the swapchain still owns the surface;
+                // lockCanvas() would fight the Vulkan consumer (and can
+                // crash on some drivers) -- the status line shows the
+                // error instead.
+                NativeRuntime.DRAW_UNAVAILABLE -> {
                     val now = System.currentTimeMillis()
                     if (now - lastFallbackMs > 500) {
                         lastFallbackMs = now
