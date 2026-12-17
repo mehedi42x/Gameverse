@@ -27,3 +27,14 @@ Node and the Android runtime. A binary container can be formatVersion 2.
 
 Run: `node --test packages/game-package/test/*.test.ts`,
 typecheck: `tsc -p packages/game-package/tsconfig.json`.
+
+## Native format v2 (binary)
+
+`src/native.ts` adds the binary `.gvpkg` formatVersion 2 (header +
+section table + manifest/declarations/index/assets + SHA-256 trailer)
+and `convertScenePackage()` for existing scene.json packages
+(FarmVerse / Parkour Adventure / Egg Heist). v1 above is unchanged and
+still what backend/portal/shipping app speak. CLI:
+`node scripts/convert-gvpkg.mjs --all --out-dir /tmp/gvpkg`.
+Spec, hashes and the sequential migration: `docs/NATIVE_PACKAGE_MIGRATION.md`.
+Tests: `node --test packages/game-package/test/native-package.test.ts`.
