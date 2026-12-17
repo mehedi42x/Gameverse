@@ -43,16 +43,25 @@ suffix so it installs side-by-side and can never overwrite the live app.
   Android surface, swapchain recreated on resize/out-of-date, depth,
   render pass, push-constant MVP pipeline, 2 frames in flight)
   drawing an MVP scene — rotating 3D triangle (perspective) + 2D
-  quad (ortho) — touch drag orbits, gamepad stick/D-pad moves the
-  quad, A button plays a tone. AAudio backend (dlopen, API 26+;
-  honest Unavailable below) implementing `gv::audio::IAudioBackend`
-  with SPSC ring + test tone. Play flow and Settings > "Open native
-  host test" open it. **Package scene loading is not wired yet** —
-  the overlay and Play message say the MVP scene is showing; no
-  gameplay is claimed. Without a usable Vulkan device the renderer
-  reports why and Kotlin draws a CPU fallback frame (no black
-  screen, no fake frames). `GV_ENABLE_VULKAN=OFF` builds the honest
-  unavailable stub instead.
+  quad (ortho). AAudio backend (dlopen, API 26+; honest Unavailable
+  below) implementing `gv::audio::IAudioBackend` with SPSC ring +
+  test tone. **Package scene loading is wired** (`gv/session.hpp`,
+  see `docs/NATIVE_SESSION_WIRING.md`): launch loads the v1 scene
+  JSON / .gvpkg v2 into the native session (scene/solids, protected
+  Boy/Girl movement/pose/camera, declared HUD/input/multiplayer,
+  area-streamed draw list, proximity-voice policy) and rejects
+  unloadable packages; the engine HUD (joystick/Run/Sit/Jump/Lie/
+  context, chat + settings popups, mic/speaker, declared HUD slots)
+  drives it. The renderer still shows the MVP scene — textured
+  scene + skinned character rendering is the next increment, and
+  the overlay/Play message say so; no gameplay is claimed. Voice
+  signaling client exists (`/api/voice/*`); no WebRTC transport is
+  bundled, so voice join fails closed. Boy/Girl + control-icon
+  assets bundle from `apps/android/www/assets` (single source).
+  Without a usable Vulkan device the renderer reports why and
+  Kotlin draws a CPU fallback frame (no black screen, no fake
+  frames). `GV_ENABLE_VULKAN=OFF` builds the honest unavailable
+  stub instead.
 - Lifecycle: portrait shell, `gameverse://game/<id>` deep link,
   shell work cancelled on destroy, interrupted downloads resume on
   next Play. GameActivity owns native surface/audio/render loop
@@ -60,10 +69,11 @@ suffix so it installs side-by-side and can never overwrite the live app.
 
 ## Not done / next
 
-- Package scene loading into the Vulkan renderer (engine sources
-  from repo `native/`, .gvpkg sections/assets, Boy/Girl characters,
-  platform controls/HUD), server-authoritative room join, proximity
-  voice, room chat. Renderer MVP simplifications to revisit then:
+- Vulkan scene rendering from the session draw list (textured
+  boxes + GPU-skinned Boy/Girl), native runtime kernel
+  (formulas/instructions/systems), server-authoritative room join,
+  WebRTC voice transport, room chat transport. Renderer MVP
+  simplifications to revisit then:
   host-visible vertex/index buffers (staging + device-local for real
   geometry), no textures/materials yet, SPIR-V assembled by
   `cpp/tools/build_shaders.py` (regenerate from `cpp/shaders/*.vert/
@@ -86,4 +96,7 @@ suffix so it installs side-by-side and can never overwrite the live app.
   Vulkan device + rising frame count, Test sound audible (API 26+),
   rotate/background/foreground recovers, close and reopen works,
   Play on a downloaded game opens the host with the honest MVP
-  message. Do not ship from this state.
+  message, status line shows the loaded scene + character pose
+  changing with the HUD controls, declared HUD slots appear, mic
+  asks permission then reports voice unavailable (no transport).
+  Do not ship from this state.

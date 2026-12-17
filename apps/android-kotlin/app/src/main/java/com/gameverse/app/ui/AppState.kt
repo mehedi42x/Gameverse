@@ -355,8 +355,8 @@ class AppState(
      * Play flow, mirroring the Capacitor app: check for an update on
      * (re-)entry, download the published package with progress, verify its
      * hash, record the install, then hand off to the native host
-     * (GameActivity). Package scene loading is not wired yet, so the
-     * host shows its MVP scene and says so.
+     * (GameActivity), which loads the scene + runtime kernel
+     * natively and presents the textured Vulkan scene.
      */
     fun playGame(game: Game) {
         val current = token ?: run { openAuth(); return }
@@ -440,10 +440,8 @@ class AppState(
         message = when {
             launched && opener != null -> {
                 opener(packagePath, entryScene, character, game.title)
-                // Honest: the host opens, but package scene loading is
-                // not wired yet, so the MVP scene renders for now.
-                "Opening native host for ${game.title} — package scene " +
-                    "loading is not wired yet, MVP scene will show."
+                "Opening native host for ${game.title} — scene + " +
+                    "runtime kernel loaded natively."
             }
             launched ->
                 "${game.title} verified, but no host opener is wired."

@@ -26,6 +26,19 @@ void VulkanRenderer::resize(int, int) {}
 int VulkanRenderer::drawFrame(float, InputState&) {
   return kDrawUnavailable;
 }
+int VulkanRenderer::drawSceneFrame(const SceneFrame&) {
+  return kDrawUnavailable;
+}
+void VulkanRenderer::setSceneMesh(render::SceneMesh,
+                                  std::vector<render::TextureImage>) {}
+void VulkanRenderer::clearSceneMesh() { scene_mesh_set_ = false; }
+void VulkanRenderer::setCharacter(render::CharacterMesh,
+                                  render::TextureImage, bool) {}
+float VulkanRenderer::aspectRatio() const { return 16.f / 9.f; }
+bool VulkanRenderer::createSceneResources(std::string&) { return false; }
+bool VulkanRenderer::uploadSceneMesh(std::string&) { return false; }
+bool VulkanRenderer::uploadCharacter(std::string&) { return false; }
+void VulkanRenderer::destroySceneGpuObjects() {}
 void VulkanRenderer::shutdown() {}
 std::string VulkanRenderer::status() const {
   return "Vulkan unavailable: " + status_detail_;

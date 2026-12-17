@@ -31,7 +31,11 @@ endif()
 
 set(GV_HOST_SOURCES
     jni_bridge.cpp
-    aaudio_backend.cpp)
+    aaudio_backend.cpp
+    # Generic runtime kernel + save (declared game logic execution).
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../native/runtime/src/kernel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../native/runtime/src/save.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../native/runtime/src/core.cpp)
 if(GV_ENABLE_VULKAN)
     list(APPEND GV_HOST_SOURCES vulkan_renderer.cpp)
 else()
@@ -40,7 +44,8 @@ endif()
 
 add_library(gv_runtime SHARED ${GV_HOST_SOURCES})
 target_include_directories(gv_runtime PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../native/engine/include)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../native/engine/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../native/runtime/include)
 target_compile_options(gv_runtime PRIVATE -Wall -Wextra)
 
 find_library(log-lib log)
