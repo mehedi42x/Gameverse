@@ -1,148 +1,264 @@
 package com.gameverse.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.gameverse.app.ui.AppState
+import com.gameverse.app.ui.components.AssetImage
+import com.gameverse.app.ui.components.CharacterCard
 import com.gameverse.app.ui.components.EmptyState
+import com.gameverse.app.ui.components.GvAvatar
+import com.gameverse.app.ui.components.GvButton
+import com.gameverse.app.ui.components.GvCard
+import com.gameverse.app.ui.components.GvChip
+import com.gameverse.app.ui.components.GvIconButton
+import com.gameverse.app.ui.components.GvOutlineButton
+import com.gameverse.app.ui.components.GvRow
+import com.gameverse.app.ui.components.GvSearchField
+import com.gameverse.app.ui.components.GvSmallButton
+import com.gameverse.app.ui.components.GvTextField
+import com.gameverse.app.ui.components.GvTopBar
 import com.gameverse.app.ui.components.SectionTitle
+import com.gameverse.app.ui.theme.GvColors
 
+/**
+ * Friends / Profile, mirroring the Capacitor screens: search +
+ * tabs + friend rows; big avatar, stats, Boy/Girl cards, menu rows.
+ */
 @Composable
 fun FriendsScreen(state: AppState) {
-    if (!state.isSignedIn) {
-        SignedOutPrompt(state, "Sign in to see your friends.")
-        return
-    }
     var query by remember { mutableStateOf("") }
+    var tab by remember { mutableStateOf("Friends") }
     val friends = state.friends
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 24.dp),
     ) {
         item {
+            Text(
+                "Friends",
+                color = GvColors.Text,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Black,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            Spacer(Modifier.height(16.dp))
+            GvSearchField(query, { query = it }, "Search friends…")
+            if (query.trim().length >= 2) {
+                Spacer(Modifier.height(10.dp))
+                GvSmallButton("Search players", onClick = { state.searchUsers(query) })
+            }
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
             ) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text("Search players") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
+                val friendCount = friends?.friends?.size ?: 0
+                val requestCount = friends?.incoming?.size ?: 0
+                GvChip(
+                    "Friends ($friendCount)",
+                    selected = tab == "Friends",
+                    onClick = { tab = "Friends" },
                 )
-                Button(onClick = { state.searchUsers(query) }) { Text("Search") }
+                GvChip(
+                    "Requests ($requestCount)",
+                    selected = tab == "Requests",
+                    onClick = { tab = "Requests" },
+                )
             }
         }
-        items(state.searchResults, key = { "search-${it.id}" }) { result ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column {
-                        Text(result.username, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = result.relation,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (result.relation == "none") {
-                        Button(onClick = { state.sendFriendRequest(result.id) }) {
-                            Text("Add friend")
+        if (!state.isSignedIn) {
+            item {
+                GvCard(modifier = Modifier.padding(top = 14.dp), padding = 0.dp) {
+                    EmptyState(
+                        text = "Sign in to see your friends.",
+                        icon = "friends",
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                GvButton("Sign in", onClick = { state.openAuth() })
+            }
+        } else {
+            items(state.searchResults, key = { "search-${it.id}" }) { result ->
+                GvCard(modifier = Modifier.padding(top = 14.dp), padding = 14.dp) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        GvAvatar(result.username)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                result.username,
+                                color = GvColors.Text,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                            Text(
+                                result.relation,
+                                color = GvColors.Muted,
+                                fontSize = 12.5.sp,
+                            )
+                        }
+                        if (result.relation == "none") {
+                            GvSmallButton(
+                                "Add friend",
+                                onClick = { state.sendFriendRequest(result.id) },
+                            )
                         }
                     }
                 }
             }
-        }
-
-        if (friends == null) {
-            item { EmptyState("Loading friends…") }
-        } else {
-            if (friends.incoming.isNotEmpty()) {
-                item { SectionTitle("Friend requests") }
+            if (friends == null) {
+                item {
+                    GvCard(modifier = Modifier.padding(top = 14.dp), padding = 0.dp) {
+                        EmptyState(text = "Loading friends…", icon = "friends")
+                    }
+                }
+            } else if (tab == "Requests") {
+                if (friends.incoming.isEmpty() && friends.outgoing.isEmpty()) {
+                    item {
+                        GvCard(modifier = Modifier.padding(top = 14.dp), padding = 0.dp) {
+                            EmptyState(text = "No friend requests.", icon = "friends")
+                        }
+                    }
+                }
                 items(friends.incoming, key = { "in-${it.id}" }) { entry ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(entry.username, fontWeight = FontWeight.Bold)
+                    GvCard(modifier = Modifier.padding(top = 14.dp), padding = 14.dp) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            GvAvatar(entry.username)
+                            Text(
+                                entry.username,
+                                color = GvColors.Text,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            GvSmallButton(
+                                "Accept",
+                                onClick = { state.respondFriendRequest(entry.id, true) },
+                            )
+                            GvSmallButton(
+                                "Decline",
+                                onClick = { state.respondFriendRequest(entry.id, false) },
+                                outline = true,
+                            )
+                        }
+                    }
+                }
+                if (friends.outgoing.isNotEmpty()) {
+                    item { SectionTitle("Sent requests") }
+                    items(friends.outgoing, key = { "out-${it.id}" }) { entry ->
+                        GvCard(modifier = Modifier.padding(bottom = 14.dp), padding = 14.dp) {
                             Row(
-                                modifier = Modifier.padding(top = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                Button(onClick = { state.respondFriendRequest(entry.id, true) }) {
-                                    Text("Accept")
-                                }
-                                OutlinedButton(
-                                    onClick = { state.respondFriendRequest(entry.id, false) },
-                                ) {
-                                    Text("Decline")
+                                GvAvatar(entry.username)
+                                Column {
+                                    Text(
+                                        entry.username,
+                                        color = GvColors.Text,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                    Text(
+                                        "Request sent",
+                                        color = GvColors.Muted,
+                                        fontSize = 12.5.sp,
+                                    )
                                 }
                             }
                         }
                     }
                 }
-            }
-            item { SectionTitle("Friends") }
-            if (friends.friends.isEmpty()) {
-                item { EmptyState("No friends yet. Search for a player above.") }
             } else {
-                items(friends.friends, key = { "friend-${it.id}" }) { entry ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column {
-                                Text(entry.username, fontWeight = FontWeight.Bold)
-                                Text(
-                                    text = when {
-                                        entry.inGameTitle != null -> "Playing ${entry.inGameTitle}"
-                                        entry.online -> "Online"
-                                        else -> "Offline"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (friends.friends.isEmpty()) {
+                    item {
+                        GvCard(modifier = Modifier.padding(top = 14.dp), padding = 0.dp) {
+                            EmptyState(
+                                text = "No friends yet.",
+                                icon = "friends",
+                                subText = "Search for a player above.",
+                            )
+                        }
+                    }
+                } else {
+                    items(friends.friends, key = { "friend-${it.id}" }) { entry ->
+                        GvCard(modifier = Modifier.padding(top = 14.dp), padding = 14.dp) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                GvAvatar(entry.username)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        entry.username,
+                                        color = GvColors.Text,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                    Text(
+                                        text = when {
+                                            entry.inGameTitle != null ->
+                                                "Playing ${entry.inGameTitle}"
+                                            entry.online -> "Online"
+                                            else -> "Offline"
+                                        },
+                                        color = if (entry.online) {
+                                            androidx.compose.ui.graphics.Color(0xFF4ADE80)
+                                        } else {
+                                            GvColors.Muted
+                                        },
+                                        fontSize = 12.5.sp,
+                                    )
+                                }
+                                GvSmallButton(
+                                    "Remove",
+                                    onClick = { state.removeFriend(entry.id) },
+                                    outline = true,
                                 )
                             }
-                            OutlinedButton(onClick = { state.removeFriend(entry.id) }) {
-                                Text("Remove")
-                            }
                         }
                     }
                 }
             }
-            if (friends.outgoing.isNotEmpty()) {
-                item { SectionTitle("Sent requests") }
-                items(friends.outgoing, key = { "out-${it.id}" }) { entry ->
-                    Text(entry.username, modifier = Modifier.padding(vertical = 4.dp))
-                }
+            item {
+                Spacer(Modifier.height(16.dp))
+                GvOutlineButton(
+                    "＋ Add Friend",
+                    onClick = {
+                        if (query.trim().length >= 2) {
+                            state.searchUsers(query)
+                        } else {
+                            state.message = "Type a username above to search"
+                        }
+                    },
+                )
             }
         }
     }
@@ -151,85 +267,208 @@ fun FriendsScreen(state: AppState) {
 @Composable
 fun ProfileScreen(state: AppState) {
     val user = state.user
-    if (!state.isSignedIn || user == null) {
-        SignedOutPrompt(state, "Sign in to see your profile.")
-        return
-    }
-    var displayName by remember(user.id) { mutableStateOf(user.displayName ?: "") }
-    var bio by remember(user.id) { mutableStateOf(user.bio ?: "") }
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 24.dp),
     ) {
         item {
-            Text(
-                text = user.displayName?.ifEmpty { null } ?: user.username,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = "@${user.username} · ${user.email}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            state.gvBalance?.let { balance ->
-                Text(
-                    text = "GV Coin: $balance",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-            if (user.developerEnabled) {
-                Text(
-                    text = "Developer account enabled",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            GvTopBar(title = "Profile") {
+                GvIconButton("settings", "Settings") { state.openSettings() }
             }
         }
-        item { SectionTitle("Character") }
-        item {
-            // Exactly two protected default characters; movement/animation
-            // stay platform-controlled in the runtime.
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("boy" to "Boy", "girl" to "Girl").forEach { (value, label) ->
-                    if (user.characterType == value) {
-                        Button(onClick = {}) { Text("$label ✓") }
-                    } else {
-                        OutlinedButton(onClick = { state.setCharacter(value) }) { Text(label) }
+        if (!state.isSignedIn || user == null) {
+            item {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GvAvatar("P", size = 104.dp)
+                }
+                Text(
+                    "Player",
+                    color = GvColors.Text,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                )
+                Text(
+                    "ID: —",
+                    color = GvColors.Muted,
+                    fontSize = 12.5.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(16.dp))
+                GvButton("Sign in", onClick = { state.openAuth() })
+            }
+        } else {
+            item {
+                var displayName by remember(user.id) {
+                    mutableStateOf(user.displayName ?: "")
+                }
+                var bio by remember(user.id) { mutableStateOf(user.bio ?: "") }
+
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GvAvatar(user.username, size = 104.dp)
+                }
+                Text(
+                    text = user.displayName?.ifEmpty { null } ?: user.username,
+                    color = GvColors.Text,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                )
+                Text(
+                    text = "@${user.username} · ${user.email}",
+                    color = GvColors.Muted,
+                    fontSize = 12.5.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 20.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceAround,
+                ) {
+                    ProfileStat("${state.friends?.friends?.size ?: 0}", "Friends")
+                    ProfileStat("${state.installedGames.size}", "Games Played")
+                    ProfileStat("${state.gvBalance ?: 0} GV", "GV Coin")
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    CharacterCard(
+                        label = "Boy",
+                        assetPath = "boy.webp",
+                        selected = user.characterType != "girl",
+                        onClick = { state.setCharacter("boy") },
+                        modifier = Modifier.weight(1f),
+                    )
+                    CharacterCard(
+                        label = "Girl",
+                        assetPath = "girl.webp",
+                        selected = user.characterType == "girl",
+                        onClick = { state.setCharacter("girl") },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                GvCard(padding = 0.dp) {
+                    Column(modifier = Modifier.padding(horizontal = 18.dp)) {
+                        GvRow(
+                            icon = "bag",
+                            title = "Inventory",
+                            onClick = {
+                                state.message = "Inventory is empty — items you earn " +
+                                    "in games will appear here."
+                            },
+                        )
+                        HorizontalDivider(color = androidx.compose.ui.graphics.Color(0x734A3496))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 15.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            AssetImage(
+                                path = "gv-coin.webp",
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .padding(0.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "GV Economy",
+                                    color = GvColors.Text,
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    "${state.gvBalance ?: 0} GV available",
+                                    color = GvColors.Muted,
+                                    fontSize = 12.5.sp,
+                                )
+                            }
+                            Text("›", color = GvColors.Muted, fontSize = 20.sp)
+                        }
+                        HorizontalDivider(color = androidx.compose.ui.graphics.Color(0x734A3496))
+                        GvRow(
+                            icon = "coin",
+                            title = "Transaction History",
+                            onClick = {
+                                state.message = "Transaction history is on the " +
+                                    "GameVerse website."
+                            },
+                        )
+                        HorizontalDivider(color = androidx.compose.ui.graphics.Color(0x734A3496))
+                        GvRow(
+                            icon = "settings",
+                            title = "Settings",
+                            onClick = { state.openSettings() },
+                        )
+                        if (user.developerEnabled) {
+                            HorizontalDivider(
+                                color = androidx.compose.ui.graphics.Color(0x734A3496),
+                            )
+                            GvRow(
+                                icon = "controller",
+                                title = "Developer Studio",
+                                subtitle = "Create. Build. Publish. (website)",
+                                onClick = {
+                                    state.message = "Developer Studio opens on the " +
+                                        "GameVerse website."
+                                },
+                            )
+                        }
                     }
                 }
-            }
-        }
-        item { SectionTitle("Edit profile") }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = displayName,
-                    onValueChange = { displayName = it },
-                    label = { Text("Display name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = bio,
-                    onValueChange = { bio = it },
-                    label = { Text("Bio") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Button(onClick = { state.saveProfile(displayName, bio) }) {
-                    Text("Save profile")
+                SectionTitle("Edit profile")
+                GvCard {
+                    GvTextField(
+                        label = "Display name",
+                        value = displayName,
+                        onValueChange = { displayName = it },
+                        placeholder = user.username,
+                    )
+                    GvTextField(
+                        label = "Bio",
+                        value = bio,
+                        onValueChange = { bio = it },
+                        placeholder = "Tell players about yourself",
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    GvButton(
+                        "Save profile",
+                        onClick = { state.saveProfile(displayName, bio) },
+                    )
                 }
+                Spacer(Modifier.height(16.dp))
+                GvOutlineButton("Log out", onClick = { state.logout() })
             }
         }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { state.openSettings() }) { Text("Settings") }
-                OutlinedButton(onClick = { state.logout() }) { Text("Sign out") }
-            }
-        }
+    }
+}
+
+@Composable
+private fun ProfileStat(value: String, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            value,
+            color = GvColors.Text,
+            fontSize = 21.sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
+        Text(label, color = GvColors.Muted, fontSize = 12.5.sp)
     }
 }
